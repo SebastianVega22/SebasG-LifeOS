@@ -1,0 +1,36 @@
+<?php
+
+namespace App\Support;
+
+class SettingsDefaults
+{
+    /**
+     * Default user configuration. Every business value must be configurable,
+     * so this is only the starting point stored under users.settings.
+     *
+     * @return array<string, mixed>
+     */
+    public static function all(): array
+    {
+        return [
+            'currency' => 'COP',
+            'income_cycle' => 'monthly',
+            'debt_strategy' => 'snowball',
+            'pocket_budget' => 0,
+            'extra_income_rule' => [
+                'debt_pct' => 80,
+                'leisure_pct' => 20,
+            ],
+            'points_by_level' => [10, 25, 50, 100],
+            'grace_window' => [
+                'enabled' => true,
+                'until' => '10:00',
+            ],
+            'streak' => [
+                'days' => 7,
+                'min_completion_pct' => 80,
+                'multiplier' => 1.2,
+            ],
+        ];
+    }
+}

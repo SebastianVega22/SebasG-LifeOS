@@ -1,0 +1,29 @@
+<?php
+
+namespace App\Http\Resources;
+
+use App\Models\User;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/**
+ * @mixin User
+ */
+class UserResource extends JsonResource
+{
+    /**
+     * @return array<string, mixed>
+     */
+    public function toArray(Request $request): array
+    {
+        return [
+            'id' => $this->id,
+            'name' => $this->name,
+            'email' => $this->email,
+            'wallet_points' => (int) $this->wallet_points,
+            'current_streak' => (int) $this->current_streak,
+            'longest_streak' => (int) $this->longest_streak,
+            'settings' => $this->settingsWithDefaults(),
+        ];
+    }
+}

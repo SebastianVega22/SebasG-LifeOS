@@ -1,0 +1,48 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1;
+
+use App\Http\Controllers\Controller;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+class SettingsController extends Controller
+{
+    public function show(Request $request): JsonResponse
+    {
+        return response()->json([
+            'data' => $request->user()->settingsWithDefaults(),
+        ]);
+    }
+
+    public function update(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'currency' => ['sometimes', 'string', 'size:3', 'uppercase'],
+            'income_cycle' => ['sometimes', 'in:monthly,biweekly,weekly'],
+            'debt_strategy' => ['sometimes', 'in:snowball,avalanche'],
+            'pocket_budget' => ['sometimes', 'numeric', 'min:0', 'max:999999999'],
+            'extra_income_rule' => ['sometimes', 'array'],
+            'extra_income_rule.debt_pct' => ['sometimes', 'integer', 'between:0,100'],
+            'extra_income_rule.leisure_pct' => ['sometimes', 'integer', 'between:0,100'],
+            'points_by_level' => ['sometimes', 'array', 'size:4'],
+            'points_by_level.*' => ['integer', 'between:0,10000'],
+            'grace_window' => ['sometimes', 'array'],
+            'grace_window.enabled' => ['sometimes', 'boolean'],
+            'grace_window.until' => ['sometimes', 'date_format:H:i'],
+            'streak' => ['sometimes', 'array'],
+            'streak.days' => ['sometimes', 'integer', 'between:1,365'],
+            'streak.min_completion_pct' => ['sometimes', 'integer', 'between:0,100'],
+            'streak.multiplier' => ['sometimes', 'numeric', 'between:1,5'],
+        ]);
+
+        $user = $request->user();
+        $settings = array_replace_recursive($user->settingsWithDefaults(), $data);
+
+        $user->forceFill(['settings' => $settings])->save();
+
+        return response()->json([
+            'data' => $settings,
+        ]);
+    }
+}
