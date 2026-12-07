@@ -73,6 +73,15 @@ npm run typecheck
 npm run build
 ```
 
+## Tests
+
+El backend usa una base de datos separada (`lifeos_test`) para no tocar los datos de desarrollo. En un volumen nuevo se crea automáticamente desde `docker/postgres/init.sql`; si el volumen ya existía, créala una vez:
+
+```bash
+docker compose exec postgres createdb -U lifeos lifeos_test
+docker compose exec app php artisan test
+```
+
 ## Flujo de ramas y worktrees
 
 - `main`: producción.

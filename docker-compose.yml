@@ -9,18 +9,6 @@ services:
     working_dir: /var/www/html
     volumes:
       - ./backend:/var/www/html
-    environment:
-      DB_CONNECTION: pgsql
-      DB_HOST: postgres
-      DB_PORT: 5432
-      DB_DATABASE: ${DB_DATABASE:-lifeos}
-      DB_USERNAME: ${DB_USERNAME:-lifeos}
-      DB_PASSWORD: ${DB_PASSWORD:-secret}
-      REDIS_HOST: valkey
-      REDIS_PORT: 6379
-      CACHE_STORE: redis
-      SESSION_DRIVER: redis
-      QUEUE_CONNECTION: redis
     depends_on:
       postgres:
         condition: service_healthy
@@ -38,18 +26,6 @@ services:
     command: php artisan queue:work --sleep=3 --tries=3
     volumes:
       - ./backend:/var/www/html
-    environment:
-      DB_CONNECTION: pgsql
-      DB_HOST: postgres
-      DB_PORT: 5432
-      DB_DATABASE: ${DB_DATABASE:-lifeos}
-      DB_USERNAME: ${DB_USERNAME:-lifeos}
-      DB_PASSWORD: ${DB_PASSWORD:-secret}
-      REDIS_HOST: valkey
-      REDIS_PORT: 6379
-      CACHE_STORE: redis
-      SESSION_DRIVER: redis
-      QUEUE_CONNECTION: redis
     depends_on:
       postgres:
         condition: service_healthy
