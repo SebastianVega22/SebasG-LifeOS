@@ -1,0 +1,723 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useState, type FormEvent } from 'react'
+import { api, getErrorMessage } from '../lib/api'
+import { formatMoney } from '../lib/format'
+import {
+  errorClass,
+  helperClass,
+  inputClass,
+  labelClass,
+  primaryButtonClass,
+  secondaryButtonClass,
+  successClass,
+} from '../lib/styles'
+import type {
+  DebtsResponse,
+  InstallmentPlanItem,
+  MonthlyCheck,
+  PaymentMethods,
+  RecurringTemplate,
+} from '../lib/types'
+import { Badge, EmptyState, ErrorNote } from '../components/ui'
+
+function monthString(date: Date): string {
+  return `${date.getFullYear()}-${`${date.getMonth() + 1}`.padStart(2, '0')}`
+}
+
+function shiftMonth(value: string, delta: number): string {
+  const [year, month] = value.split('-').map(Number)
+  const date = new Date(year, month - 1 + delta, 1)
+  return monthString(date)
+}
+
+function monthLabel(value: string): string {
+  const [year, month] = value.split('-').map(Number)
+  return new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' }).format(
+    new Date(year, month - 1, 1),
+  )
+}
+
+async function fetchCheck(month: string): Promise<MonthlyCheck> {
+  const response = await api.get<{ data: MonthlyCheck }>('/finance/monthly-check', {
+    params: { month },
+  })
+  return response.data.data
+}
+
+async function fetchMethods(): Promise<PaymentMethods> {
+  const response = await api.get<{ data: PaymentMethods }>('/finance/payment-methods')
+  return response.data.data
+}
+
+async function fetchDebts(): Promise<DebtsResponse> {
+  const response = await api.get<{ data: DebtsResponse }>('/finance/debts')
+  return response.data.data
+}
+
+export function MonthlyCheckPanel({ currency }: { currency: string }) {
+  const queryClient = useQueryClient()
+  const [month, setMonth] = useState(() => monthString(new Date()))
+  const [message, setMessage] = useState<{ tone: 'error' | 'success'; text: string } | null>(null)
+  const [amountDrafts, setAmountDrafts] = useState<Record<number, string>>({})
+  const [installmentDrafts, setInstallmentDrafts] = useState<Record<number, number>>({})
+  const [planAccountId, setPlanAccountId] = useState<string>('')
+
+  const checkQuery = useQuery({
+    queryKey: ['finance', 'monthly-check', month],
+    queryFn: () => fetchCheck(month),
+  })
+  const methodsQuery = useQuery({ queryKey: ['finance', 'payment-methods'], queryFn: fetchMethods })
+  const debtsQuery = useQuery({ queryKey: ['finance', 'debts'], queryFn: fetchDebts })
+
+  const accounts = methodsQuery.data?.accounts ?? []
+  const cards = methodsQuery.data?.cards ?? []
+  const debts = debtsQuery.data?.debts ?? []
+
+  useEffect(() => {
+    if (accounts.length > 0 && planAccountId === '') {
+      setPlanAccountId(String(accounts[0].id))
+    }
+  }, [accounts, planAccountId])
+
+  const invalidate = () => {
+    queryClient.invalidateQueries({ queryKey: ['finance'] })
+    queryClient.invalidateQueries({ queryKey: ['rewards'] })
+  }
+
+  const payTemplate = useMutation({
+    mutationFn: async ({
+      template,
+      amount,
+      installments,
+    }: {
+      template: RecurringTemplate
+      amount: string
+      installments: number
+    }) => {
+      const response = await api.post(`/finance/monthly-check/${template.id}/pay`, {
+        month,
+        amount,
+        ...(template.type === 'expense' && template.payment_method === 'credit_card'
+          ? { installments }
+          : {}),
+      })
+      return response.data.data as { transaction: { description: string; amount: string } }
+    },
+    onSuccess: (data, variables) => {
+      const paidAmount = formatMoney(data.transaction.amount, currency)
+      const extra =
+        variables.template.type === 'expense' && variables.template.payment_method === 'credit_card'
+          ? ` con ${variables.installments} cuota(s) a ${variables.template.card_name ?? 'la tarjeta'}`
+          : ''
+      setMessage({
+        tone: 'success',
+        text: `"${variables.template.name}" pagado por ${paidAmount}${extra}.`,
+      })
+      invalidate()
+    },
+    onError: (error) => setMessage({ tone: 'error', text: getErrorMessage(error) }),
+  })
+
+  const payInstallment = useMutation({
+    mutationFn: async (plan: InstallmentPlanItem) => {
+      const response = await api.post(`/finance/installment-plans/${plan.id}/pay`, {
+        month,
+        account_id: Number(planAccountId),
+      })
+      return response.data.data as { transaction: { amount: string } }
+    },
+    onSuccess: (data, plan) => {
+      setMessage({
+        tone: 'success',
+        text: `Cuota de "${plan.description}" pagada por ${formatMoney(data.transaction.amount, currency)}.`,
+      })
+      invalidate()
+    },
+    onError: (error) => setMessage({ tone: 'error', text: getErrorMessage(error) }),
+  })
+
+  const deleteTemplate = useMutation({
+    mutationFn: async (templateId: number) => {
+      await api.delete(`/finance/recurring-payments/${templateId}`)
+    },
+    onSuccess: () => {
+      setMessage({ tone: 'success', text: 'Pago mensual eliminado del check.' })
+      invalidate()
+    },
+    onError: (error) => setMessage({ tone: 'error', text: getErrorMessage(error) }),
+  })
+
+  const check = checkQuery.data
+  const allPaid =
+    check !== undefined &&
+    check.templates.length > 0 &&
+    check.templates.every((template) => template.is_paid) &&
+    check.installment_plans.every((plan) => plan.paid_this_month)
+
+  return (
+    <section className="rounded-xl border border-line bg-surface">
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-line px-5 py-4 sm:px-6">
+        <div>
+          <h2 className="text-lg font-semibold tracking-tight text-ink">Monthly check</h2>
+          <p className="mt-1 max-w-2xl text-sm leading-6 text-muted">
+            Tick off this month’s bills, subscriptions and installments. Paying from an account
+            updates its balance; paying with a credit card updates the card debt and only asks for
+            the number of installments.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setMonth((current) => shiftMonth(current, -1))}
+            className={`${secondaryButtonClass} px-3 py-1.5`}
+          >
+            ← Prev
+          </button>
+          <span className="min-w-32 text-center text-sm font-semibold capitalize text-ink">
+            {monthLabel(month)}
+          </span>
+          <button
+            type="button"
+            onClick={() => setMonth((current) => shiftMonth(current, 1))}
+            className={`${secondaryButtonClass} px-3 py-1.5`}
+          >
+            Next →
+          </button>
+          {month !== monthString(new Date()) ? (
+            <button
+              type="button"
+              onClick={() => setMonth(monthString(new Date()))}
+              className={`${secondaryButtonClass} px-3 py-1.5`}
+            >
+              This month
+            </button>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="space-y-6 px-5 py-5 sm:px-6">
+        {message ? (
+          <p
+            role={message.tone === 'error' ? 'alert' : 'status'}
+            aria-live="polite"
+            className={message.tone === 'error' ? errorClass : successClass}
+          >
+            {message.text}
+          </p>
+        ) : null}
+
+        {checkQuery.isLoading ? (
+          <p className="text-sm text-muted">Loading monthly check…</p>
+        ) : checkQuery.isError || !check ? (
+          <ErrorNote message={getErrorMessage(checkQuery.error)} />
+        ) : (
+          <>
+            {allPaid ? (
+              <p className="rounded-lg border border-success/25 bg-success-soft px-3.5 py-3 text-sm text-success">
+                Everything for {monthLabel(month)} is paid. Your movements are up to date.
+              </p>
+            ) : null}
+
+            {check.installment_plans.length > 0 ? (
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm font-semibold text-ink">Card installments this month</h3>
+                    <p className="text-xs leading-5 text-muted">
+                      Each card purchase in installments appears here until the last installment.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <label htmlFor="plan-account" className="text-xs text-muted">
+                      Pay from
+                    </label>
+                    <select
+                      id="plan-account"
+                      value={planAccountId}
+                      onChange={(event) => setPlanAccountId(event.target.value)}
+                      className={`${inputClass} w-44 py-1.5 text-xs`}
+                    >
+                      {accounts.length === 0 ? <option value="">No accounts</option> : null}
+                      {accounts.map((account) => (
+                        <option key={account.id} value={account.id}>
+                          {account.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                <ul className="mt-3 space-y-2">
+                  {check.installment_plans.map((plan) => (
+                    <li
+                      key={plan.id}
+                      className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border px-3.5 py-3 ${
+                        plan.paid_this_month
+                          ? 'border-brand/25 bg-brand-soft/40'
+                          : 'border-line bg-surface'
+                      }`}
+                    >
+                      <div className="min-w-50">
+                        <p className="text-sm font-medium text-ink">{plan.description}</p>
+                        <p className="mt-0.5 text-xs text-muted">
+                          {plan.card_name ?? 'Credit card'} · installment {plan.paid_count + 1} of{' '}
+                          {plan.installments_count} · {formatMoney(plan.next_amount, currency)} left:{' '}
+                          {formatMoney(plan.remaining_amount, currency)}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {plan.paid_this_month ? (
+                          <Badge tone="success">Paid</Badge>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => payInstallment.mutate(plan)}
+                            disabled={payInstallment.isPending || planAccountId === ''}
+                            className={`${primaryButtonClass} px-3 py-1.5 text-xs`}
+                          >
+                            Pay installment
+                          </button>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
+            <div>
+              <h3 className="text-sm font-semibold text-ink">Recurring payments</h3>
+              <p className="text-xs leading-5 text-muted">
+                Bills, services and debt installments configured for every month.
+              </p>
+
+              {check.templates.length === 0 ? (
+                <div className="mt-3">
+                  <EmptyState
+                    title="No recurring payments yet"
+                    description="Add your water, electricity, internet, rent or card subscriptions below and they will appear here every month."
+                  />
+                </div>
+              ) : (
+                <ul className="mt-3 space-y-2">
+                  {check.templates.map((template) => {
+                    const amountValue = amountDrafts[template.id] ?? template.amount
+                    const installmentsValue = installmentDrafts[template.id] ?? template.installments
+                    const isCard = template.type === 'expense' && template.payment_method === 'credit_card'
+
+                    return (
+                      <li
+                        key={template.id}
+                        className={`rounded-lg border px-3.5 py-3 ${
+                          template.is_paid
+                            ? 'border-brand/25 bg-brand-soft/40'
+                            : 'border-line bg-surface'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div className="min-w-48">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-sm font-medium text-ink">{template.name}</span>
+                              {template.type === 'debt_payment' ? (
+                                <Badge tone="accent">Debt installment</Badge>
+                              ) : null}
+                              {isCard ? <Badge tone="brand">Credit card</Badge> : null}
+                              {template.is_paid ? <Badge tone="success">Paid</Badge> : null}
+                            </div>
+                            <p className="mt-0.5 text-xs leading-5 text-muted">
+                              {template.type === 'debt_payment'
+                                ? `Paid from ${template.account_name ?? 'account'}${template.debt_name ? ` → ${template.debt_name}` : ''}`
+                                : isCard
+                                  ? `${template.card_name ?? 'Credit card'}${template.installments > 1 ? ` · default ${template.installments} installments` : ''}`
+                                  : `Paid from ${template.account_name ?? 'account'}`}
+                              {template.day_of_month ? ` · day ${template.day_of_month}` : ''}
+                              {template.is_paid && template.paid_amount
+                                ? ` · paid ${formatMoney(template.paid_amount, currency)}`
+                                : ''}
+                            </p>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2">
+                            {!template.is_paid ? (
+                              <>
+                                <div>
+                                  <label
+                                    htmlFor={`amount-${template.id}`}
+                                    className="sr-only"
+                                  >
+                                    Amount
+                                  </label>
+                                  <input
+                                    id={`amount-${template.id}`}
+                                    type="number"
+                                    min={0}
+                                    step="0.01"
+                                    value={amountValue}
+                                    onChange={(event) =>
+                                      setAmountDrafts((current) => ({
+                                        ...current,
+                                        [template.id]: event.target.value,
+                                      }))
+                                    }
+                                    className={`${inputClass} w-32 py-1.5 text-xs`}
+                                    title="Amount for this month"
+                                  />
+                                </div>
+                                {isCard ? (
+                                  <div className="flex items-center gap-1.5">
+                                    <label
+                                      htmlFor={`cuotas-${template.id}`}
+                                      className="text-xs text-muted"
+                                    >
+                                      Cuotas
+                                    </label>
+                                    <input
+                                      id={`cuotas-${template.id}`}
+                                      type="number"
+                                      min={1}
+                                      max={60}
+                                      value={installmentsValue}
+                                      onChange={(event) =>
+                                        setInstallmentDrafts((current) => ({
+                                          ...current,
+                                          [template.id]: Math.max(1, Number(event.target.value) || 1),
+                                        }))
+                                      }
+                                      className={`${inputClass} w-20 py-1.5 text-xs`}
+                                    />
+                                  </div>
+                                ) : null}
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    payTemplate.mutate({
+                                      template,
+                                      amount: amountValue || template.amount,
+                                      installments: installmentsValue,
+                                    })
+                                  }
+                                  disabled={
+                                    payTemplate.isPending &&
+                                    payTemplate.variables?.template.id === template.id
+                                  }
+                                  className={`${primaryButtonClass} px-3 py-1.5 text-xs`}
+                                >
+                                  {payTemplate.isPending &&
+                                  payTemplate.variables?.template.id === template.id
+                                    ? 'Paying…'
+                                    : 'Mark paid'}
+                                </button>
+                              </>
+                            ) : null}
+                            <button
+                              type="button"
+                              onClick={() => deleteTemplate.mutate(template.id)}
+                              aria-label={`Remove ${template.name}`}
+                              className="rounded-lg px-2 py-1.5 text-xs text-muted transition-colors hover:bg-paper hover:text-danger focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/15"
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </div>
+          </>
+        )}
+
+        <RecurringPaymentForm
+          accounts={accounts}
+          cards={cards}
+          debts={debts}
+          currency={currency}
+          onCreated={(name) => {
+            setMessage({ tone: 'success', text: `"${name}" added to your monthly check.` })
+            invalidate()
+          }}
+          onError={(text) => setMessage({ tone: 'error', text })}
+        />
+      </div>
+    </section>
+  )
+}
+
+function RecurringPaymentForm({
+  accounts,
+  cards,
+  debts,
+  currency,
+  onCreated,
+  onError,
+}: {
+  accounts: PaymentMethods['accounts']
+  cards: PaymentMethods['cards']
+  debts: DebtsResponse['debts']
+  currency: string
+  onCreated: (name: string) => void
+  onError: (message: string) => void
+}) {
+  const [name, setName] = useState('')
+  const [amount, setAmount] = useState('')
+  const [type, setType] = useState<'expense' | 'debt_payment'>('expense')
+  const [method, setMethod] = useState<'account' | 'credit_card'>('account')
+  const [accountId, setAccountId] = useState('')
+  const [cardId, setCardId] = useState('')
+  const [debtId, setDebtId] = useState('')
+  const [installments, setInstallments] = useState('1')
+  const [day, setDay] = useState('')
+
+  useEffect(() => {
+    if (accountId === '' && accounts.length > 0) setAccountId(String(accounts[0].id))
+  }, [accounts, accountId])
+
+  useEffect(() => {
+    if (cardId === '' && cards.length > 0) setCardId(String(cards[0].id))
+  }, [cards, cardId])
+
+  useEffect(() => {
+    if (debtId === '' && debts.length > 0) setDebtId(String(debts[0].id))
+  }, [debts, debtId])
+
+  const mutation = useMutation({
+    mutationFn: async () => {
+      await api.post('/finance/recurring-payments', {
+        name,
+        type,
+        amount,
+        payment_method: type === 'debt_payment' ? 'account' : method,
+        account_id: type === 'debt_payment' || method === 'account' ? Number(accountId) : null,
+        card_id: type === 'expense' && method === 'credit_card' ? Number(cardId) : null,
+        debt_id: type === 'debt_payment' ? Number(debtId) : null,
+        installments: type === 'expense' && method === 'credit_card' ? Number(installments) || 1 : 1,
+        day_of_month: day.trim() === '' ? null : Number(day),
+      })
+    },
+    onSuccess: () => {
+      const created = name
+      setName('')
+      setAmount('')
+      setDay('')
+      setInstallments('1')
+      onCreated(created)
+    },
+    onError: (error) => onError(getErrorMessage(error)),
+  })
+
+  const noAccounts = accounts.length === 0
+  const noCards = cards.length === 0
+  const noDebts = debts.filter((debt) => debt.status === 'active').length === 0
+
+  return (
+    <details className="rounded-lg border border-line bg-paper/70 px-4 py-3">
+      <summary className="cursor-pointer text-sm font-semibold text-ink">
+        Add a recurring payment
+      </summary>
+      <form
+        className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
+        onSubmit={(event: FormEvent) => {
+          event.preventDefault()
+          mutation.mutate()
+        }}
+      >
+        <div className="lg:col-span-2">
+          <label htmlFor="rp-name" className={labelClass}>
+            Name
+          </label>
+          <input
+            id="rp-name"
+            required
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            className={inputClass}
+            placeholder="Water, electricity, internet, subscription…"
+          />
+        </div>
+        <div>
+          <label htmlFor="rp-amount" className={labelClass}>
+            Monthly amount ({currency})
+          </label>
+          <input
+            id="rp-amount"
+            type="number"
+            min={0}
+            step="0.01"
+            required
+            value={amount}
+            onChange={(event) => setAmount(event.target.value)}
+            className={inputClass}
+            placeholder="100000"
+          />
+        </div>
+        <div>
+          <label htmlFor="rp-day" className={labelClass}>
+            Day of month
+          </label>
+          <input
+            id="rp-day"
+            type="number"
+            min={1}
+            max={31}
+            value={day}
+            onChange={(event) => setDay(event.target.value)}
+            className={inputClass}
+            placeholder="Optional"
+          />
+        </div>
+        <div>
+          <label htmlFor="rp-type" className={labelClass}>
+            Type
+          </label>
+          <select
+            id="rp-type"
+            value={type}
+            onChange={(event) => setType(event.target.value as 'expense' | 'debt_payment')}
+            className={inputClass}
+          >
+            <option value="expense">Bill / expense</option>
+            <option value="debt_payment">Debt installment</option>
+          </select>
+        </div>
+
+        {type === 'debt_payment' ? (
+          <>
+            <div>
+              <label htmlFor="rp-debt" className={labelClass}>
+                Debt
+              </label>
+              <select
+                id="rp-debt"
+                value={debtId}
+                onChange={(event) => setDebtId(event.target.value)}
+                disabled={noDebts}
+                className={inputClass}
+              >
+                {noDebts ? <option value="">No active debts</option> : null}
+                {debts
+                  .filter((debt) => debt.status === 'active')
+                  .map((debt) => (
+                    <option key={debt.id} value={debt.id}>
+                      {debt.name}
+                    </option>
+                  ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="rp-account-debt" className={labelClass}>
+                Pay from account
+              </label>
+              <select
+                id="rp-account-debt"
+                value={accountId}
+                onChange={(event) => setAccountId(event.target.value)}
+                disabled={noAccounts}
+                className={inputClass}
+              >
+                {noAccounts ? <option value="">No accounts</option> : null}
+                {accounts.map((account) => (
+                  <option key={account.id} value={account.id}>
+                    {account.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </>
+        ) : (
+          <>
+            <div>
+              <label htmlFor="rp-method" className={labelClass}>
+                Payment method
+              </label>
+              <select
+                id="rp-method"
+                value={method}
+                onChange={(event) => setMethod(event.target.value as 'account' | 'credit_card')}
+                className={inputClass}
+              >
+                <option value="account">Account / cash</option>
+                <option value="credit_card">Credit card</option>
+              </select>
+            </div>
+            {method === 'account' ? (
+              <div>
+                <label htmlFor="rp-account" className={labelClass}>
+                  Account
+                </label>
+                <select
+                  id="rp-account"
+                  value={accountId}
+                  onChange={(event) => setAccountId(event.target.value)}
+                  disabled={noAccounts}
+                  className={inputClass}
+                >
+                  {noAccounts ? <option value="">No accounts</option> : null}
+                  {accounts.map((account) => (
+                    <option key={account.id} value={account.id}>
+                      {account.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : (
+              <>
+                <div>
+                  <label htmlFor="rp-card" className={labelClass}>
+                    Credit card
+                  </label>
+                  <select
+                    id="rp-card"
+                    value={cardId}
+                    onChange={(event) => setCardId(event.target.value)}
+                    disabled={noCards}
+                    className={inputClass}
+                  >
+                    {noCards ? <option value="">No credit cards</option> : null}
+                    {cards.map((card) => (
+                      <option key={card.id} value={card.id}>
+                        {card.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="rp-installments" className={labelClass}>
+                    Default installments
+                  </label>
+                  <input
+                    id="rp-installments"
+                    type="number"
+                    min={1}
+                    max={60}
+                    value={installments}
+                    onChange={(event) => setInstallments(event.target.value)}
+                    className={inputClass}
+                  />
+                </div>
+              </>
+            )}
+          </>
+        )}
+
+        <div className="flex items-end lg:col-span-4">
+          <button
+            type="submit"
+            disabled={
+              mutation.isPending ||
+              noAccounts ||
+              (type === 'expense' && method === 'credit_card' && noCards) ||
+              (type === 'debt_payment' && noDebts)
+            }
+            className={primaryButtonClass}
+          >
+            {mutation.isPending ? 'Adding…' : 'Add to monthly check'}
+          </button>
+        </div>
+        <p className={`${helperClass} lg:col-span-4`}>
+          A credit-card subscription only asks for the number of installments when you mark it paid;
+          the charge is added to that card’s linked debt.
+        </p>
+      </form>
+    </details>
+  )
+}

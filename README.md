@@ -16,9 +16,9 @@ Monorepo con backend Laravel (API) y frontend React. La especificación de la V1
 | Esquema de datos | ✅ Listo | 10 tablas de dominio con claves foráneas, índices y modelos Eloquent con relaciones. |
 | Datos personales | ✅ Listo | `PersonalDataSeeder` idempotente con cuentas, presupuestos, deudas, transacciones, pilares, cronograma y recompensas. |
 | Motor de deudas V2 | ✅ Listo | `DebtProjectionService` con los 5 métodos (bola de nieve, avalancha, tsunami, CFI y consolidación) y proyección mes a mes en `decimal`. |
-| Frontend V2 | ✅ Listo | Overview, Finance, Simulator, Schedule, Rewards, AI advisor y Settings; design system propio y responsive. |
-| Motor financiero (API) | ✅ Listo | `/api/v1/finance`: dashboard, deudas rankeadas, proyección por método, cuentas, presupuestos, transacciones y protocolo de cierre. |
-| IA financiera (NVIDIA Build) | ✅ Listo | `FinancialAdvisorAiService` con validación local del JSON, onboarding “Cuéntame de ti” editable y persistencia en `ai_analyses`. Requiere `NVIDIA_API_KEY` para responder. |
+| Frontend V2 | ✅ Listo | Overview, Finance (con Monthly check), Simulator, Schedule, Rewards, Guía por pasos y Settings; design system propio y responsive. |
+| Motor financiero (API) | ✅ Listo | `/api/v1/finance`: dashboard, deudas rankeadas, proyección por método, cuentas, presupuestos, transacciones con cuenta o tarjeta de crédito, cuotas, pagos recurrentes, check mensual y protocolo de cierre. |
+| IA financiera (NVIDIA Build) | ✅ Listo | `FinancialAdvisorAiService` con extracción por secciones de la Guía, recomendación de método con fallback determinista y validación local del JSON; requiere `NVIDIA_API_KEY` para responder. |
 | Calendario y check-in (API) | ✅ Listo | Plantilla semanal, instanciación diaria desde `schedule_templates`, toggle, ventana de gracia, puntos y rachas con bloqueo idempotente en Valkey. |
 | Recompensas (API) | ✅ Listo | Catálogo, canje con validación cruzada de puntos y presupuesto de ocio, y registro automático del gasto. |
 | Caché Valkey | ✅ Listo | `CacheKeys` implementa `user:{id}:dashboard:summary`, `debt:projection:{strategy}`, `tasks:{date}`, `schedule:week`, `rewards:catalog` y `streak:lock:{date}`, con invalidación al escribir. |
@@ -115,8 +115,15 @@ backend/
 | GET/PATCH/DELETE | `/api/v1/finance/debts/{id}` | ✔ | Edición y borrado de deuda. |
 | GET | `/api/v1/finance/debts/projection` | ✔ | Proyección para `strategy` (5 métodos) y `attack_power` opcionales. |
 | PATCH | `/api/v1/finance/debts/{id}/close-protocol` | ✔ | Cierra un producto pagado y agenda la tarea de cancelación. |
-| GET/POST | `/api/v1/finance/transactions` | ✔ | Últimos 50 movimientos y registro atómico de ingreso/gasto/abono. |
-| POST | `/api/v1/ai/onboarding/chat` | ✔ | Entrevista conversacional paso a paso; devuelve la siguiente pregunta, el perfil parcial y, cuando está completo, el análisis recomendado. |
+| GET/POST | `/api/v1/finance/transactions` | ✔ | Últimos 50 movimientos y registro atómico de ingreso/gasto/abono; un gasto puede pagarse con `account_id` o con `card_id` + `installments`. |
+| GET | `/api/v1/finance/payment-methods` | ✔ | Cuentas activas y tarjetas de crédito vinculadas a deudas con su crédito disponible. |
+| GET | `/api/v1/finance/monthly-check` | ✔ | Check mensual: plantillas recurrentes con estado pagado del mes y cuotas de planes activos. |
+| POST/DELETE | `/api/v1/finance/recurring-payments` | ✔ | Alta y baja de pagos recurrentes (recibos, suscripciones, cuotas de deuda). |
+| POST | `/api/v1/finance/monthly-check/{id}/pay` | ✔ | Marca un pago como pagado; con tarjeta recibe `installments` y crea el plan de cuotas. |
+| POST | `/api/v1/finance/installment-plans/{id}/pay` | ✔ | Paga una cuota del plan desde una cuenta y avanza el plan. |
+| POST | `/api/v1/ai/guide/extract` | ✔ | Ayudante opcional por sección (income, expenses, debts, accounts, payments) con JSON estricto y preguntas de aclaración. |
+| POST | `/api/v1/ai/guide/recommend` | ✔ | Genera resumen, método recomendado, justificación y primera acción a partir del perfil estructurado; guarda en `ai_analyses`. |
+| POST | `/api/v1/ai/onboarding/chat` | ✔ | Entrevista conversacional anterior (se conserva por compatibilidad). |
 | POST | `/api/v1/ai/onboarding/analyze` | ✔ | Analiza el relato con NVIDIA Build, normaliza y guarda en `ai_analyses` (503 sin key). |
 | POST | `/api/v1/ai/onboarding/commit` | ✔ | Aplica la previsualización editada a cuentas, presupuestos y deudas (una sola vez). |
 | GET | `/api/v1/ai/history` | ✔ | Últimos 20 análisis con método recomendado y estado. |
@@ -178,12 +185,12 @@ frontend/src/
 ├── auth/AuthProvider.tsx        # sesión, login, registro, logout
 ├── components/                  # Layout, AuthShell, ProtectedRoute, LoadingScreen, ui (PageHeader, Section, Badge, Stat, Progress, EmptyState)
 ├── lib/                         # api (axios), styles (design system), types, format (moneda, fechas, etiquetas de estrategia)
-├── pages/                       # Login, Register, Onboarding (chat de primera vez), Dashboard, Finance, Simulator, Schedule, Rewards, Settings
+├── pages/                       # Login, Register, GuidePage (Guía de 6 pasos), Dashboard, Finance + MonthlyCheckPanel, Simulator, Schedule, Rewards, Settings
 ├── App.tsx                      # rutas y providers
 └── index.css                    # tema Tailwind 4
 ```
 
-**Rutas:** `/login`, `/register` (públicas) y `/onboarding`, `/`, `/finance`, `/simulator`, `/schedule`, `/rewards`, `/settings` (protegidas por `ProtectedRoute`). Si el usuario aún no tiene cuentas, presupuestos ni deudas, tras el login aterriza en `/onboarding`; el antiguo `/advisor` redirige allí.
+**Rutas:** `/login`, `/register` (públicas) y `/guia`, `/`, `/finance`, `/simulator`, `/schedule`, `/rewards`, `/settings` (protegidas por `ProtectedRoute`). Si el usuario aún no tiene cuentas, presupuestos ni deudas, tras el login aterriza en `/guia`; `/onboarding` y `/advisor` redirigen allí.
 
 **Design system** (tokens en `index.css`, clases en `lib/styles.ts`):
 
@@ -250,7 +257,7 @@ docker compose exec node npm run build
 
 ## 9. Tests
 
-- **Backend:** 67 tests / 341 aserciones con PHPUnit. Cubren autenticación, settings (incluidas las 5 estrategias y `debt_engine`), el seeder personal, las relaciones de `daily_tasks` / `reward_redemptions`, el motor de proyección con sus 5 métodos, los endpoints de finanzas, el onboarding IA conversacional y de una sola narración (con HTTP fakeado), el calendario/check-in y el canje de recompensas.
+- **Backend:** 74 tests / 413 aserciones con PHPUnit. Cubren autenticación, settings (incluidas las 5 estrategias y `debt_engine`), el seeder personal, las relaciones de `daily_tasks` / `reward_redemptions`, el motor de proyección con sus 5 métodos, los endpoints de finanzas, compras con tarjeta en cuotas, pagos recurrentes y check mensual, la Guía por secciones (extracción y recomendación con HTTP fakeado y fallback), el onboarding anterior, el calendario/check-in y el canje de recompensas.
 - La suite usa una base separada `lifeos_test` (se crea sola en un volumen nuevo desde `docker/postgres/init.sql`).
 - **CI** (`.github/workflows/ci.yml`): en cada push a `main`/`develop` y en cada PR corre migraciones + tests del backend contra PostgreSQL 17 y Valkey 8, y `npm ci` + `typecheck` + `build` en el frontend.
 

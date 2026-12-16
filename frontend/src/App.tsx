@@ -5,7 +5,7 @@ import { ProtectedRoute } from './components/ProtectedRoute'
 import { DashboardPage } from './pages/DashboardPage'
 import { FinancePage } from './pages/FinancePage'
 import { LoginPage } from './pages/LoginPage'
-import { OnboardingPage } from './pages/OnboardingPage'
+import { GuidePage } from './pages/GuidePage'
 import { RegisterPage } from './pages/RegisterPage'
 import { RewardsPage } from './pages/RewardsPage'
 import { SchedulePage } from './pages/SchedulePage'
@@ -20,14 +20,15 @@ export default function App() {
         <Route path="/register" element={<RegisterPage />} />
 
         <Route element={<ProtectedRoute />}>
-          <Route path="onboarding" element={<OnboardingPage />} />
+          <Route path="guia" element={<GuidePage />} />
+          <Route path="onboarding" element={<Navigate to="/guia" replace />} />
           <Route element={<Layout />}>
             <Route index element={<DashboardPage />} />
             <Route path="finance" element={<FinancePage />} />
             <Route path="simulator" element={<SimulatorPage />} />
             <Route path="schedule" element={<SchedulePage />} />
             <Route path="rewards" element={<RewardsPage />} />
-            <Route path="advisor" element={<Navigate to="/onboarding" replace />} />
+            <Route path="advisor" element={<Navigate to="/guia" replace />} />
             <Route path="settings" element={<SettingsPage />} />
           </Route>
         </Route>

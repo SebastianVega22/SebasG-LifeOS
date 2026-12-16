@@ -43,7 +43,7 @@ export function DashboardPage() {
   }
 
   if (user.needs_onboarding) {
-    return <Navigate to="/onboarding" replace />
+    return <Navigate to="/guia" replace />
   }
 
   const firstName = user.name.trim().split(/\s+/)[0] || user.name

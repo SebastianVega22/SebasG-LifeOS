@@ -90,4 +90,19 @@ class User extends Authenticatable
     {
         return $this->hasMany(AiAnalysis::class);
     }
+
+    public function installmentPlans(): HasMany
+    {
+        return $this->hasMany(InstallmentPlan::class);
+    }
+
+    public function recurringPayments(): HasMany
+    {
+        return $this->hasMany(RecurringPayment::class);
+    }
+
+    public function recurringPaymentLogs(): HasMany
+    {
+        return $this->hasMany(RecurringPaymentLog::class);
+    }
 }

@@ -10,6 +10,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable([
     'name',
     'creditor_type',
+    'is_credit_card',
+    'credit_limit',
     'initial_balance',
     'current_balance',
     'interest_rate_ea',
@@ -29,6 +31,8 @@ class Debt extends Model
     protected function casts(): array
     {
         return [
+            'is_credit_card' => 'boolean',
+            'credit_limit' => 'decimal:2',
             'initial_balance' => 'decimal:2',
             'current_balance' => 'decimal:2',
             'interest_rate_ea' => 'decimal:2',
@@ -49,6 +53,11 @@ class Debt extends Model
     public function transactions(): HasMany
     {
         return $this->hasMany(Transaction::class);
+    }
+
+    public function installmentPlans(): HasMany
+    {
+        return $this->hasMany(InstallmentPlan::class);
     }
 
     public function isInformal(): bool

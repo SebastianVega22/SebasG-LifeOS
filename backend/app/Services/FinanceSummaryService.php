@@ -79,6 +79,20 @@ final class FinanceSummaryService
         $debtBalance = Money::sum($activeDebts->pluck('current_balance'));
         $highestRate = $activeDebts->max('interest_rate_ea');
 
+        $activeCards = $activeDebts->where('is_credit_card', true);
+        $creditAvailable = '0.00';
+
+        foreach ($activeCards as $card) {
+            $limit = $card->credit_limit === null ? null : Money::normalize($card->credit_limit);
+
+            if ($limit !== null && bccomp($limit, '0', 2) > 0) {
+                $creditAvailable = Money::add(
+                    $creditAvailable,
+                    Money::atLeastZero(Money::subtract($limit, Money::normalize($card->current_balance))),
+                );
+            }
+        }
+
         $freeCashFlow = Money::subtract(
             Money::subtract($monthlyIncome, $fixedExpenses),
             $minimumPayments,
@@ -98,6 +112,8 @@ final class FinanceSummaryService
             'pocket_budget' => $pocketBudget,
             'attack_power' => $attackPower,
             'leisure_available' => $leisureAvailable,
+            'credit_available' => $creditAvailable,
+            'credit_cards' => $activeCards->count(),
             'strategy' => $settings['debt_strategy'],
             'debt' => [
                 'count' => $activeDebts->count(),

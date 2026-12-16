@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\V1\AiController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\FinanceController;
+use App\Http\Controllers\Api\V1\MonthlyPaymentController;
 use App\Http\Controllers\Api\V1\RewardsController;
 use App\Http\Controllers\Api\V1\ScheduleController;
 use App\Http\Controllers\Api\V1\SettingsController;
@@ -39,12 +40,21 @@ Route::prefix('v1')->group(function (): void {
 
             Route::post('/accounts', [FinanceController::class, 'storeAccount']);
             Route::post('/budgets', [FinanceController::class, 'storeBudget']);
+
+            Route::get('/payment-methods', [MonthlyPaymentController::class, 'paymentMethods']);
+            Route::post('/recurring-payments', [MonthlyPaymentController::class, 'storeRecurringPayment']);
+            Route::delete('/recurring-payments/{templateId}', [MonthlyPaymentController::class, 'destroyRecurringPayment']);
+            Route::get('/monthly-check', [MonthlyPaymentController::class, 'check']);
+            Route::post('/monthly-check/{templateId}/pay', [MonthlyPaymentController::class, 'payRecurring']);
+            Route::post('/installment-plans/{planId}/pay', [MonthlyPaymentController::class, 'payInstallment']);
         });
 
         Route::prefix('ai')->group(function (): void {
             Route::post('/onboarding/chat', [AiController::class, 'chat']);
             Route::post('/onboarding/analyze', [AiController::class, 'analyze']);
             Route::post('/onboarding/commit', [AiController::class, 'commit']);
+            Route::post('/guide/extract', [AiController::class, 'guideExtract']);
+            Route::post('/guide/recommend', [AiController::class, 'guideRecommend']);
             Route::get('/history', [AiController::class, 'history']);
         });
 

@@ -79,6 +79,8 @@ export interface Debt {
   id: number
   name: string
   creditor_type: CreditorType
+  is_credit_card: boolean
+  credit_limit: string | null
   initial_balance: string
   current_balance: string
   interest_rate_ea: string
@@ -103,6 +105,8 @@ export interface FinanceSummary {
   pocket_budget: string
   attack_power: string
   leisure_available: string
+  credit_available: string
+  credit_cards: number
   strategy: DebtStrategy
   debt: {
     count: number
@@ -167,6 +171,7 @@ export interface Transaction {
   transaction_date: string
   description: string
   is_extraordinary: boolean
+  installments?: number
   account_id: number | null
   category_id: number | null
   debt_id: number | null
@@ -255,12 +260,81 @@ export interface RewardsCatalog {
 export interface AiProfileDebt {
   name: string
   creditor_type: CreditorType
+  is_credit_card?: boolean
+  credit_limit?: string | null
   current_balance: string
   interest_rate_ea: string
   min_payment: string
   emotional_stress_level: number
   keep_after_payoff: boolean
   is_flexible: boolean
+}
+
+export interface PaymentAccount {
+  id: number
+  name: string
+  type: AccountType
+  balance: string
+}
+
+export interface PaymentCard {
+  id: number
+  name: string
+  balance: string
+  credit_limit: string | null
+  available_credit: string | null
+  interest_rate_ea: string
+  min_payment: string
+}
+
+export interface PaymentMethods {
+  accounts: PaymentAccount[]
+  cards: PaymentCard[]
+}
+
+export interface RecurringTemplate {
+  id: number
+  name: string
+  type: 'expense' | 'debt_payment'
+  amount: string
+  category_id: number | null
+  category_name: string | null
+  day_of_month: number | null
+  payment_method: 'account' | 'credit_card'
+  account_id: number | null
+  account_name: string | null
+  card_id: number | null
+  card_name: string | null
+  debt_id: number | null
+  debt_name: string | null
+  installments: number
+  is_active: boolean
+  is_paid?: boolean
+  paid_at?: string | null
+  paid_amount?: string | null
+  paid_transaction_id?: number | null
+}
+
+export interface InstallmentPlanItem {
+  id: number
+  description: string
+  debt_id: number
+  card_name: string | null
+  total_amount: string
+  installments_count: number
+  installment_amount: string
+  next_amount: string
+  remaining_installments: number
+  remaining_amount: string
+  paid_count: number
+  started_month: string
+  paid_this_month: boolean
+}
+
+export interface MonthlyCheck {
+  month: string
+  templates: RecurringTemplate[]
+  installment_plans: InstallmentPlanItem[]
 }
 
 export interface AiProfileExpense {

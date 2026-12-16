@@ -7,6 +7,7 @@ use App\Exceptions\AiNotConfiguredException;
 use App\Models\User;
 use App\Support\Money;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Adapter for NVIDIA Build (OpenAI-compatible chat completions).
@@ -121,6 +122,219 @@ final class FinancialAdvisorAiService
     }
 
     /**
+     * Extracts only the fields of one Guide section from a free-text answer.
+     *
+     * @param  array<string, mixed>  $context
+     * @return array{data: array<string, mixed>, questions: list<string>, reply: string}
+     *
+     * @throws AiNotConfiguredException
+     */
+    public function extractSection(User $user, string $section, string $text, array $context = []): array
+    {
+        $payload = $this->complete([
+            ['role' => 'system', 'content' => $this->guideExtractPrompt($user, $section, $context)],
+            ['role' => 'user', 'content' => $text],
+        ]);
+
+        $questions = collect($payload['questions'] ?? [])
+            ->filter(fn (mixed $question): bool => is_string($question) && trim($question) !== '')
+            ->map(fn (string $question): string => trim($question))
+            ->values()
+            ->all();
+
+        $reply = trim((string) ($payload['reply'] ?? ''));
+        $normalized = $this->normalizeProfile(is_array($payload) ? $payload : []);
+
+        $data = match ($section) {
+            'income' => [
+                'occupation' => trim((string) ($payload['occupation'] ?? '')),
+                'monthly_income' => Money::normalize($payload['monthly_income'] ?? 0),
+                'extraordinary_income' => Money::normalize($payload['extraordinary_income'] ?? 0),
+            ],
+            'expenses' => [
+                'fixed_expenses' => array_map(
+                    fn (array $expense): array => [
+                        'name' => $expense['name'],
+                        'monthly_limit' => $expense['monthly_limit'],
+                    ],
+                    $normalized['fixed_expenses'],
+                ),
+                'no_fixed_expenses' => (bool) ($payload['no_fixed_expenses'] ?? false),
+            ],
+            'debts' => [
+                'debts' => $normalized['debts'],
+                'no_debts' => (bool) ($payload['no_debts'] ?? false),
+            ],
+            'accounts' => [
+                'accounts' => $normalized['accounts'],
+                'no_accounts' => (bool) ($payload['no_accounts'] ?? false),
+            ],
+            'payments' => [
+                'payments' => $this->normalizePayments($payload['payments'] ?? []),
+            ],
+            default => [],
+        };
+
+        return [
+            'data' => $data,
+            'questions' => $questions,
+            'reply' => $reply,
+        ];
+    }
+
+    /**
+     * Generates the final Guide recommendation with a deterministic fallback so
+     * the user can always finish even if the provider is temporarily unavailable.
+     *
+     * @param  array<string, mixed>  $profile
+     * @return array<string, mixed>
+     */
+    public function recommendProfile(User $user, array $profile): array
+    {
+        $normalized = $this->normalizeProfile($profile);
+        $metrics = $this->metrics($normalized, $user);
+
+        $summary = '';
+        $reason = '';
+        $action = '';
+
+        try {
+            $payload = $this->complete([
+                ['role' => 'system', 'content' => $this->guideRecommendPrompt($user)],
+                ['role' => 'user', 'content' => (string) json_encode([
+                    'profile' => $normalized,
+                    'metrics' => $metrics,
+                ], JSON_UNESCAPED_UNICODE)],
+            ]);
+
+            $strategy = DebtStrategy::tryFrom((string) ($payload['recommended_method'] ?? ''))
+                ?? $this->recommend($normalized, $metrics);
+            $summary = trim((string) ($payload['summary_message'] ?? ''));
+            $reason = trim((string) ($payload['method_reason'] ?? ''));
+            $action = trim((string) ($payload['first_action'] ?? ''));
+        } catch (\Throwable $exception) {
+            Log::warning('Guide recommendation fallback: '.$exception->getMessage());
+            $strategy = $this->recommend($normalized, $metrics);
+        }
+
+        if ($summary === '') {
+            $summary = sprintf(
+                'Ingreso mensual %s; gastos fijos %s; cuotas mínimas %s; deuda total %s; flujo libre %s.',
+                $normalized['monthly_income'],
+                $metrics['fixed_expenses'],
+                $metrics['minimum_payments'],
+                $metrics['total_debt'],
+                $metrics['free_cash_flow'],
+            );
+        }
+
+        return [
+            'summary_message' => $summary,
+            'recommended_method' => $strategy->value,
+            'method_reason' => $reason !== '' ? $reason : $this->fallbackMethodReason($strategy),
+            'first_action' => $action !== '' ? $action : 'Registra tus gastos del mes y revisa el plan de deudas en el Simulador.',
+            'profile' => $normalized,
+            'metrics' => $metrics,
+        ];
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function normalizePayments(mixed $raw): array
+    {
+        if (! is_array($raw)) {
+            return [];
+        }
+
+        return collect($raw)
+            ->filter(fn (mixed $payment): bool => is_array($payment) && trim((string) ($payment['name'] ?? '')) !== '')
+            ->map(function (array $payment): array {
+                $type = ($payment['type'] ?? 'expense') === 'debt_payment' ? 'debt_payment' : 'expense';
+                $method = $type === 'debt_payment'
+                    ? 'account'
+                    : ((($payment['payment_method'] ?? 'account') === 'credit_card') ? 'credit_card' : 'account');
+                $amount = Money::normalize($payment['amount'] ?? 0);
+
+                return [
+                    'name' => trim((string) $payment['name']),
+                    'amount' => $amount,
+                    'type' => $type,
+                    'payment_method' => $method,
+                    'account_name' => trim((string) ($payment['account_name'] ?? '')),
+                    'card_name' => trim((string) ($payment['card_name'] ?? '')),
+                    'debt_name' => trim((string) ($payment['debt_name'] ?? '')),
+                    'installments' => max(1, min(60, (int) ($payment['installments'] ?? 1))),
+                    'due_day' => isset($payment['due_day']) && is_numeric($payment['due_day'])
+                        ? max(1, min(31, (int) $payment['due_day']))
+                        : null,
+                ];
+            })
+            ->filter(fn (array $payment): bool => Money::isPositive($payment['amount']))
+            ->values()
+            ->all();
+    }
+
+    private function guideExtractPrompt(User $user, string $section, array $context): string
+    {
+        $currency = $user->settingsWithDefaults()['currency'];
+
+        $shape = match ($section) {
+            'income' => '{"occupation":"","monthly_income":0,"extraordinary_income":0,"questions":["..."],"reply":""}',
+            'expenses' => '{"fixed_expenses":[{"name":"","monthly_limit":0}],"no_fixed_expenses":false,"questions":["..."],"reply":""}',
+            'debts' => '{"debts":[{"name":"","creditor_type":"bank|neobank|cooperative|family|informal","is_credit_card":false,"credit_limit":null,"current_balance":0,"interest_rate_ea":null,"min_payment":0,"emotional_stress_level":3,"keep_after_payoff":true,"is_flexible":false}],"no_debts":false,"questions":["..."],"reply":""}',
+            'accounts' => '{"accounts":[{"name":"","type":"checking|savings|cash","balance":0}],"no_accounts":false,"questions":["..."],"reply":""}',
+            'payments' => '{"payments":[{"name":"","amount":0,"type":"expense|debt_payment","payment_method":"account|credit_card","account_name":"","card_name":"","debt_name":"","installments":1,"due_day":null}],"questions":["..."],"reply":""}',
+            default => '{}',
+        };
+
+        $contextText = $context !== []
+            ? ' Nombres ya conocidos para relacionar: '.(string) json_encode($context, JSON_UNESCAPED_UNICODE).'.'
+            : '';
+
+        return <<<PROMPT
+Eres el asistente de la Guía financiera de LifeOS. El usuario escribe en lenguaje natural y tú extraes SOLO los datos de la sección "{$section}". Moneda: {$currency}.
+
+Reglas:
+- No inventes montos, tasas, cupos ni nombres. Si un monto falta, es ambiguo o no queda claro a qué pertenece, no lo incluyas y agrega en "questions" una pregunta breve y concreta en español para pedir ese dato.
+- Usa números sin separadores ni símbolos (ejemplo: 100000.00). Montos siempre positivos.
+- En "income": occupation es el cargo o a qué se dedica; monthly_income es el ingreso neto mensual total (si dice quincena o semana, calcula el total mensual y asume 2 quincenas o 4 semanas al mes); extraordinary_income solo si menciona primas/bonos.
+- En "expenses": cada gasto con name y monthly_limit mensual; si dice que no tiene gastos fijos, "no_fixed_expenses": true y lista vacía.
+- En "debts": si dice que no tiene deudas, "no_debts": true. Cada deuda: name (entidad o persona), creditor_type (bank|neobank|cooperative|family|informal), is_credit_card true si menciona "tarjeta de crédito" o el producto es una tarjeta (Nu, Visa, Mastercard, Amex, tarjeta de tienda, etc.) o si menciona cupo disponible; si no es claro, pon false y agrega en "questions" la pregunta "¿X es una tarjeta de crédito?", credit_limit si menciona el cupo total (null si no), current_balance (saldo total), interest_rate_ea (tasa efectiva anual; null si no la conoce), min_payment (cuota mínima mensual; 0 si dice que no tiene cuota fija), emotional_stress_level 1 a 5 (3 si no es claro), keep_after_payoff true salvo que diga que quiere cancelar el producto, is_flexible false.
+- En "accounts": cada cuenta o efectivo con name, type (checking|savings|cash) y balance; si dice que no tiene dinero disponible, "no_accounts": true y una cuenta Efectivo cash 0.
+- En "payments": cada pago mensual o suscripción con name, amount, type ("debt_payment" si es la cuota de una deuda o crédito; "expense" si es recibo, servicio, arriendo, mercado, etc.), payment_method ("credit_card" si se paga con tarjeta; "account" si es cuenta o efectivo), account_name, card_name (nombre de la tarjeta del contexto), debt_name (nombre de la deuda del contexto), installments (número de cuotas si lo menciona, por defecto 1), due_day (día del mes si lo menciona, o null).{$contextText}
+- "reply" es una frase corta en español que confirma lo entendido o pide revisar las preguntas; "questions" es una lista de preguntas concretas (vacía si no hay dudas).
+
+Devuelve SOLO un objeto JSON válido, sin texto adicional ni bloques de código, con esta forma exacta:
+{$shape}
+PROMPT;
+    }
+
+    private function guideRecommendPrompt(User $user): string
+    {
+        $currency = $user->settingsWithDefaults()['currency'];
+
+        return <<<PROMPT
+Eres el asesor financiero de LifeOS. Recibes el perfil ya estructurado del usuario (ingresos, gastos, cuentas y deudas) y sus métricas calculadas. Debes recomendar el mejor método de pago de deudas y explicar por qué en español neutro. Moneda: {$currency}.
+
+Métodos válidos:
+- snowball: ordena por saldo menor primero; útil con flujo ajustado, varias deudas pequeñas/medianas o necesidad de victorias rápidas.
+- avalanche: ordena por tasa más alta primero; útil con liquidez saludable y tasas muy dispares; minimiza intereses.
+- tsunami: ordena por estrés emocional e informalidad; útil con deudas familiares, informales o de alto estrés interpersonal aunque la tasa sea 0%.
+- cash_flow_index: ordena por saldo/cuota mínima menor; útil en déficit mensual o flujo libre menor al 10% del ingreso para liberar cuota rápido.
+- consolidation: agrupa deudas caras (más de 22% EA) en una obligación más barata; útil con 2 o más deudas de tasa alta y acceso a crédito más económico.
+
+Devuelve SOLO un objeto JSON válido, sin texto adicional ni bloques de código:
+{
+  "summary_message": "resumen ejecutivo concreto en español con las cifras clave, máximo 110 palabras",
+  "recommended_method": "snowball|avalanche|tsunami|cash_flow_index|consolidation",
+  "method_reason": "justificación breve en español, máximo 70 palabras",
+  "first_action": "primera acción concreta para esta semana"
+}
+PROMPT;
+    }
+
+    /**
      * @return array<string, mixed>
      */
     private function initialChat(User $user): array
@@ -231,6 +445,10 @@ final class FinancialAdvisorAiService
                 'creditor_type' => in_array($debt['creditor_type'] ?? '', ['bank', 'neobank', 'cooperative', 'family', 'informal'], true)
                     ? $debt['creditor_type']
                     : 'bank',
+                'is_credit_card' => (bool) ($debt['is_credit_card'] ?? false),
+                'credit_limit' => isset($debt['credit_limit']) && is_numeric($debt['credit_limit']) && bccomp(Money::normalize($debt['credit_limit']), '0', 2) > 0
+                    ? Money::normalize($debt['credit_limit'])
+                    : null,
                 'current_balance' => Money::normalize($debt['current_balance'] ?? 0),
                 'interest_rate_ea' => $this->rate($debt['interest_rate_ea'] ?? 0),
                 'min_payment' => Money::normalize($debt['min_payment'] ?? 0),

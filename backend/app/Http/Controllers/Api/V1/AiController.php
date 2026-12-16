@@ -110,37 +110,65 @@ class AiController extends Controller
         ]);
     }
 
-    public function commit(Request $request): JsonResponse
+    public function guideExtract(Request $request): JsonResponse
     {
         $user = $request->user();
 
         $data = $request->validate([
-            'analysis_id' => [
-                'required',
-                'integer',
-                Rule::exists('ai_analyses', 'id')->where('user_id', $user->id),
-            ],
-            'profile' => ['required', 'array'],
-            'profile.occupation' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'profile.monthly_income' => ['sometimes', 'numeric', 'min:0', 'max:9999999999999'],
-            'profile.extraordinary_income' => ['sometimes', 'numeric', 'min:0', 'max:9999999999999'],
-            'profile.accounts' => ['sometimes', 'array', 'max:30'],
-            'profile.accounts.*.name' => ['required_with:profile.accounts', 'string', 'max:255'],
-            'profile.accounts.*.type' => ['required_with:profile.accounts', 'in:checking,savings,cash'],
-            'profile.accounts.*.balance' => ['sometimes', 'numeric', 'max:9999999999999'],
-            'profile.fixed_expenses' => ['sometimes', 'array', 'max:100'],
-            'profile.fixed_expenses.*.name' => ['required_with:profile.fixed_expenses', 'string', 'max:255'],
-            'profile.fixed_expenses.*.monthly_limit' => ['sometimes', 'numeric', 'min:0', 'max:9999999999999'],
-            'profile.debts' => ['sometimes', 'array', 'max:100'],
-            'profile.debts.*.name' => ['required_with:profile.debts', 'string', 'max:255'],
-            'profile.debts.*.creditor_type' => ['required_with:profile.debts', 'in:bank,neobank,cooperative,family,informal'],
-            'profile.debts.*.current_balance' => ['sometimes', 'numeric', 'min:0', 'max:9999999999999'],
-            'profile.debts.*.interest_rate_ea' => ['sometimes', 'nullable', 'numeric', 'between:0,100'],
-            'profile.debts.*.min_payment' => ['sometimes', 'numeric', 'min:0', 'max:9999999999999'],
-            'profile.debts.*.emotional_stress_level' => ['sometimes', 'integer', 'between:1,5'],
-            'profile.debts.*.keep_after_payoff' => ['sometimes', 'boolean'],
-            'profile.debts.*.is_flexible' => ['sometimes', 'boolean'],
+            'section' => ['required', 'in:income,expenses,debts,accounts,payments'],
+            'text' => ['required', 'string', 'min:3', 'max:3000'],
+            'context' => ['sometimes', 'array'],
         ]);
+
+        try {
+            $result = $this->advisor->extractSection(
+                $user,
+                (string) $data['section'],
+                (string) $data['text'],
+                is_array($data['context'] ?? null) ? $data['context'] : [],
+            );
+        } catch (\Throwable $exception) {
+            return $this->aiFailure($exception);
+        }
+
+        return response()->json(['data' => $result]);
+    }
+
+    public function guideRecommend(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        $data = $request->validate($this->profileRules());
+        $result = $this->advisor->recommendProfile($user, $data['profile']);
+
+        $analysis = $user->aiAnalyses()->create([
+            'raw_story' => 'Perfil capturado en la Guía: '.json_encode($result['profile'], JSON_UNESCAPED_UNICODE),
+            'summary_message' => $result['summary_message'],
+            'recommended_method' => $result['recommended_method'],
+            'method_reason' => $result['method_reason'],
+            'first_action' => $result['first_action'],
+            'extracted_payload' => [
+                'profile' => $result['profile'],
+                'metrics' => $result['metrics'],
+            ],
+            'is_applied' => false,
+        ]);
+
+        return response()->json(['data' => $this->payload($analysis)], 201);
+    }
+
+    public function commit(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        $rules = $this->profileRules();
+        $rules['analysis_id'] = [
+            'required',
+            'integer',
+            Rule::exists('ai_analyses', 'id')->where('user_id', $user->id),
+        ];
+
+        $data = $request->validate($rules);
 
         $analysis = $user->aiAnalyses()->findOrFail($data['analysis_id']);
 
@@ -207,7 +235,11 @@ class AiController extends Controller
                         'current_balance' => $balance,
                         'interest_rate_ea' => Money::normalize($debt['interest_rate_ea'] ?? 0),
                         'min_payment' => Money::normalize($debt['min_payment'] ?? 0),
-                        'emotional_stress_level' => (int) ($debt['emotional_stress_level'] ?? 1),
+                        'is_credit_card' => (bool) ($debt['is_credit_card'] ?? false),
+                        'credit_limit' => isset($debt['credit_limit']) && is_numeric($debt['credit_limit'])
+                            ? Money::normalize($debt['credit_limit'])
+                            : null,
+                        'emotional_stress_level' => (int) ($debt['emotional_stress_level'] ?? 3),
                         'is_flexible' => (bool) ($debt['is_flexible'] ?? false),
                         'keep_after_payoff' => (bool) ($debt['keep_after_payoff'] ?? true),
                         'priority_order' => $index + 1,
@@ -218,9 +250,98 @@ class AiController extends Controller
                 $debts++;
             }
 
+            $recurrings = 0;
+            $defaultAccount = $user->financialAccounts()->orderBy('id')->first();
+
+            foreach ($data['recurring_payments'] ?? [] as $template) {
+                $type = ($template['type'] ?? 'expense') === 'debt_payment' ? 'debt_payment' : 'expense';
+                $method = $type === 'debt_payment'
+                    ? 'account'
+                    : ((($template['payment_method'] ?? 'account') === 'credit_card') ? 'credit_card' : 'account');
+
+                $accountId = null;
+                $cardDebtId = null;
+                $debtId = null;
+
+                if ($type === 'debt_payment') {
+                    $targetDebt = $user->debts()->where('name', (string) ($template['debt_name'] ?? ''))->first();
+
+                    if ($targetDebt === null) {
+                        throw ValidationException::withMessages([
+                            'recurring_payments' => 'Debt not found for payment "'.($template['name'] ?? '').'".',
+                        ]);
+                    }
+
+                    $debtId = $targetDebt->id;
+                    $account = $defaultAccount;
+
+                    if (! empty($template['account_name'])) {
+                        $account = $user->financialAccounts()->where('name', $template['account_name'])->first() ?? $account;
+                    }
+
+                    if ($account === null) {
+                        throw ValidationException::withMessages([
+                            'recurring_payments' => 'An account is required to pay "'.($template['name'] ?? '').'".',
+                        ]);
+                    }
+
+                    $accountId = $account->id;
+                } elseif ($method === 'credit_card') {
+                    $card = $user->debts()
+                        ->where('is_credit_card', true)
+                        ->where('name', (string) ($template['card_name'] ?? ''))
+                        ->first();
+
+                    if ($card === null) {
+                        throw ValidationException::withMessages([
+                            'recurring_payments' => 'Credit card not found for payment "'.($template['name'] ?? '').'".',
+                        ]);
+                    }
+
+                    $cardDebtId = $card->id;
+                } else {
+                    $account = $defaultAccount;
+
+                    if (! empty($template['account_name'])) {
+                        $account = $user->financialAccounts()->where('name', $template['account_name'])->first() ?? $account;
+                    }
+
+                    if ($account === null) {
+                        throw ValidationException::withMessages([
+                            'recurring_payments' => 'An account is required to pay "'.($template['name'] ?? '').'".',
+                        ]);
+                    }
+
+                    $accountId = $account->id;
+                }
+
+                $user->recurringPayments()->updateOrCreate(
+                    ['name' => $template['name']],
+                    [
+                        'type' => $type,
+                        'amount' => Money::normalize($template['amount']),
+                        'category_id' => $template['category_id'] ?? null,
+                        'day_of_month' => $template['day_of_month'] ?? $template['due_day'] ?? null,
+                        'payment_method' => $method,
+                        'account_id' => $accountId,
+                        'card_debt_id' => $cardDebtId,
+                        'debt_id' => $debtId,
+                        'installments' => max(1, min(60, (int) ($template['installments'] ?? 1))),
+                        'is_active' => true,
+                    ],
+                );
+
+                $recurrings++;
+            }
+
             $analysis->update(['is_applied' => true]);
 
-            return ['accounts' => $accounts, 'budgets' => $budgets, 'debts' => $debts];
+            return [
+                'accounts' => $accounts,
+                'budgets' => $budgets,
+                'debts' => $debts,
+                'recurring_payments' => $recurrings,
+            ];
         });
 
         CacheKeys::forgetFinance($user->id);
@@ -245,6 +366,49 @@ class AiController extends Controller
         return response()->json([
             'data' => $analyses->map(fn (AiAnalysis $analysis): array => $this->payload($analysis))->all(),
         ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function profileRules(): array
+    {
+        return [
+            'profile' => ['required', 'array'],
+            'profile.occupation' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'profile.monthly_income' => ['sometimes', 'numeric', 'min:0', 'max:9999999999999'],
+            'profile.extraordinary_income' => ['sometimes', 'numeric', 'min:0', 'max:9999999999999'],
+            'profile.accounts' => ['sometimes', 'array', 'max:30'],
+            'profile.accounts.*.name' => ['required_with:profile.accounts', 'string', 'max:255'],
+            'profile.accounts.*.type' => ['required_with:profile.accounts', 'in:checking,savings,cash'],
+            'profile.accounts.*.balance' => ['sometimes', 'numeric', 'max:9999999999999'],
+            'profile.fixed_expenses' => ['sometimes', 'array', 'max:100'],
+            'profile.fixed_expenses.*.name' => ['required_with:profile.fixed_expenses', 'string', 'max:255'],
+            'profile.fixed_expenses.*.monthly_limit' => ['sometimes', 'numeric', 'min:0', 'max:9999999999999'],
+            'profile.debts' => ['sometimes', 'array', 'max:100'],
+            'profile.debts.*.name' => ['required_with:profile.debts', 'string', 'max:255'],
+            'profile.debts.*.creditor_type' => ['required_with:profile.debts', 'in:bank,neobank,cooperative,family,informal'],
+            'profile.debts.*.is_credit_card' => ['sometimes', 'boolean'],
+            'profile.debts.*.credit_limit' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:9999999999999'],
+            'profile.debts.*.current_balance' => ['sometimes', 'numeric', 'min:0', 'max:9999999999999'],
+            'profile.debts.*.interest_rate_ea' => ['sometimes', 'nullable', 'numeric', 'between:0,100'],
+            'profile.debts.*.min_payment' => ['sometimes', 'numeric', 'min:0', 'max:9999999999999'],
+            'profile.debts.*.emotional_stress_level' => ['sometimes', 'integer', 'between:1,5'],
+            'profile.debts.*.keep_after_payoff' => ['sometimes', 'boolean'],
+            'profile.debts.*.is_flexible' => ['sometimes', 'boolean'],
+            'recurring_payments' => ['sometimes', 'array', 'max:60'],
+            'recurring_payments.*.name' => ['required_with:recurring_payments', 'string', 'max:255'],
+            'recurring_payments.*.type' => ['sometimes', 'in:expense,debt_payment'],
+            'recurring_payments.*.amount' => ['required_with:recurring_payments', 'numeric', 'gt:0', 'max:9999999999999'],
+            'recurring_payments.*.category_id' => ['sometimes', 'nullable', 'integer'],
+            'recurring_payments.*.day_of_month' => ['sometimes', 'nullable', 'integer', 'between:1,31'],
+            'recurring_payments.*.due_day' => ['sometimes', 'nullable', 'integer', 'between:1,31'],
+            'recurring_payments.*.payment_method' => ['sometimes', 'in:account,credit_card'],
+            'recurring_payments.*.account_name' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'recurring_payments.*.card_name' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'recurring_payments.*.debt_name' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'recurring_payments.*.installments' => ['sometimes', 'integer', 'between:1,60'],
+        ];
     }
 
     private function aiFailure(\Throwable $exception): JsonResponse

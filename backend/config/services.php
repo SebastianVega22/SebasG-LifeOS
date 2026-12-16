@@ -38,7 +38,7 @@ return [
     'nvidia' => [
         'key' => env('NVIDIA_API_KEY'),
         'base_url' => env('NVIDIA_BASE_URL', 'https://integrate.api.nvidia.com/v1'),
-        'model' => env('NVIDIA_MODEL', 'minimaxai/minimax-m3.1-flash'),
+        'model' => env('NVIDIA_MODEL', 'qwen/qwen4-35b-a3b'),
         'timeout' => (int) env('NVIDIA_TIMEOUT', 60),
     ],
 

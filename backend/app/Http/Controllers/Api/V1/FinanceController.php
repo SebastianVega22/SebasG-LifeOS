@@ -9,6 +9,7 @@ use App\Models\Transaction;
 use App\Services\DebtProjectionService;
 use App\Services\DebtSettlementService;
 use App\Services\FinanceSummaryService;
+use App\Services\FinanceTransactionService;
 use App\Support\CacheKeys;
 use App\Support\Money;
 use Illuminate\Http\JsonResponse;
@@ -24,6 +25,7 @@ class FinanceController extends Controller
         private readonly FinanceSummaryService $summary,
         private readonly DebtProjectionService $projections,
         private readonly DebtSettlementService $settlements,
+        private readonly FinanceTransactionService $transactions,
     ) {}
 
     public function dashboard(Request $request): JsonResponse
@@ -198,6 +200,11 @@ class FinanceController extends Controller
                 'integer',
                 Rule::exists('financial_accounts', 'id')->where('user_id', $user->id),
             ],
+            'card_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('debts', 'id')->where('user_id', $user->id),
+            ],
             'category_id' => [
                 'nullable',
                 'integer',
@@ -213,12 +220,27 @@ class FinanceController extends Controller
             'transaction_date' => ['required', 'date_format:Y-m-d'],
             'description' => ['required', 'string', 'max:255'],
             'is_extraordinary' => ['sometimes', 'boolean'],
+            'installments' => ['sometimes', 'integer', 'between:1,60'],
         ]);
 
-        if (in_array($data['type'], ['income', 'expense'], true) && empty($data['account_id'])) {
+        if ($data['type'] === 'income' && empty($data['account_id'])) {
             throw ValidationException::withMessages([
                 'account_id' => 'An account is required for income and expenses.',
             ]);
+        }
+
+        if ($data['type'] === 'expense') {
+            if (empty($data['account_id']) && empty($data['card_id'])) {
+                throw ValidationException::withMessages([
+                    'account_id' => 'An account is required for income and expenses.',
+                ]);
+            }
+
+            if (! empty($data['account_id']) && ! empty($data['card_id'])) {
+                throw ValidationException::withMessages([
+                    'card_id' => 'Choose either an account or a credit card, not both.',
+                ]);
+            }
         }
 
         if ($data['type'] === 'debt_payment' && empty($data['debt_id'])) {
@@ -227,62 +249,11 @@ class FinanceController extends Controller
             ]);
         }
 
-        $amount = Money::normalize($data['amount']);
+        if ($data['type'] !== 'expense') {
+            unset($data['card_id'], $data['installments']);
+        }
 
-        $result = DB::transaction(function () use ($user, $data, $amount): array {
-            $account = empty($data['account_id'])
-                ? null
-                : $user->financialAccounts()->lockForUpdate()->find($data['account_id']);
-
-            $debt = empty($data['debt_id'])
-                ? null
-                : $user->debts()->lockForUpdate()->find($data['debt_id']);
-
-            $transaction = $user->transactions()->create([
-                'account_id' => $account?->id,
-                'category_id' => $data['category_id'] ?? null,
-                'debt_id' => $debt?->id,
-                'type' => $data['type'],
-                'amount' => $amount,
-                'transaction_date' => $data['transaction_date'],
-                'description' => $data['description'],
-                'is_extraordinary' => (bool) ($data['is_extraordinary'] ?? false),
-            ]);
-
-            if ($account !== null) {
-                $balance = Money::normalize($account->balance);
-
-                $account->update([
-                    'balance' => match ($data['type']) {
-                        'income' => Money::add($balance, $amount),
-                        'expense' => Money::subtract($balance, $amount),
-                        default => $balance,
-                    },
-                ]);
-            }
-
-            $task = null;
-
-            if ($debt !== null && $data['type'] === 'debt_payment') {
-                $balance = Money::atLeastZero(Money::subtract(Money::normalize($debt->current_balance), $amount));
-
-                $debt->update([
-                    'current_balance' => $balance,
-                    'status' => $balance === '0.00' ? 'paid_off' : $debt->status,
-                ]);
-
-                if ($balance === '0.00') {
-                    $task = $this->settlements->registerCloseProtocol($user, $debt);
-                }
-            }
-
-            return [
-                'transaction' => $transaction,
-                'account' => $account?->refresh(),
-                'debt' => $debt?->refresh(),
-                'task' => $task,
-            ];
-        });
+        $result = $this->transactions->record($user, $data);
 
         CacheKeys::forgetFinance($user->id);
 
@@ -294,6 +265,15 @@ class FinanceController extends Controller
                     'balance' => Money::normalize($result['account']->balance),
                 ],
                 'debt' => $result['debt'] === null ? null : $this->debtPayload($result['debt']),
+                'installment_plan' => $result['plan'] === null ? null : [
+                    'id' => $result['plan']->id,
+                    'description' => $result['plan']->description,
+                    'total_amount' => Money::normalize($result['plan']->total_amount),
+                    'installments_count' => (int) $result['plan']->installments_count,
+                    'installment_amount' => Money::normalize($result['plan']->installment_amount),
+                    'remaining_installments' => (int) $result['plan']->remaining_installments,
+                    'started_month' => $result['plan']->started_month,
+                ],
                 'close_protocol_task' => $result['task']?->only(['id', 'title', 'task_date', 'status']),
             ],
         ], 201);
@@ -390,6 +370,8 @@ class FinanceController extends Controller
         return [
             'name' => [$required, 'string', 'max:255'],
             'creditor_type' => [$required, 'in:bank,neobank,cooperative,family,informal'],
+            'is_credit_card' => ['sometimes', 'boolean'],
+            'credit_limit' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:9999999999999'],
             'current_balance' => [$required, 'numeric', 'min:0', 'max:9999999999999'],
             'initial_balance' => ['sometimes', 'numeric', 'min:0', 'max:9999999999999'],
             'interest_rate_ea' => ['sometimes', 'numeric', 'between:0,100'],
@@ -409,11 +391,11 @@ class FinanceController extends Controller
      */
     private function normalizeDebtData(array $data): array
     {
-        $money = ['current_balance', 'initial_balance', 'interest_rate_ea', 'min_payment'];
+        $money = ['current_balance', 'initial_balance', 'interest_rate_ea', 'min_payment', 'credit_limit'];
 
         foreach ($money as $key) {
-            if (array_key_exists($key, $data) && $data[$key] !== null) {
-                $data[$key] = Money::normalize($data[$key]);
+            if (array_key_exists($key, $data)) {
+                $data[$key] = $data[$key] === null ? null : Money::normalize($data[$key]);
             }
         }
 
@@ -429,6 +411,8 @@ class FinanceController extends Controller
             'id' => $debt->id,
             'name' => $debt->name,
             'creditor_type' => $debt->creditor_type,
+            'is_credit_card' => (bool) $debt->is_credit_card,
+            'credit_limit' => $debt->credit_limit === null ? null : Money::normalize($debt->credit_limit),
             'initial_balance' => Money::normalize($debt->initial_balance),
             'current_balance' => Money::normalize($debt->current_balance),
             'interest_rate_ea' => Money::normalize($debt->interest_rate_ea),
@@ -457,6 +441,7 @@ class FinanceController extends Controller
             'account_id' => $transaction->account_id,
             'category_id' => $transaction->category_id,
             'debt_id' => $transaction->debt_id,
+            'installments' => (int) $transaction->installments,
         ];
     }
 
