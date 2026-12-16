@@ -43,6 +43,58 @@ class GuideAndPaymentsTest extends TestCase
             ->assertJsonPath('data.reply', 'Entendí tu cargo y tu ingreso mensual.');
     }
 
+    public function test_guide_extract_sends_section_history_and_known_context_to_the_provider(): void
+    {
+        config(['services.nvidia.key' => 'test-key']);
+        $user = $this->member();
+        Http::fake([
+            '*/chat/completions' => Http::response([
+                'choices' => [[
+                    'message' => [
+                        'content' => json_encode([
+                            'fixed_expenses' => [['name' => 'Suscripción VPS', 'monthly_limit' => 40000]],
+                            'no_fixed_expenses' => false,
+                            'questions' => [],
+                            'reply' => 'Actualicé la suscripción del VPS.',
+                        ]),
+                    ],
+                ]],
+            ]),
+        ]);
+
+        $this->actingAs($user)
+            ->postJson('/api/v1/ai/guide/extract', [
+                'section' => 'expenses',
+                'text' => 'Son 40 mil por mes.',
+                'context' => [
+                    'fixed_expenses' => [['name' => 'Suscripción VPS', 'monthly_limit' => '0']],
+                ],
+                'history' => [
+                    ['role' => 'user', 'content' => '40 mil la suscripción del vps'],
+                    ['role' => 'assistant', 'content' => '¿Cuánto pagas exactamente por el VPS?'],
+                ],
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.data.fixed_expenses.0.name', 'Suscripción VPS')
+            ->assertJsonPath('data.data.fixed_expenses.0.monthly_limit', '40000.00');
+
+        Http::assertSent(function ($request): bool {
+            $messages = $request->data()['messages'] ?? [];
+
+            return count($messages) === 4
+                && $messages[0]['role'] === 'system'
+                && str_contains($messages[0]['content'], 'Contexto actual de esta sección')
+                && str_contains($messages[0]['content'], 'Suscripción VPS')
+                && str_contains($messages[0]['content'], 'historial de la conversación')
+                && $messages[1]['role'] === 'user'
+                && str_contains($messages[1]['content'], 'suscripción del vps')
+                && $messages[2]['role'] === 'assistant'
+                && str_contains($messages[2]['content'], '¿Cuánto pagas exactamente por el VPS?')
+                && $messages[3]['role'] === 'user'
+                && $messages[3]['content'] === 'Son 40 mil por mes.';
+        });
+    }
+
     public function test_guide_extract_normalizes_debt_and_payment_sections(): void
     {
         $user = $this->member();

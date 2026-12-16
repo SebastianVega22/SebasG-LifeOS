@@ -112,6 +112,7 @@ interface GuideDraft {
   debts: GuideDebt[]
   accounts: GuideAccount[]
   payments: GuidePayment[]
+  aiHistory: Record<string, AiHistoryMessage[]>
   recommendation: AiAnalysis | null
   recommendation_stale: boolean
 }
@@ -160,6 +161,11 @@ interface GuideExtractResult {
   reply: string
 }
 
+interface AiHistoryMessage {
+  role: 'user' | 'assistant'
+  content: string
+}
+
 function makeKey(): string {
   return `p-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
 }
@@ -176,6 +182,7 @@ function initialDraft(): GuideDraft {
     debts: [],
     accounts: [],
     payments: [],
+    aiHistory: {},
     recommendation: null,
     recommendation_stale: false,
   }
@@ -198,6 +205,10 @@ function loadDraft(storageKey: string): GuideDraft {
       payments: Array.isArray(parsed.payments)
         ? parsed.payments.map((payment) => ({ ...payment, key: payment.key ?? makeKey() }))
         : [],
+      aiHistory:
+        parsed.aiHistory && typeof parsed.aiHistory === 'object' && !Array.isArray(parsed.aiHistory)
+          ? parsed.aiHistory
+          : {},
       recommendation: parsed.recommendation ?? null,
       recommendation_stale: Boolean(parsed.recommendation_stale),
     }
@@ -732,8 +743,26 @@ export function GuidePage() {
 
   function applyAi(section: string, result: GuideExtractResult) {
     setStepError(null)
-    const notes = applyExtract(section, result)
-    setError(notes.length > 0 ? `El asesor necesita confirmar: ${notes.join(' ')}` : null)
+    applyExtract(section, result)
+    setError(null)
+  }
+
+  function recordAiExchange(section: string, userText: string, assistantText: string) {
+    mutateDraft((current) => {
+      const history = current.aiHistory ?? {}
+
+      return {
+        ...current,
+        aiHistory: {
+          ...history,
+          [section]: [
+            ...(history[section] ?? []),
+            { role: 'user' as const, content: userText },
+            { role: 'assistant' as const, content: assistantText },
+          ],
+        },
+      }
+    })
   }
 
   const accountNames = draft.accounts.map((account) => account.name.trim()).filter(Boolean)
@@ -878,7 +907,14 @@ export function GuidePage() {
               <AiAssistBox
                 section="income"
                 placeholder="Ejemplo: Soy desarrollador de software y gano 4.200.000 al mes. En diciembre recibo una prima de 2.000.000."
+                context={{
+                  occupation: draft.occupation,
+                  monthly_income: draft.monthly_income,
+                  extraordinary_income: draft.extraordinary_income,
+                }}
+                history={draft.aiHistory?.income ?? []}
                 onExtract={applyAi}
+                onExchange={recordAiExchange}
               />
 
               <div className="grid gap-5 sm:grid-cols-2">
@@ -951,7 +987,13 @@ export function GuidePage() {
               <AiAssistBox
                 section="expenses"
                 placeholder="Ejemplo: arriendo 1.100.000, servicios 320.000, mercado 650.000, transporte 250.000 y ocio 150.000."
+                context={{
+                  fixed_expenses: draft.expenses,
+                  no_fixed_expenses: draft.no_fixed_expenses,
+                }}
+                history={draft.aiHistory?.expenses ?? []}
                 onExtract={applyAi}
+                onExchange={recordAiExchange}
               />
 
               <label className="flex w-fit items-center gap-2.5 text-sm text-ink-soft">
@@ -1090,7 +1132,21 @@ export function GuidePage() {
               <AiAssistBox
                 section="debts"
                 placeholder="Ejemplo: tarjeta Nu con 3.500.000 al 28,5% EA, cuota mínima 350.000 y cupo de 6.000.000. Le debo 1.000.000 a mi mamá sin intereses y sin cuota fija."
+                context={{
+                  no_debts: draft.no_debts,
+                  debts: draft.debts.map((debt) => ({
+                    name: debt.name,
+                    creditor_type: debt.creditor_type,
+                    is_credit_card: debt.is_credit_card,
+                    credit_limit: debt.credit_limit,
+                    current_balance: debt.current_balance,
+                    interest_rate_ea: debt.interest_unknown ? null : debt.interest_rate_ea,
+                    min_payment: debt.no_min_payment ? 0 : debt.min_payment,
+                  })),
+                }}
+                history={draft.aiHistory?.debts ?? []}
                 onExtract={applyAi}
+                onExchange={recordAiExchange}
               />
 
               <label className="flex w-fit items-center gap-2.5 text-sm text-ink-soft">
@@ -1404,7 +1460,10 @@ export function GuidePage() {
               <AiAssistBox
                 section="accounts"
                 placeholder="Ejemplo: tengo 800.000 en mi cuenta de nómina del Banco X y 200.000 en efectivo."
+                context={{ accounts: draft.accounts }}
+                history={draft.aiHistory?.accounts ?? []}
                 onExtract={applyAi}
+                onExchange={recordAiExchange}
               />
 
               {draft.accounts.length === 0 ? (
@@ -1536,8 +1595,20 @@ export function GuidePage() {
                   accounts: accountNames,
                   cards: cardNames,
                   debts: allDebtNames,
+                  payments: draft.payments.map((payment) => ({
+                    name: payment.name,
+                    amount: payment.amount,
+                    type: payment.type,
+                    payment_method: payment.payment_method,
+                    account_name: payment.account_name,
+                    card_name: payment.card_name,
+                    debt_name: payment.debt_name,
+                    installments: payment.installments,
+                  })),
                 }}
+                history={draft.aiHistory?.payments ?? []}
                 onExtract={applyAi}
+                onExchange={recordAiExchange}
               />
 
               <div className="flex flex-wrap items-center gap-2">
@@ -2168,30 +2239,42 @@ function AiAssistBox({
   section,
   placeholder,
   context,
+  history,
   onExtract,
+  onExchange,
 }: {
   section: 'income' | 'expenses' | 'debts' | 'accounts' | 'payments'
   placeholder: string
   context?: Record<string, unknown>
+  history: AiHistoryMessage[]
   onExtract: (section: string, result: GuideExtractResult) => void
+  onExchange: (section: string, userText: string, assistantText: string) => void
 }) {
   const [text, setText] = useState('')
-  const [reply, setReply] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const extract = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (submittedText: string) => {
       const response = await api.post<{ data: GuideExtractResult }>('/ai/guide/extract', {
         section,
-        text: text.trim(),
+        text: submittedText,
         context: context ?? {},
+        history,
       })
       return response.data.data
     },
-    onSuccess: (result) => {
+    onSuccess: (result, submittedText) => {
+      const assistantText =
+        [
+          result.reply.trim(),
+          ...result.questions.map((question) => `• ${question}`),
+        ]
+          .filter((part) => part !== '')
+          .join('\n') || 'Listo, revisa los campos que completé.'
+
       setError(null)
-      setReply(result.reply || 'Listo, revisa los campos que completé.')
       setText('')
+      onExchange(section, submittedText, assistantText)
       onExtract(section, result)
     },
     onError: (requestError) => {
@@ -2200,8 +2283,9 @@ function AiAssistBox({
   })
 
   function submitToAi() {
-    if (extract.isPending || text.trim().length < 3) return
-    extract.mutate()
+    const submitted = text.trim()
+    if (extract.isPending || submitted.length < 3) return
+    extract.mutate(submitted)
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
@@ -2217,12 +2301,38 @@ function AiAssistBox({
         <div>
           <p className="text-sm font-semibold text-ink">¿Te ayudo a llenar esta sección?</p>
           <p className="mt-0.5 text-xs leading-5 text-muted">
-            Escríbelo como quieras y el asesor lo convierte en campos ordenados. Si falta un monto,
-            te hará una pregunta concreta.
+            Escríbelo como quieras y el asesor lo convierte en campos ordenados. Recuerda lo que ya
+            hablamos en esta sección para no repetir preguntas; si falta un monto, te pedirá el dato
+            exacto.
           </p>
         </div>
         <Badge tone="brand">IA opcional</Badge>
       </div>
+
+      {history.length > 0 ? (
+        <div
+          className="mt-3 max-h-56 space-y-2 overflow-y-auto rounded-lg border border-line bg-surface px-3 py-2.5"
+          aria-label={`Historial de la conversación de ${section}`}
+        >
+          {history.map((message, index) => (
+            <div
+              key={`${message.role}-${index}`}
+              className={`flex ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}
+            >
+              <p
+                className={`max-w-[90%] whitespace-pre-line rounded-xl px-3 py-1.5 text-xs leading-5 ${
+                  message.role === 'user'
+                    ? 'rounded-br-md bg-brand text-white'
+                    : 'rounded-bl-md border border-line bg-paper text-ink-soft'
+                }`}
+              >
+                {message.content}
+              </p>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
       <textarea
         rows={2}
         value={text}
@@ -2242,7 +2352,6 @@ function AiAssistBox({
           {extract.isPending ? 'Ordenando…' : 'Ordenar con IA'}
         </button>
         <span className="text-xs text-muted">Enter para enviar · Shift+Enter para nueva línea.</span>
-        {reply ? <span className="text-xs leading-5 text-success">{reply}</span> : null}
       </div>
       {error ? <p className="mt-2 text-xs leading-5 text-danger">{error}</p> : null}
     </div>

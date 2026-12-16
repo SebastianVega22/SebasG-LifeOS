@@ -257,7 +257,7 @@ docker compose exec node npm run build
 
 ## 9. Tests
 
-- **Backend:** 74 tests / 413 aserciones con PHPUnit. Cubren autenticación, settings (incluidas las 5 estrategias y `debt_engine`), el seeder personal, las relaciones de `daily_tasks` / `reward_redemptions`, el motor de proyección con sus 5 métodos, los endpoints de finanzas, compras con tarjeta en cuotas, pagos recurrentes y check mensual, la Guía por secciones (extracción y recomendación con HTTP fakeado y fallback), el onboarding anterior, el calendario/check-in y el canje de recompensas.
+- **Backend:** 75 tests / 417 aserciones con PHPUnit. Cubren autenticación, settings (incluidas las 5 estrategias y `debt_engine`), el seeder personal, las relaciones de `daily_tasks` / `reward_redemptions`, el motor de proyección con sus 5 métodos, los endpoints de finanzas, compras con tarjeta en cuotas, pagos recurrentes y check mensual, la Guía por secciones (extracción y recomendación con HTTP fakeado y fallback), el onboarding anterior, el calendario/check-in y el canje de recompensas.
 - La suite usa una base separada `lifeos_test` (se crea sola en un volumen nuevo desde `docker/postgres/init.sql`).
 - **CI** (`.github/workflows/ci.yml`): en cada push a `main`/`develop` y en cada PR corre migraciones + tests del backend contra PostgreSQL 17 y Valkey 8, y `npm ci` + `typecheck` + `build` en el frontend.
 

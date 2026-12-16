@@ -125,16 +125,29 @@ final class FinancialAdvisorAiService
      * Extracts only the fields of one Guide section from a free-text answer.
      *
      * @param  array<string, mixed>  $context
+     * @param  array<int, array<string, mixed>>  $history
      * @return array{data: array<string, mixed>, questions: list<string>, reply: string}
      *
      * @throws AiNotConfiguredException
      */
-    public function extractSection(User $user, string $section, string $text, array $context = []): array
+    public function extractSection(User $user, string $section, string $text, array $context = [], array $history = []): array
     {
-        $payload = $this->complete([
-            ['role' => 'system', 'content' => $this->guideExtractPrompt($user, $section, $context)],
-            ['role' => 'user', 'content' => $text],
-        ]);
+        $conversation = collect($history)
+            ->filter(fn (mixed $message): bool => is_array($message)
+                && in_array($message['role'] ?? '', ['user', 'assistant'], true)
+                && trim((string) ($message['content'] ?? '')) !== '')
+            ->map(fn (array $message): array => [
+                'role' => $message['role'],
+                'content' => trim((string) $message['content']),
+            ])
+            ->values()
+            ->all();
+
+        $payload = $this->complete(array_merge(
+            [['role' => 'system', 'content' => $this->guideExtractPrompt($user, $section, $context)]],
+            $conversation,
+            [['role' => 'user', 'content' => $text]],
+        ));
 
         $questions = collect($payload['questions'] ?? [])
             ->filter(fn (mixed $question): bool => is_string($question) && trim($question) !== '')
@@ -289,13 +302,15 @@ final class FinancialAdvisorAiService
         };
 
         $contextText = $context !== []
-            ? ' Nombres ya conocidos para relacionar: '.(string) json_encode($context, JSON_UNESCAPED_UNICODE).'.'
+            ? ' Contexto actual de esta sección (datos ya capturados y nombres conocidos): '.(string) json_encode($context, JSON_UNESCAPED_UNICODE).'.'
             : '';
 
         return <<<PROMPT
-Eres el asistente de la Guía financiera de LifeOS. El usuario escribe en lenguaje natural y tú extraes SOLO los datos de la sección "{$section}". Moneda: {$currency}.
+Eres el asistente de la Guía financiera de LifeOS. El usuario escribe en lenguaje natural y tú extraes SOLO los datos de la sección "{$section}". Moneda: {$currency}. Recibes también el historial de la conversación de esta sección y el contexto con los datos ya capturados.
 
 Reglas:
+- No repitas preguntas que el usuario ya respondió en el historial ni pidas datos que ya están en el contexto. Si el usuario menciona un gasto, deuda, cuenta o pago que ya existe en el contexto con el mismo nombre, devuélvelo con los datos nuevos o corregidos (no lo dupliques ni lo ignores); si no cambió, no lo devuelvas otra vez y confirma en "reply" que ya está registrado.
+- Si el mensaje del usuario solo confirma, corrige o pregunta algo ya resuelto, devuelve listas vacías, "questions" vacío y una confirmación breve en "reply".
 - No inventes montos, tasas, cupos ni nombres. Si un monto falta, es ambiguo o no queda claro a qué pertenece, no lo incluyas y agrega en "questions" una pregunta breve y concreta en español para pedir ese dato.
 - Usa números sin separadores ni símbolos (ejemplo: 100000.00). Montos siempre positivos.
 - La moneda SIEMPRE es {$currency}; no preguntes en qué moneda están los montos. Interpreta expresiones coloquiales: "40 mil" o "40k" = 40000.00, "2 millones" = 2000000.00, "un palo" = 1000000.00. Asigna cada monto al gasto o deuda que lo acompaña en la frase, incluso si el usuario menciona varios en la misma oración.

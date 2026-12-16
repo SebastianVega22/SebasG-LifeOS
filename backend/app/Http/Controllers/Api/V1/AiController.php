@@ -118,6 +118,9 @@ class AiController extends Controller
             'section' => ['required', 'in:income,expenses,debts,accounts,payments'],
             'text' => ['required', 'string', 'min:3', 'max:3000'],
             'context' => ['sometimes', 'array'],
+            'history' => ['sometimes', 'array', 'max:40'],
+            'history.*.role' => ['required', 'in:user,assistant'],
+            'history.*.content' => ['required', 'string', 'max:3000'],
         ]);
 
         try {
@@ -126,6 +129,7 @@ class AiController extends Controller
                 (string) $data['section'],
                 (string) $data['text'],
                 is_array($data['context'] ?? null) ? $data['context'] : [],
+                is_array($data['history'] ?? null) ? $data['history'] : [],
             );
         } catch (\Throwable $exception) {
             return $this->aiFailure($exception);
