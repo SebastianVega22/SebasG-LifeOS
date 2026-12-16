@@ -120,7 +120,23 @@ export function SettingsPage() {
         title="Money & income"
         description="The baseline LifeOS uses to read your cash flow."
       >
-        <div className="grid gap-5 sm:grid-cols-3">
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          <div>
+            <label htmlFor="occupation" className={labelClass}>
+              Occupation
+            </label>
+            <input
+              id="occupation"
+              type="text"
+              maxLength={255}
+              value={form.occupation ?? ''}
+              onChange={(event) => update('occupation', event.target.value)}
+              className={inputClass}
+              placeholder="Software engineer"
+            />
+            <p className={helperClass}>What you do for a living.</p>
+          </div>
+
           <div>
             <label htmlFor="currency" className={labelClass}>
               Currency

@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom'
+import { Link, Navigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
 import { strategyLabels } from '../lib/format'
 import {
@@ -40,6 +40,10 @@ export function DashboardPage() {
 
   if (!user) {
     return null
+  }
+
+  if (user.needs_onboarding) {
+    return <Navigate to="/onboarding" replace />
   }
 
   const firstName = user.name.trim().split(/\s+/)[0] || user.name
@@ -141,6 +145,12 @@ export function DashboardPage() {
           </div>
 
           <dl className="mt-5 space-y-3 text-sm">
+            {user.settings.occupation ? (
+              <div className="flex items-center justify-between gap-4">
+                <dt className="text-muted">Occupation</dt>
+                <dd className="text-right font-medium text-ink">{user.settings.occupation}</dd>
+              </div>
+            ) : null}
             <div className="flex items-center justify-between gap-4">
               <dt className="text-muted">Currency</dt>
               <dd className="font-medium text-ink">{user.settings.currency}</dd>

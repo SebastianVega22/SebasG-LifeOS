@@ -16,11 +16,12 @@ export function RegisterPage() {
 
   const mutation = useMutation({
     mutationFn: register,
-    onSuccess: () => navigate('/', { replace: true }),
+    onSuccess: (created) =>
+      navigate(created.needs_onboarding ? '/onboarding' : '/', { replace: true }),
   })
 
   if (user) {
-    return <Navigate to="/" replace />
+    return <Navigate to={user.needs_onboarding ? '/onboarding' : '/'} replace />
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {

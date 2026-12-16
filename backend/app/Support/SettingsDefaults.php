@@ -16,6 +16,7 @@ class SettingsDefaults
             'currency' => 'COP',
             'income_cycle' => 'monthly',
             'debt_strategy' => 'snowball',
+            'occupation' => '',
             'pocket_budget' => 0,
             'extra_income_rule' => [
                 'debt_pct' => 80,

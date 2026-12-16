@@ -7,7 +7,7 @@ const navigation = [
   { to: '/simulator', label: 'Simulator', end: false, icon: 'simulator' as const },
   { to: '/schedule', label: 'Schedule', end: false, icon: 'schedule' as const },
   { to: '/rewards', label: 'Rewards', end: false, icon: 'rewards' as const },
-  { to: '/advisor', label: 'AI advisor', end: false, icon: 'advisor' as const },
+  { to: '/onboarding', label: 'AI advisor', end: false, icon: 'advisor' as const },
   { to: '/settings', label: 'Settings', end: false, icon: 'settings' as const },
 ]
 

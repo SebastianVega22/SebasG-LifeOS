@@ -20,8 +20,8 @@ export interface RegisterPayload {
 interface AuthContextValue {
   user: User | null
   isLoading: boolean
-  login: (payload: LoginPayload) => Promise<void>
-  register: (payload: RegisterPayload) => Promise<void>
+  login: (payload: LoginPayload) => Promise<User>
+  register: (payload: RegisterPayload) => Promise<User>
   logout: () => Promise<void>
 }
 
@@ -54,6 +54,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await ensureCsrfCookie()
       const response = await api.post<{ data: User }>('/auth/login', payload)
       queryClient.setQueryData(['me'], response.data.data)
+      return response.data.data
     },
     [queryClient],
   )
@@ -63,6 +64,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await ensureCsrfCookie()
       const response = await api.post<{ data: User }>('/auth/register', payload)
       queryClient.setQueryData(['me'], response.data.data)
+      return response.data.data
     },
     [queryClient],
   )

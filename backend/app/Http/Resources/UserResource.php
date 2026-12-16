@@ -23,6 +23,9 @@ class UserResource extends JsonResource
             'wallet_points' => (int) $this->wallet_points,
             'current_streak' => (int) $this->current_streak,
             'longest_streak' => (int) $this->longest_streak,
+            'needs_onboarding' => ! $this->financialAccounts()->exists()
+                && ! $this->budgetCategories()->exists()
+                && ! $this->debts()->exists(),
             'settings' => $this->settingsWithDefaults(),
         ];
     }

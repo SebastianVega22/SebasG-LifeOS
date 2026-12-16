@@ -23,6 +23,7 @@ class SettingsController extends Controller
             'currency' => ['sometimes', 'string', 'size:3', 'uppercase'],
             'income_cycle' => ['sometimes', 'in:monthly,biweekly,weekly'],
             'debt_strategy' => ['sometimes', Rule::in(DebtStrategy::values())],
+            'occupation' => ['sometimes', 'nullable', 'string', 'max:255'],
             'pocket_budget' => ['sometimes', 'numeric', 'min:0', 'max:999999999'],
             'extra_income_rule' => ['sometimes', 'array'],
             'extra_income_rule.debt_pct' => ['sometimes', 'integer', 'between:0,100'],

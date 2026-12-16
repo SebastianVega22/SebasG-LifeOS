@@ -42,6 +42,7 @@ Route::prefix('v1')->group(function (): void {
         });
 
         Route::prefix('ai')->group(function (): void {
+            Route::post('/onboarding/chat', [AiController::class, 'chat']);
             Route::post('/onboarding/analyze', [AiController::class, 'analyze']);
             Route::post('/onboarding/commit', [AiController::class, 'commit']);
             Route::get('/history', [AiController::class, 'history']);

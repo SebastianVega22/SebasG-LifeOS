@@ -2,10 +2,10 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider } from './auth/AuthProvider'
 import { Layout } from './components/Layout'
 import { ProtectedRoute } from './components/ProtectedRoute'
-import { AdvisorPage } from './pages/AdvisorPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { FinancePage } from './pages/FinancePage'
 import { LoginPage } from './pages/LoginPage'
+import { OnboardingPage } from './pages/OnboardingPage'
 import { RegisterPage } from './pages/RegisterPage'
 import { RewardsPage } from './pages/RewardsPage'
 import { SchedulePage } from './pages/SchedulePage'
@@ -20,13 +20,14 @@ export default function App() {
         <Route path="/register" element={<RegisterPage />} />
 
         <Route element={<ProtectedRoute />}>
+          <Route path="onboarding" element={<OnboardingPage />} />
           <Route element={<Layout />}>
             <Route index element={<DashboardPage />} />
             <Route path="finance" element={<FinancePage />} />
             <Route path="simulator" element={<SimulatorPage />} />
             <Route path="schedule" element={<SchedulePage />} />
             <Route path="rewards" element={<RewardsPage />} />
-            <Route path="advisor" element={<AdvisorPage />} />
+            <Route path="advisor" element={<Navigate to="/onboarding" replace />} />
             <Route path="settings" element={<SettingsPage />} />
           </Route>
         </Route>

@@ -25,6 +25,7 @@ export interface UserSettings {
   currency: string
   income_cycle: IncomeCycle
   debt_strategy: DebtStrategy
+  occupation: string
   pocket_budget: number
   extra_income_rule: {
     debt_pct: number
@@ -50,6 +51,7 @@ export interface User {
   wallet_points: number
   current_streak: number
   longest_streak: number
+  needs_onboarding: boolean
   settings: UserSettings
 }
 
@@ -274,11 +276,26 @@ export interface AiProfileAccount {
 }
 
 export interface AiProfile {
+  occupation: string
   monthly_income: string
   extraordinary_income: string
   fixed_expenses: AiProfileExpense[]
   accounts: AiProfileAccount[]
   debts: AiProfileDebt[]
+}
+
+export interface ChatMessage {
+  role: 'assistant' | 'user'
+  content: string
+}
+
+export interface OnboardingChatResponse {
+  reply: string
+  status: 'collecting' | 'ready'
+  profile: AiProfile
+  missing: string[]
+  metrics: AiMetrics
+  analysis: AiAnalysis | null
 }
 
 export interface AiMetrics {

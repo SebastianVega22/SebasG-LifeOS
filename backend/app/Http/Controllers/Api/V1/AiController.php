@@ -32,21 +32,8 @@ class AiController extends Controller
 
         try {
             $result = $this->advisor->analyze($user, $data['story']);
-        } catch (AiNotConfiguredException) {
-            return response()->json([
-                'message' => 'The AI advisor is not configured. Add NVIDIA_API_KEY to the backend environment.',
-            ], 503);
-        } catch (ConnectionException) {
-            return response()->json([
-                'message' => 'The AI provider did not respond in time. Try again in a moment.',
-            ], 504);
-        } catch (RequestException $exception) {
-            return response()->json([
-                'message' => 'The AI provider rejected the request.',
-                'status' => $exception->response->status(),
-            ], 502);
-        } catch (\RuntimeException $exception) {
-            return response()->json(['message' => $exception->getMessage()], 502);
+        } catch (\Throwable $exception) {
+            return $this->aiFailure($exception);
         }
 
         $analysis = $user->aiAnalyses()->create([
@@ -72,6 +59,57 @@ class AiController extends Controller
         ], 201);
     }
 
+    public function chat(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        $data = $request->validate([
+            'messages' => ['present', 'array', 'max:80'],
+            'messages.*.role' => ['required', 'in:assistant,user'],
+            'messages.*.content' => ['required', 'string', 'max:4000'],
+        ]);
+
+        try {
+            $result = $this->advisor->chat($user, $data['messages']);
+        } catch (\Throwable $exception) {
+            return $this->aiFailure($exception);
+        }
+
+        $analysisPayload = null;
+
+        if ($result['status'] === 'ready') {
+            $transcript = collect($data['messages'])
+                ->map(fn (array $message): string => ($message['role'] === 'user' ? 'Usuario' : 'Asesor').': '.$message['content'])
+                ->implode("\n\n");
+
+            $analysis = $user->aiAnalyses()->create([
+                'raw_story' => $transcript,
+                'summary_message' => $result['summary_message'],
+                'recommended_method' => $result['recommended_method'],
+                'method_reason' => $result['method_reason'],
+                'first_action' => $result['first_action'],
+                'extracted_payload' => [
+                    'profile' => $result['profile'],
+                    'metrics' => $result['metrics'],
+                ],
+                'is_applied' => false,
+            ]);
+
+            $analysisPayload = $this->payload($analysis);
+        }
+
+        return response()->json([
+            'data' => [
+                'reply' => $result['reply'],
+                'status' => $result['status'],
+                'profile' => $result['profile'],
+                'missing' => $result['missing'],
+                'metrics' => $result['metrics'],
+                'analysis' => $analysisPayload,
+            ],
+        ]);
+    }
+
     public function commit(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -83,6 +121,7 @@ class AiController extends Controller
                 Rule::exists('ai_analyses', 'id')->where('user_id', $user->id),
             ],
             'profile' => ['required', 'array'],
+            'profile.occupation' => ['sometimes', 'nullable', 'string', 'max:255'],
             'profile.monthly_income' => ['sometimes', 'numeric', 'min:0', 'max:9999999999999'],
             'profile.extraordinary_income' => ['sometimes', 'numeric', 'min:0', 'max:9999999999999'],
             'profile.accounts' => ['sometimes', 'array', 'max:30'],
@@ -96,7 +135,7 @@ class AiController extends Controller
             'profile.debts.*.name' => ['required_with:profile.debts', 'string', 'max:255'],
             'profile.debts.*.creditor_type' => ['required_with:profile.debts', 'in:bank,neobank,cooperative,family,informal'],
             'profile.debts.*.current_balance' => ['sometimes', 'numeric', 'min:0', 'max:9999999999999'],
-            'profile.debts.*.interest_rate_ea' => ['sometimes', 'numeric', 'between:0,100'],
+            'profile.debts.*.interest_rate_ea' => ['sometimes', 'nullable', 'numeric', 'between:0,100'],
             'profile.debts.*.min_payment' => ['sometimes', 'numeric', 'min:0', 'max:9999999999999'],
             'profile.debts.*.emotional_stress_level' => ['sometimes', 'integer', 'between:1,5'],
             'profile.debts.*.keep_after_payoff' => ['sometimes', 'boolean'],
@@ -114,9 +153,20 @@ class AiController extends Controller
         $counts = DB::transaction(function () use ($user, $analysis, $data): array {
             $profile = $data['profile'];
 
-            $accounts = 0;
+            if (array_key_exists('occupation', $profile)) {
+                $settings = $user->settingsWithDefaults();
+                $settings['occupation'] = trim((string) ($profile['occupation'] ?? ''));
+                $user->forceFill(['settings' => $settings])->save();
+            }
 
-            foreach ($profile['accounts'] ?? [] as $account) {
+            $accounts = 0;
+            $accountRows = $profile['accounts'] ?? [];
+
+            if ($accountRows === []) {
+                $accountRows = [['name' => 'Efectivo', 'type' => 'cash', 'balance' => 0]];
+            }
+
+            foreach ($accountRows as $account) {
                 $user->financialAccounts()->updateOrCreate(
                     ['name' => $account['name']],
                     [
@@ -195,6 +245,34 @@ class AiController extends Controller
         return response()->json([
             'data' => $analyses->map(fn (AiAnalysis $analysis): array => $this->payload($analysis))->all(),
         ]);
+    }
+
+    private function aiFailure(\Throwable $exception): JsonResponse
+    {
+        if ($exception instanceof AiNotConfiguredException) {
+            return response()->json([
+                'message' => 'The AI advisor is not configured. Add NVIDIA_API_KEY to the backend environment.',
+            ], 503);
+        }
+
+        if ($exception instanceof ConnectionException) {
+            return response()->json([
+                'message' => 'The AI provider did not respond in time. Try again in a moment.',
+            ], 504);
+        }
+
+        if ($exception instanceof RequestException) {
+            return response()->json([
+                'message' => 'The AI provider rejected the request.',
+                'status' => $exception->response->status(),
+            ], 502);
+        }
+
+        if ($exception instanceof \RuntimeException) {
+            return response()->json(['message' => $exception->getMessage()], 502);
+        }
+
+        throw $exception;
     }
 
     /**

@@ -15,11 +15,12 @@ export function LoginPage() {
 
   const mutation = useMutation({
     mutationFn: login,
-    onSuccess: () => navigate('/', { replace: true }),
+    onSuccess: (logged) =>
+      navigate(logged.needs_onboarding ? '/onboarding' : '/', { replace: true }),
   })
 
   if (user) {
-    return <Navigate to="/" replace />
+    return <Navigate to={user.needs_onboarding ? '/onboarding' : '/'} replace />
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {

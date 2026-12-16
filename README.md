@@ -116,6 +116,7 @@ backend/
 | GET | `/api/v1/finance/debts/projection` | ✔ | Proyección para `strategy` (5 métodos) y `attack_power` opcionales. |
 | PATCH | `/api/v1/finance/debts/{id}/close-protocol` | ✔ | Cierra un producto pagado y agenda la tarea de cancelación. |
 | GET/POST | `/api/v1/finance/transactions` | ✔ | Últimos 50 movimientos y registro atómico de ingreso/gasto/abono. |
+| POST | `/api/v1/ai/onboarding/chat` | ✔ | Entrevista conversacional paso a paso; devuelve la siguiente pregunta, el perfil parcial y, cuando está completo, el análisis recomendado. |
 | POST | `/api/v1/ai/onboarding/analyze` | ✔ | Analiza el relato con NVIDIA Build, normaliza y guarda en `ai_analyses` (503 sin key). |
 | POST | `/api/v1/ai/onboarding/commit` | ✔ | Aplica la previsualización editada a cuentas, presupuestos y deudas (una sola vez). |
 | GET | `/api/v1/ai/history` | ✔ | Últimos 20 análisis con método recomendado y estado. |
@@ -177,12 +178,12 @@ frontend/src/
 ├── auth/AuthProvider.tsx        # sesión, login, registro, logout
 ├── components/                  # Layout, AuthShell, ProtectedRoute, LoadingScreen, ui (PageHeader, Section, Badge, Stat, Progress, EmptyState)
 ├── lib/                         # api (axios), styles (design system), types, format (moneda, fechas, etiquetas de estrategia)
-├── pages/                       # Login, Register, Dashboard, Finance, Simulator, Schedule, Rewards, Advisor, Settings
+├── pages/                       # Login, Register, Onboarding (chat de primera vez), Dashboard, Finance, Simulator, Schedule, Rewards, Settings
 ├── App.tsx                      # rutas y providers
 └── index.css                    # tema Tailwind 4
 ```
 
-**Rutas:** `/login`, `/register` (públicas) y `/`, `/finance`, `/simulator`, `/schedule`, `/rewards`, `/advisor`, `/settings` (protegidas por `ProtectedRoute`).
+**Rutas:** `/login`, `/register` (públicas) y `/onboarding`, `/`, `/finance`, `/simulator`, `/schedule`, `/rewards`, `/settings` (protegidas por `ProtectedRoute`). Si el usuario aún no tiene cuentas, presupuestos ni deudas, tras el login aterriza en `/onboarding`; el antiguo `/advisor` redirige allí.
 
 **Design system** (tokens en `index.css`, clases en `lib/styles.ts`):
 
@@ -249,7 +250,7 @@ docker compose exec node npm run build
 
 ## 9. Tests
 
-- **Backend:** 62 tests / 306 aserciones con PHPUnit. Cubren autenticación, settings (incluidas las 5 estrategias y `debt_engine`), el seeder personal, las relaciones de `daily_tasks` / `reward_redemptions`, el motor de proyección con sus 5 métodos, los endpoints de finanzas, el onboarding IA (con HTTP fakeado), el calendario/check-in y el canje de recompensas.
+- **Backend:** 67 tests / 341 aserciones con PHPUnit. Cubren autenticación, settings (incluidas las 5 estrategias y `debt_engine`), el seeder personal, las relaciones de `daily_tasks` / `reward_redemptions`, el motor de proyección con sus 5 métodos, los endpoints de finanzas, el onboarding IA conversacional y de una sola narración (con HTTP fakeado), el calendario/check-in y el canje de recompensas.
 - La suite usa una base separada `lifeos_test` (se crea sola en un volumen nuevo desde `docker/postgres/init.sql`).
 - **CI** (`.github/workflows/ci.yml`): en cada push a `main`/`develop` y en cada PR corre migraciones + tests del backend contra PostgreSQL 17 y Valkey 8, y `npm ci` + `typecheck` + `build` en el frontend.
 
