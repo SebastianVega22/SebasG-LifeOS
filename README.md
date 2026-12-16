@@ -2,7 +2,7 @@
 
 Sistema operativo personal para **finanzas y disciplina diaria**: motor de flujo de caja y liquidación de deudas, calendario semanal gamificado por pilares de vida, rachas y tienda de recompensas con validación cruzada contra el presupuesto de ocio.
 
-Monorepo con backend Laravel (API) y frontend React. La especificación funcional completa vive en [`docs/product-spec.md`](docs/product-spec.md); este README describe **cómo está construido el proyecto a día de hoy** (diciembre 2026).
+Monorepo con backend Laravel (API) y frontend React. La especificación de la V1 está en [`docs/product-spec.md`](docs/product-spec.md) y la **especificación vigente de la V2** (IA financiera, 5 métodos de deuda, onboarding conversacional) en [`docs/product-spec-v2.md`](docs/product-spec-v2.md); este README describe **cómo está construido el proyecto a día de hoy** (diciembre 2026).
 
 ---
 
@@ -13,10 +13,12 @@ Monorepo con backend Laravel (API) y frontend React. La especificación funciona
 | Infraestructura Docker | ✅ Listo | PHP-FPM 8.4, Nginx, PostgreSQL 17, Valkey 8, Node 22 (perfil dev) con presupuesto de < 2 GB de RAM. |
 | Autenticación | ✅ Listo | Registro, login, logout y `me` con Laravel Sanctum (cookies SPA + CSRF). |
 | Parametrización global (`users.settings`) | ✅ Listo | Lectura/actualización validada con defaults; la UI de ajustes está completa. |
-| Esquema de datos | ✅ Listo | 9 tablas de dominio con claves foráneas, índices y modelos Eloquent con relaciones. |
+| Esquema de datos | ✅ Listo | 10 tablas de dominio con claves foráneas, índices y modelos Eloquent con relaciones. |
 | Datos personales | ✅ Listo | `PersonalDataSeeder` idempotente con cuentas, presupuestos, deudas, transacciones, pilares, cronograma y recompensas. |
+| Motor de deudas V2 | ✅ Listo | `DebtProjectionService` con los 5 métodos (bola de nieve, avalancha, tsunami, CFI y consolidación) y proyección mes a mes en `decimal`. |
 | Frontend base | ✅ Listo | Login, registro, dashboard y ajustes; design system propio y responsive. |
-| Motor financiero (API) | ⏳ Pendiente | Falta CRUD de cuentas/presupuestos/deudas, transacciones y proyección de deudas (`DebtProjectionService`). |
+| Motor financiero (API) | ⏳ Pendiente | Falta el CRUD de cuentas/presupuestos/deudas/transacciones y los endpoints de dashboard y proyección. |
+| IA financiera (NVIDIA Build) | ⏳ Pendiente | Falta `FinancialAdvisorAiService`, el onboarding “Cuéntame de ti” y el registro en `ai_analyses`. |
 | Calendario y check-in (API) | ⏳ Pendiente | Falta instanciar el día desde la plantilla, toggle de tareas, puntos y rachas. |
 | Recompensas (API) | ⏳ Pendiente | Falta catálogo, canje y validación puntos + presupuesto de ocio. |
 | Caché Valkey | ⏳ Pendiente | Las llaves del spec todavía no se usan; Valkey ya está disponible (cache, sesiones y colas). |
@@ -87,10 +89,10 @@ backend/
 ├── app/
 │   ├── Http/Controllers/Api/V1/   # AuthController, SettingsController
 │   ├── Http/Resources/            # UserResource
-│   ├── Models/                    # User + 9 modelos de dominio
+│   ├── Models/                    # User + 10 modelos de dominio
 │   └── Support/SettingsDefaults.php
 ├── database/
-│   ├── migrations/                # users + 9 tablas de dominio
+│   ├── migrations/                # users + 10 tablas de dominio
 │   ├── seeders/                   # DatabaseSeeder, PersonalDataSeeder
 │   └── factories/
 ├── routes/api.php                 # API versionada en /api/v1
@@ -123,6 +125,11 @@ Todas las reglas de negocio son parametrizables; `SettingsDefaults` define el pu
   "pocket_budget": 240000,
   "extra_income_rule": { "debt_pct": 90, "leisure_pct": 10 },
   "points_by_level": [10, 25, 50, 100],
+  "debt_engine": {
+    "consolidation_threshold_ea": 22,
+    "consolidation_rate_ea": 18,
+    "max_projection_months": 600
+  },
   "grace_window": { "enabled": true, "until": "10:00" },
   "streak": { "days": 7, "min_completion_pct": 80, "multiplier": 1.2 }
 }
@@ -133,9 +140,10 @@ Todas las reglas de negocio son parametrizables; `SettingsDefaults` define el pu
 | Tabla | Campos principales |
 | --- | --- |
 | `users` | `name`, `email`, `password`, `wallet_points`, `current_streak`, `longest_streak`, `settings` (JSONB). |
+| `ai_analyses` | `raw_story`, `summary_message`, `recommended_method` (una de las 5 estrategias), `method_reason`, `first_action`, `extracted_payload` (JSONB), `is_applied`, `created_at`. |
 | `financial_accounts` | `name`, `type` (checking/savings/cash), `balance NUMERIC(15,2)`, `is_active`. |
 | `budget_categories` | `name`, `type` (fixed_expense/variable_expense/leisure_rewards), `monthly_limit`, `alert_pct`. |
-| `debts` | `name`, `creditor_type` (bank/neobank/cooperative/family), `initial_balance`, `current_balance`, `interest_rate_ea`, `min_payment`, `due_day`, `is_flexible`, `keep_after_payoff`, `priority_order`, `status`. |
+| `debts` | `name`, `creditor_type` (bank/neobank/cooperative/family/informal), `initial_balance`, `current_balance`, `interest_rate_ea`, `min_payment`, `due_day`, `emotional_stress_level` (1-5), `is_flexible`, `keep_after_payoff`, `priority_order`, `status`. |
 | `transactions` | `account_id`, `category_id`, `debt_id`, `type` (income/expense/debt_payment/transfer), `amount`, `transaction_date`, `description`, `is_extraordinary`. |
 | `life_pillars` | `name` (único por usuario), `color_hex`, `icon`, `weekly_target_minutes`. |
 | `schedule_templates` | `pillar_id`, `title`, `day_of_week` (0-6), `start_time`, `end_time`, `difficulty_level` (1-4), `custom_points`, `is_frog`, `is_active`. |
@@ -226,7 +234,7 @@ docker compose exec node npm run build
 
 ## 9. Tests
 
-- **Backend:** 22 tests / 119 aserciones con PHPUnit. Cubren autenticación, settings, el seeder personal y las relaciones de `daily_tasks` / `reward_redemptions`.
+- **Backend:** 35 tests / 164 aserciones con PHPUnit. Cubren autenticación, settings (incluidas las 5 estrategias y `debt_engine`), el seeder personal, las relaciones de `daily_tasks` / `reward_redemptions` y el motor de proyección con sus 5 métodos.
 - La suite usa una base separada `lifeos_test` (se crea sola en un volumen nuevo desde `docker/postgres/init.sql`).
 - **CI** (`.github/workflows/ci.yml`): en cada push a `main`/`develop` y en cada PR corre migraciones + tests del backend contra PostgreSQL 17 y Valkey 8, y `npm ci` + `typecheck` + `build` en el frontend.
 
@@ -246,8 +254,9 @@ docker compose exec node npm run build
 
 ## 11. Próximos pasos
 
-1. **Motor financiero:** CRUD de cuentas, presupuestos y deudas; `DebtProjectionService` (bola de nieve / avalancha); dashboard financiero en React.
-2. **Calendario y check-in:** instanciar `daily_tasks` desde `schedule_templates`, toggle con cálculo de puntos y rachas, vista diaria con optimistic UI.
-3. **Recompensas:** catálogo, canje con validación cruzada (puntos + presupuesto de ocio) y registro en `reward_redemptions`.
-4. **Caché:** implementar las llaves de Valkey del spec (`dashboard:summary`, `tasks:{date}`, `debt:projection`, `streak:lock:{date}`).
-5. **Producción:** build estático del frontend servido por Nginx, colas con worker dedicado y despliegue del stack en el servidor.
+1. **Motor financiero V2:** endpoints `/api/v1/finance` (dashboard, proyección de los 5 métodos, CRUD de deudas y transacciones, protocolo de cierre) sobre `DebtProjectionService`, que ya está implementado y probado.
+2. **IA financiera:** `FinancialAdvisorAiService` contra NVIDIA Build, onboarding “Cuéntame de ti”, previsualización editable y persistencia atómica en `ai_analyses`.
+3. **Calendario y check-in:** instanciar `daily_tasks` desde `schedule_templates`, toggle con cálculo de puntos y rachas, vista diaria con optimistic UI.
+4. **Recompensas:** catálogo, canje con validación cruzada (puntos + presupuesto de ocio) y registro en `reward_redemptions`.
+5. **Caché:** implementar las llaves de Valkey del spec (`user:{id}:dashboard:summary`, `tasks:{date}`, `debt:projection`, `streak:lock:{date}`).
+6. **Producción:** build estático del frontend servido por Nginx, colas con worker dedicado y despliegue del stack en el servidor.

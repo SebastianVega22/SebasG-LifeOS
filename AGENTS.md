@@ -4,7 +4,7 @@ Guía para agentes que trabajen en este repositorio. **Leer estas reglas antes d
 
 ## Contexto
 
-LifeOS es un monorepo con un backend Laravel (API) y un frontend React. La fuente de verdad funcional es [`docs/product-spec.md`](docs/product-spec.md): módulos de finanzas, calendario gamificado, recompensas, esquema de base de datos, llaves de Valkey y endpoints.
+LifeOS es un monorepo con un backend Laravel (API) y un frontend React. La especificación vigente es [`docs/product-spec-v2.md`](docs/product-spec-v2.md) (IA financiera, 5 métodos de deuda, calendario gamificado y recompensas); [`docs/product-spec.md`](docs/product-spec.md) queda como referencia de la V1.
 
 ## Reglas del proyecto
 
