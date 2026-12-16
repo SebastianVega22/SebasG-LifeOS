@@ -1,0 +1,51 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+#[Fillable([
+    'name',
+    'creditor_type',
+    'initial_balance',
+    'current_balance',
+    'interest_rate_ea',
+    'min_payment',
+    'due_day',
+    'is_flexible',
+    'keep_after_payoff',
+    'priority_order',
+    'status',
+])]
+class Debt extends Model
+{
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'initial_balance' => 'decimal:2',
+            'current_balance' => 'decimal:2',
+            'interest_rate_ea' => 'decimal:2',
+            'min_payment' => 'decimal:2',
+            'due_day' => 'integer',
+            'is_flexible' => 'boolean',
+            'keep_after_payoff' => 'boolean',
+            'priority_order' => 'integer',
+        ];
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    public function transactions(): HasMany
+    {
+        return $this->hasMany(Transaction::class);
+    }
+}
