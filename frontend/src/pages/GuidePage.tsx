@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
 import { Badge, ErrorNote } from '../components/ui'
@@ -2199,6 +2199,18 @@ function AiAssistBox({
     },
   })
 
+  function submitToAi() {
+    if (extract.isPending || text.trim().length < 3) return
+    extract.mutate()
+  }
+
+  function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault()
+      submitToAi()
+    }
+  }
+
   return (
     <div className="rounded-xl border border-dashed border-line-strong bg-paper/70 p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -2215,6 +2227,7 @@ function AiAssistBox({
         rows={2}
         value={text}
         onChange={(event) => setText(event.target.value)}
+        onKeyDown={handleKeyDown}
         className={`${inputClass} mt-3`}
         placeholder={placeholder}
         aria-label={`Ayuda de IA para ${section}`}
@@ -2222,12 +2235,13 @@ function AiAssistBox({
       <div className="mt-2 flex flex-wrap items-center gap-3">
         <button
           type="button"
-          onClick={() => extract.mutate()}
+          onClick={submitToAi}
           disabled={extract.isPending || text.trim().length < 3}
           className={`${secondaryButtonClass} px-3 py-1.5 text-xs`}
         >
           {extract.isPending ? 'Ordenando…' : 'Ordenar con IA'}
         </button>
+        <span className="text-xs text-muted">Enter para enviar · Shift+Enter para nueva línea.</span>
         {reply ? <span className="text-xs leading-5 text-success">{reply}</span> : null}
       </div>
       {error ? <p className="mt-2 text-xs leading-5 text-danger">{error}</p> : null}
