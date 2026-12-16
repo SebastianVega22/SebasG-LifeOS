@@ -30,7 +30,7 @@ La versión 2 transforma **LifeOS** de una herramienta de registro manual a un *
 
 ### 2.2 Integración con NVIDIA Build API
 * **Endpoint Base:** `https://integrate.api.nvidia.com/v1/chat/completions` (compatible con estándar OpenAI).
-* **Modelo Principal:** `meta/llama-3.3-70b-instruct` (configurado con `temperature: 0.2` y `response_format: { "type": "json_object" }` para extracción determinística).
+* **Modelo Principal:** `minimaxai/minimax-m3.1-flash` (configurado con `temperature: 0.2` y `response_format: { "type": "json_object" }` para extracción determinística). El antiguo `meta/llama-3.3-70b-instruct` fue retirado por NVIDIA Build (HTTP 410); el modelo se parametriza con `NVIDIA_MODEL`.
 * **Seguridad:** La `NVIDIA_API_KEY` reside exclusivamente en el backend (`backend/.env` -> `config/services.php`), nunca expuesta al cliente React.
 
 ---
