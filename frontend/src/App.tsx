@@ -2,10 +2,15 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider } from './auth/AuthProvider'
 import { Layout } from './components/Layout'
 import { ProtectedRoute } from './components/ProtectedRoute'
+import { AdvisorPage } from './pages/AdvisorPage'
 import { DashboardPage } from './pages/DashboardPage'
+import { FinancePage } from './pages/FinancePage'
 import { LoginPage } from './pages/LoginPage'
 import { RegisterPage } from './pages/RegisterPage'
+import { RewardsPage } from './pages/RewardsPage'
+import { SchedulePage } from './pages/SchedulePage'
 import { SettingsPage } from './pages/SettingsPage'
+import { SimulatorPage } from './pages/SimulatorPage'
 
 export default function App() {
   return (
@@ -17,6 +22,11 @@ export default function App() {
         <Route element={<ProtectedRoute />}>
           <Route element={<Layout />}>
             <Route index element={<DashboardPage />} />
+            <Route path="finance" element={<FinancePage />} />
+            <Route path="simulator" element={<SimulatorPage />} />
+            <Route path="schedule" element={<SchedulePage />} />
+            <Route path="rewards" element={<RewardsPage />} />
+            <Route path="advisor" element={<AdvisorPage />} />
             <Route path="settings" element={<SettingsPage />} />
           </Route>
         </Route>

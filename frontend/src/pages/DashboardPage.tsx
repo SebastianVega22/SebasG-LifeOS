@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
+import { strategyLabels } from '../lib/format'
 import {
   cardClass,
   panelClass,
@@ -156,11 +157,50 @@ export function DashboardPage() {
             </div>
             <div className="flex items-center justify-between gap-4">
               <dt className="text-muted">Debt strategy</dt>
-              <dd className="font-medium text-ink">{capitalize(user.settings.debt_strategy)}</dd>
+              <dd className="font-medium text-ink">{strategyLabels[user.settings.debt_strategy]}</dd>
             </div>
           </dl>
         </section>
       </div>
+
+      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        {[
+          {
+            to: '/finance',
+            title: 'Finance',
+            copy: 'Liquidity, flow, budgets and debt snapshot.',
+          },
+          {
+            to: '/simulator',
+            title: 'Simulator',
+            copy: 'Compare the five payoff methods month by month.',
+          },
+          {
+            to: '/schedule',
+            title: 'Schedule',
+            copy: 'Build the week and check off today for points.',
+          },
+          {
+            to: '/rewards',
+            title: 'Rewards',
+            copy: 'Redeem points against your leisure budget.',
+          },
+          {
+            to: '/advisor',
+            title: 'AI advisor',
+            copy: 'Tell your story and extract your plan.',
+          },
+        ].map((item) => (
+          <Link
+            key={item.to}
+            to={item.to}
+            className="group rounded-xl border border-line bg-surface p-5 transition-colors hover:border-brand/40 hover:bg-brand-soft/30 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/15"
+          >
+            <p className="text-sm font-semibold text-ink group-hover:text-brand">{item.title}</p>
+            <p className="mt-1 text-xs leading-5 text-muted">{item.copy}</p>
+          </Link>
+        ))}
+      </section>
 
       <section className={panelClass}>
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-line px-5 py-4 sm:px-6">

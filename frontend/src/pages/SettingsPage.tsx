@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
 import { api, getErrorMessage } from '../lib/api'
+import { strategyDescriptions, strategyLabels, strategyOrder } from '../lib/format'
 import {
   errorClass,
   helperClass,
@@ -15,10 +16,10 @@ import {
 import type { DebtStrategy, IncomeCycle, UserSettings } from '../lib/types'
 
 const levelLabels = [
-  'Level 1 — Routine base',
-  'Level 2 — Medium discipline',
-  'Level 3 — High effort',
-  'Level 4 — Critical milestone',
+  'Level 1 · Routine base',
+  'Level 2 · Medium discipline',
+  'Level 3 · High effort',
+  'Level 4 · Critical milestone',
 ]
 
 async function fetchSettings(): Promise<UserSettings> {
@@ -68,6 +69,7 @@ export function SettingsPage() {
       setForm(settings)
       queryClient.setQueryData(['settings'], settings)
       queryClient.invalidateQueries({ queryKey: ['me'] })
+      queryClient.invalidateQueries({ queryKey: ['finance'] })
     },
   })
 
@@ -172,7 +174,7 @@ export function SettingsPage() {
 
       <Section
         title="Debt payoff"
-        description="How extra money is routed toward debt and leisure."
+        description="The active method, how windfalls are split and the parameters behind the consolidation engine."
       >
         <div className="grid gap-5 sm:grid-cols-3">
           <div>
@@ -185,15 +187,18 @@ export function SettingsPage() {
               onChange={(event) => update('debt_strategy', event.target.value as DebtStrategy)}
               className={inputClass}
             >
-              <option value="snowball">Snowball — smallest balance first</option>
-              <option value="avalanche">Avalanche — highest interest first</option>
+              {strategyOrder.map((strategy) => (
+                <option key={strategy} value={strategy}>
+                  {strategyLabels[strategy]}
+                </option>
+              ))}
             </select>
-            <p className={helperClass}>Order in which debts are cleared.</p>
+            <p className={helperClass}>{strategyDescriptions[form.debt_strategy]}</p>
           </div>
 
           <div>
             <label htmlFor="extra_debt" className={labelClass}>
-              Extra income → debt (%)
+              Extra income to debt (%)
             </label>
             <input
               id="extra_debt"
@@ -214,7 +219,7 @@ export function SettingsPage() {
 
           <div>
             <label htmlFor="extra_leisure" className={labelClass}>
-              Extra income → leisure (%)
+              Extra income to leisure (%)
             </label>
             <input
               id="extra_leisure"
@@ -231,6 +236,78 @@ export function SettingsPage() {
               className={inputClass}
             />
             <p className={helperClass}>Share of windfalls to leisure.</p>
+          </div>
+        </div>
+
+        <div className="mt-7 border-t border-line pt-6">
+          <h3 className="text-sm font-semibold text-ink">Consolidation engine</h3>
+          <p className="mt-1 text-xs leading-5 text-muted">
+            Strategic consolidation only merges debts above the threshold. With a single expensive debt
+            it falls back to avalanche ordering.
+          </p>
+          <div className="mt-4 grid gap-5 sm:grid-cols-3">
+            <div>
+              <label htmlFor="consolidation_threshold" className={labelClass}>
+                Threshold rate EA (%)
+              </label>
+              <input
+                id="consolidation_threshold"
+                type="number"
+                min={0}
+                max={100}
+                step="0.1"
+                value={form.debt_engine.consolidation_threshold_ea}
+                onChange={(event) =>
+                  update('debt_engine', {
+                    ...form.debt_engine,
+                    consolidation_threshold_ea: numberFrom(event),
+                  })
+                }
+                className={inputClass}
+              />
+              <p className={helperClass}>Debts above this rate are grouped.</p>
+            </div>
+            <div>
+              <label htmlFor="consolidation_rate" className={labelClass}>
+                Consolidated rate EA (%)
+              </label>
+              <input
+                id="consolidation_rate"
+                type="number"
+                min={0}
+                max={100}
+                step="0.1"
+                value={form.debt_engine.consolidation_rate_ea}
+                onChange={(event) =>
+                  update('debt_engine', {
+                    ...form.debt_engine,
+                    consolidation_rate_ea: numberFrom(event),
+                  })
+                }
+                className={inputClass}
+              />
+              <p className={helperClass}>Rate applied to the merged balance.</p>
+            </div>
+            <div>
+              <label htmlFor="max_projection_months" className={labelClass}>
+                Projection horizon (months)
+              </label>
+              <input
+                id="max_projection_months"
+                type="number"
+                min={1}
+                max={1200}
+                value={form.debt_engine.max_projection_months}
+                onChange={(event) =>
+                  update('debt_engine', {
+                    ...form.debt_engine,
+                    max_projection_months: numberFrom(event),
+                  })
+                }
+                className={inputClass}
+              />
+              <p className={helperClass}>Cap for every simulation.</p>
+            </div>
           </div>
         </div>
       </Section>

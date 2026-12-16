@@ -3,10 +3,23 @@ import { useAuth } from '../auth/AuthProvider'
 
 const navigation = [
   { to: '/', label: 'Overview', end: true, icon: 'overview' as const },
+  { to: '/finance', label: 'Finance', end: false, icon: 'finance' as const },
+  { to: '/simulator', label: 'Simulator', end: false, icon: 'simulator' as const },
+  { to: '/schedule', label: 'Schedule', end: false, icon: 'schedule' as const },
+  { to: '/rewards', label: 'Rewards', end: false, icon: 'rewards' as const },
+  { to: '/advisor', label: 'AI advisor', end: false, icon: 'advisor' as const },
   { to: '/settings', label: 'Settings', end: false, icon: 'settings' as const },
 ]
 
-type IconName = 'overview' | 'settings' | 'logout'
+type IconName =
+  | 'overview'
+  | 'finance'
+  | 'simulator'
+  | 'schedule'
+  | 'rewards'
+  | 'advisor'
+  | 'settings'
+  | 'logout'
 
 function Icon({ name, className }: { name: IconName; className?: string }) {
   return (
@@ -26,6 +39,40 @@ function Icon({ name, className }: { name: IconName; className?: string }) {
           <rect x="14" y="3" width="7" height="7" rx="1.5" />
           <rect x="3" y="14" width="7" height="7" rx="1.5" />
           <rect x="14" y="14" width="7" height="7" rx="1.5" />
+        </>
+      )}
+      {name === 'finance' && (
+        <>
+          <path d="M3 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+          <path d="M3 10h18" />
+          <path d="M7 15h4" />
+        </>
+      )}
+      {name === 'simulator' && (
+        <>
+          <path d="M4 19V5" />
+          <path d="M4 19h16" />
+          <path d="M8 15l3-4 3 2 4-6" />
+        </>
+      )}
+      {name === 'schedule' && (
+        <>
+          <rect x="3" y="5" width="18" height="16" rx="2" />
+          <path d="M3 10h18" />
+          <path d="M8 3v4" />
+          <path d="M16 3v4" />
+          <path d="M8 15l2 2 4-4" />
+        </>
+      )}
+      {name === 'rewards' && (
+        <>
+          <path d="M12 3l2.6 5.6L20 9.5l-4 4 1 5.5-5-2.8-5 2.8 1-5.5-4-4 5.4-0.9z" />
+        </>
+      )}
+      {name === 'advisor' && (
+        <>
+          <path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z" />
+          <path d="M18.5 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z" />
         </>
       )}
       {name === 'settings' && (
