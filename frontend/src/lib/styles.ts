@@ -1,9 +1,26 @@
 export const inputClass =
-  'w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/30 focus:outline-none'
+  'w-full rounded-lg border border-line bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-muted/70 shadow-[0_1px_0_rgba(24,35,29,0.03)] transition-colors duration-150 focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/10'
 
-export const labelClass = 'mb-1.5 block text-xs font-medium tracking-wide text-slate-400 uppercase'
+export const labelClass = 'mb-1.5 block text-sm font-medium text-ink-soft'
+
+export const helperClass = 'mt-1.5 text-xs leading-5 text-muted'
 
 export const primaryButtonClass =
-  'w-full rounded-lg bg-indigo-500 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-400 disabled:cursor-not-allowed disabled:opacity-60'
+  'inline-flex items-center justify-center gap-2 rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors duration-150 hover:bg-brand-strong focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/20 disabled:cursor-not-allowed disabled:opacity-60'
 
-export const cardClass = 'rounded-2xl border border-slate-800 bg-slate-900/60 p-6'
+export const secondaryButtonClass =
+  'inline-flex items-center justify-center gap-2 rounded-lg border border-line-strong bg-surface px-4 py-2.5 text-sm font-semibold text-ink transition-colors duration-150 hover:border-brand/40 hover:bg-brand-soft/60 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/15 disabled:cursor-not-allowed disabled:opacity-60'
+
+export const cardClass = 'rounded-xl border border-line bg-surface p-5 sm:p-6'
+
+export const panelClass = 'rounded-xl border border-line bg-surface'
+
+export const sectionHeadingClass = 'text-lg font-semibold tracking-tight text-ink'
+
+export const sectionCopyClass = 'mt-1 max-w-2xl text-sm leading-6 text-muted'
+
+export const errorClass =
+  'rounded-lg border border-danger/25 bg-danger-soft px-3.5 py-3 text-sm leading-6 text-danger'
+
+export const successClass =
+  'rounded-lg border border-success/25 bg-success-soft px-3.5 py-3 text-sm leading-6 text-success'

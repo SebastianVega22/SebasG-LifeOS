@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 
 interface AuthShellProps {
   title: string
@@ -7,22 +8,91 @@ interface AuthShellProps {
   footer: ReactNode
 }
 
+const principles = [
+  'Every value is configurable to your reality.',
+  'Your cash flow and daily habits share one plan.',
+  'Rewards stay honest against your real budget.',
+]
+
 export function AuthShell({ title, subtitle, children, footer }: AuthShellProps) {
   return (
-    <main className="flex min-h-screen items-center justify-center px-4 py-12">
-      <div className="w-full max-w-md">
-        <div className="mb-8 text-center">
-          <p className="text-xs font-semibold tracking-[0.3em] text-indigo-400 uppercase">LifeOS</p>
-          <h1 className="mt-3 text-3xl font-semibold tracking-tight">{title}</h1>
-          <p className="mt-2 text-sm text-slate-400">{subtitle}</p>
+    <main className="min-h-screen bg-paper lg:grid lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+      <section className="relative hidden overflow-hidden bg-brand px-10 py-12 text-white lg:flex lg:flex-col">
+        <div
+          className="pointer-events-none absolute inset-0 opacity-[0.08]"
+          aria-hidden="true"
+          style={{
+            backgroundImage: 'radial-gradient(circle at 1px 1px, #ffffff 1px, transparent 0)',
+            backgroundSize: '24px 24px',
+          }}
+        />
+
+        <Link
+          to="/"
+          className="relative flex w-fit items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/20"
+        >
+          <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-white/10 text-base font-semibold text-white">
+            L
+          </span>
+          <span>
+            <span className="block text-sm font-semibold tracking-tight">LifeOS</span>
+            <span className="block text-xs text-white/60">Finance and discipline</span>
+          </span>
+        </Link>
+
+        <div className="relative my-auto max-w-md py-12">
+          <p className="text-sm font-medium text-white/65">A calmer operating system for adult life</p>
+          <p className="mt-4 text-balance text-4xl font-semibold leading-tight tracking-tight">
+            Money clarity and daily discipline, in one place.
+          </p>
+          <p className="mt-5 text-sm leading-6 text-white/75">
+            Set your rules once. LifeOS keeps your cash flow, streaks and rewards aligned with them.
+          </p>
+
+          <ul className="mt-10 space-y-4 border-t border-white/15 pt-8 text-sm leading-6 text-white/80">
+            {principles.map((principle) => (
+              <li key={principle} className="flex gap-3">
+                <span className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-white/60" aria-hidden="true" />
+                <span>{principle}</span>
+              </li>
+            ))}
+          </ul>
         </div>
 
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-6 shadow-xl shadow-black/20 backdrop-blur">
-          {children}
-        </div>
+        <p className="relative text-xs text-white/45">
+          Private by design. Your data stays in your workspace.
+        </p>
+      </section>
 
-        <div className="mt-6 text-center text-sm text-slate-400">{footer}</div>
-      </div>
+      <section className="flex min-h-screen items-center justify-center px-4 py-10 sm:px-8">
+        <div className="w-full max-w-md">
+          <div className="mb-8 lg:hidden">
+            <Link
+              to="/"
+              className="flex w-fit items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/15"
+            >
+              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand text-base font-semibold text-white">
+                L
+              </span>
+              <span>
+                <span className="block text-sm font-semibold tracking-tight text-ink">LifeOS</span>
+                <span className="block text-xs text-muted">Finance and discipline</span>
+              </span>
+            </Link>
+          </div>
+
+          <header>
+            <h1 className="text-balance text-3xl font-semibold tracking-tight text-ink">{title}</h1>
+            <p className="mt-2 text-sm leading-6 text-muted">{subtitle}</p>
+          </header>
+
+          <div className="mt-8 rounded-xl border border-line bg-surface p-5 shadow-sm sm:p-6">
+            {children}
+          </div>
+
+          <div className="mt-6 text-sm text-muted">{footer}</div>
+        </div>
+      </section>
     </main>
   )
 }

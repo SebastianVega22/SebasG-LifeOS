@@ -4,13 +4,14 @@ import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
 import { AuthShell } from '../components/AuthShell'
 import { getErrorMessage } from '../lib/api'
-import { inputClass, labelClass, primaryButtonClass } from '../lib/styles'
+import { errorClass, inputClass, labelClass, primaryButtonClass } from '../lib/styles'
 
 export function LoginPage() {
   const { user, login } = useAuth()
   const navigate = useNavigate()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [remember, setRemember] = useState(false)
 
   const mutation = useMutation({
     mutationFn: login,
@@ -23,7 +24,7 @@ export function LoginPage() {
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    mutation.mutate({ email, password })
+    mutation.mutate({ email, password, remember })
   }
 
   return (
@@ -33,7 +34,10 @@ export function LoginPage() {
       footer={
         <>
           No account yet?{' '}
-          <Link to="/register" className="font-medium text-indigo-400 hover:text-indigo-300">
+          <Link
+            to="/register"
+            className="font-medium text-brand transition-colors hover:text-brand-strong focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/15"
+          >
             Create one
           </Link>
         </>
@@ -46,8 +50,10 @@ export function LoginPage() {
           </label>
           <input
             id="email"
+            name="email"
             type="email"
             autoComplete="email"
+            spellCheck={false}
             required
             value={email}
             onChange={(event) => setEmail(event.target.value)}
@@ -62,24 +68,37 @@ export function LoginPage() {
           </label>
           <input
             id="password"
+            name="password"
             type="password"
             autoComplete="current-password"
             required
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             className={inputClass}
-            placeholder="••••••••"
+            placeholder="Enter your password"
           />
         </div>
 
+        <label className="flex w-fit items-center gap-2.5 text-sm text-ink-soft">
+          <input
+            id="remember"
+            name="remember"
+            type="checkbox"
+            checked={remember}
+            onChange={(event) => setRemember(event.target.checked)}
+            className="h-4 w-4 rounded border-line-strong accent-brand"
+          />
+          <span>Keep me signed in</span>
+        </label>
+
         {mutation.isError && (
-          <p className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300">
+          <p role="alert" aria-live="polite" className={errorClass}>
             {getErrorMessage(mutation.error)}
           </p>
         )}
 
-        <button type="submit" disabled={mutation.isPending} className={primaryButtonClass}>
-          {mutation.isPending ? 'Signing in…' : 'Sign in'}
+        <button type="submit" disabled={mutation.isPending} className={`${primaryButtonClass} w-full`}>
+          {mutation.isPending ? 'Signing in...' : 'Sign in'}
         </button>
       </form>
     </AuthShell>

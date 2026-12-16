@@ -1,9 +1,12 @@
 export function LoadingScreen() {
   return (
-    <div className="flex min-h-screen items-center justify-center">
-      <div className="flex items-center gap-3 text-slate-400">
-        <span className="h-2 w-2 animate-pulse rounded-full bg-indigo-400" />
-        <span className="text-sm">Loading LifeOS…</span>
+    <div className="flex min-h-screen items-center justify-center bg-paper">
+      <div className="flex items-center gap-3 text-muted" role="status" aria-live="polite">
+        <span
+          className="h-5 w-5 animate-spin rounded-full border-2 border-line-strong border-t-brand"
+          aria-hidden="true"
+        />
+        <span className="text-sm">Loading LifeOS...</span>
       </div>
     </div>
   )

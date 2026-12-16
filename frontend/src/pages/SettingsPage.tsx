@@ -1,7 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState, type FormEvent, type ChangeEvent } from 'react'
+import { useEffect, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
 import { api, getErrorMessage } from '../lib/api'
-import { cardClass, inputClass, labelClass, primaryButtonClass } from '../lib/styles'
+import {
+  errorClass,
+  helperClass,
+  inputClass,
+  labelClass,
+  panelClass,
+  primaryButtonClass,
+  sectionCopyClass,
+  sectionHeadingClass,
+  successClass,
+} from '../lib/styles'
 import type { DebtStrategy, IncomeCycle, UserSettings } from '../lib/types'
 
 const levelLabels = [
@@ -14,6 +24,24 @@ const levelLabels = [
 async function fetchSettings(): Promise<UserSettings> {
   const response = await api.get<{ data: UserSettings }>('/settings')
   return response.data.data
+}
+
+interface SectionProps {
+  title: string
+  description: string
+  children: ReactNode
+}
+
+function Section({ title, description, children }: SectionProps) {
+  return (
+    <section className={panelClass}>
+      <div className="border-b border-line px-5 py-4 sm:px-6">
+        <h2 className={sectionHeadingClass}>{title}</h2>
+        <p className={sectionCopyClass}>{description}</p>
+      </div>
+      <div className="px-5 py-5 sm:px-6">{children}</div>
+    </section>
+  )
 }
 
 export function SettingsPage() {
@@ -44,12 +72,12 @@ export function SettingsPage() {
   })
 
   if (query.isLoading || !form) {
-    return <p className="text-sm text-slate-400">Loading settings…</p>
+    return <p className="text-sm text-muted">Loading settings…</p>
   }
 
   if (query.isError) {
     return (
-      <p className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300">
+      <p role="alert" aria-live="polite" className={errorClass}>
         {getErrorMessage(query.error)}
       </p>
     )
@@ -73,19 +101,24 @@ export function SettingsPage() {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
-      <header>
-        <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
-        <p className="mt-1 text-sm text-slate-400">
-          Everything in LifeOS is configurable. These values drive the finance engine, the
-          gamified calendar and the rewards store.
-        </p>
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="text-sm font-medium text-brand">Settings</p>
+          <h1 className="mt-1 text-balance text-3xl font-semibold tracking-tight text-ink">
+            Your rules, in one place.
+          </h1>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-muted">
+            These values drive the finance engine, the gamified calendar and the rewards store.
+            Change them whenever your reality changes.
+          </p>
+        </div>
       </header>
 
-      <section className={cardClass}>
-        <h2 className="text-sm font-semibold tracking-wide text-slate-300 uppercase">
-          Money & income
-        </h2>
-        <div className="mt-4 grid gap-4 sm:grid-cols-3">
+      <Section
+        title="Money & income"
+        description="The baseline LifeOS uses to read your cash flow."
+      >
+        <div className="grid gap-5 sm:grid-cols-3">
           <div>
             <label htmlFor="currency" className={labelClass}>
               Currency
@@ -99,6 +132,7 @@ export function SettingsPage() {
               onChange={(event) => update('currency', event.target.value.toUpperCase())}
               className={inputClass}
             />
+            <p className={helperClass}>Three-letter ISO code.</p>
           </div>
 
           <div>
@@ -115,6 +149,7 @@ export function SettingsPage() {
               <option value="biweekly">Biweekly</option>
               <option value="weekly">Weekly</option>
             </select>
+            <p className={helperClass}>How often income lands.</p>
           </div>
 
           <div>
@@ -130,15 +165,16 @@ export function SettingsPage() {
               onChange={(event) => update('pocket_budget', numberFrom(event))}
               className={inputClass}
             />
+            <p className={helperClass}>Personal spending cap.</p>
           </div>
         </div>
-      </section>
+      </Section>
 
-      <section className={cardClass}>
-        <h2 className="text-sm font-semibold tracking-wide text-slate-300 uppercase">
-          Debt payoff
-        </h2>
-        <div className="mt-4 grid gap-4 sm:grid-cols-3">
+      <Section
+        title="Debt payoff"
+        description="How extra money is routed toward debt and leisure."
+      >
+        <div className="grid gap-5 sm:grid-cols-3">
           <div>
             <label htmlFor="debt_strategy" className={labelClass}>
               Strategy
@@ -152,6 +188,7 @@ export function SettingsPage() {
               <option value="snowball">Snowball — smallest balance first</option>
               <option value="avalanche">Avalanche — highest interest first</option>
             </select>
+            <p className={helperClass}>Order in which debts are cleared.</p>
           </div>
 
           <div>
@@ -172,6 +209,7 @@ export function SettingsPage() {
               }
               className={inputClass}
             />
+            <p className={helperClass}>Share of windfalls to debt.</p>
           </div>
 
           <div>
@@ -192,15 +230,16 @@ export function SettingsPage() {
               }
               className={inputClass}
             />
+            <p className={helperClass}>Share of windfalls to leisure.</p>
           </div>
         </div>
-      </section>
+      </Section>
 
-      <section className={cardClass}>
-        <h2 className="text-sm font-semibold tracking-wide text-slate-300 uppercase">
-          Points by difficulty
-        </h2>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <Section
+        title="Points by difficulty"
+        description="Points awarded for each task level. Keep the ladder meaningful."
+      >
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
           {levelLabels.map((label, index) => (
             <div key={label}>
               <label htmlFor={`level-${index}`} className={labelClass}>
@@ -222,129 +261,140 @@ export function SettingsPage() {
             </div>
           ))}
         </div>
-      </section>
+      </Section>
 
-      <section className={`${cardClass} grid gap-6 lg:grid-cols-2`}>
-        <div>
-          <h2 className="text-sm font-semibold tracking-wide text-slate-300 uppercase">
-            Grace window
-          </h2>
-          <p className="mt-1 text-xs text-slate-500">
-            Allow checking off yesterday&apos;s tasks until a configurable time.
-          </p>
-          <div className="mt-4 flex flex-wrap items-end gap-4">
-            <label className="flex items-center gap-2 text-sm text-slate-300">
-              <input
-                type="checkbox"
-                checked={form.grace_window.enabled}
-                onChange={(event) =>
-                  update('grace_window', {
-                    ...form.grace_window,
-                    enabled: event.target.checked,
-                  })
-                }
-                className="h-4 w-4 rounded border-slate-600 bg-slate-950 text-indigo-500"
-              />
-              Enabled
-            </label>
+      <Section
+        title="Discipline"
+        description="The check-in window and the streak rules that protect your progress."
+      >
+        <div className="grid gap-8 lg:grid-cols-2">
+          <div>
+            <h3 className="text-sm font-semibold text-ink">Grace window</h3>
+            <p className="mt-1 text-xs leading-5 text-muted">
+              Allow checking off yesterday&apos;s tasks until a configurable time.
+            </p>
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <div>
+                <span className={labelClass}>Late check-in</span>
+                <label className="flex items-center gap-2.5 rounded-lg border border-line bg-surface px-3.5 py-2.5 text-sm text-ink-soft">
+                  <input
+                    type="checkbox"
+                    checked={form.grace_window.enabled}
+                    onChange={(event) =>
+                      update('grace_window', {
+                        ...form.grace_window,
+                        enabled: event.target.checked,
+                      })
+                    }
+                    className="h-4 w-4 rounded border-line-strong accent-brand"
+                  />
+                  Enabled
+                </label>
+              </div>
 
-            <div>
-              <label htmlFor="grace_until" className={labelClass}>
-                Until
-              </label>
-              <input
-                id="grace_until"
-                type="time"
-                value={form.grace_window.until}
-                onChange={(event) =>
-                  update('grace_window', { ...form.grace_window, until: event.target.value })
-                }
-                className={inputClass}
-              />
+              <div>
+                <label htmlFor="grace_until" className={labelClass}>
+                  Until
+                </label>
+                <input
+                  id="grace_until"
+                  type="time"
+                  value={form.grace_window.until}
+                  onChange={(event) =>
+                    update('grace_window', { ...form.grace_window, until: event.target.value })
+                  }
+                  className={inputClass}
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="lg:border-l lg:border-line lg:pl-8">
+            <h3 className="text-sm font-semibold text-ink">Streaks</h3>
+            <p className="mt-1 text-xs leading-5 text-muted">
+              Minimum daily completion keeps the streak alive and unlocks the multiplier.
+            </p>
+            <div className="mt-4 grid gap-5 sm:grid-cols-3">
+              <div>
+                <label htmlFor="streak_days" className={labelClass}>
+                  Days
+                </label>
+                <input
+                  id="streak_days"
+                  type="number"
+                  min={1}
+                  max={365}
+                  value={form.streak.days}
+                  onChange={(event) =>
+                    update('streak', { ...form.streak, days: numberFrom(event) })
+                  }
+                  className={inputClass}
+                />
+              </div>
+
+              <div>
+                <label htmlFor="streak_pct" className={labelClass}>
+                  Min completion (%)
+                </label>
+                <input
+                  id="streak_pct"
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={form.streak.min_completion_pct}
+                  onChange={(event) =>
+                    update('streak', {
+                      ...form.streak,
+                      min_completion_pct: numberFrom(event),
+                    })
+                  }
+                  className={inputClass}
+                />
+              </div>
+
+              <div>
+                <label htmlFor="streak_multiplier" className={labelClass}>
+                  Multiplier
+                </label>
+                <input
+                  id="streak_multiplier"
+                  type="number"
+                  min={1}
+                  max={5}
+                  step="0.1"
+                  value={form.streak.multiplier}
+                  onChange={(event) =>
+                    update('streak', { ...form.streak, multiplier: numberFrom(event) })
+                  }
+                  className={inputClass}
+                />
+              </div>
             </div>
           </div>
         </div>
-
-        <div>
-          <h2 className="text-sm font-semibold tracking-wide text-slate-300 uppercase">Streaks</h2>
-          <p className="mt-1 text-xs text-slate-500">
-            Minimum daily completion keeps the streak alive and unlocks the multiplier.
-          </p>
-          <div className="mt-4 grid gap-4 sm:grid-cols-3">
-            <div>
-              <label htmlFor="streak_days" className={labelClass}>
-                Days
-              </label>
-              <input
-                id="streak_days"
-                type="number"
-                min={1}
-                max={365}
-                value={form.streak.days}
-                onChange={(event) =>
-                  update('streak', { ...form.streak, days: numberFrom(event) })
-                }
-                className={inputClass}
-              />
-            </div>
-
-            <div>
-              <label htmlFor="streak_pct" className={labelClass}>
-                Min completion (%)
-              </label>
-              <input
-                id="streak_pct"
-                type="number"
-                min={0}
-                max={100}
-                value={form.streak.min_completion_pct}
-                onChange={(event) =>
-                  update('streak', {
-                    ...form.streak,
-                    min_completion_pct: numberFrom(event),
-                  })
-                }
-                className={inputClass}
-              />
-            </div>
-
-            <div>
-              <label htmlFor="streak_multiplier" className={labelClass}>
-                Multiplier
-              </label>
-              <input
-                id="streak_multiplier"
-                type="number"
-                min={1}
-                max={5}
-                step="0.1"
-                value={form.streak.multiplier}
-                onChange={(event) =>
-                  update('streak', { ...form.streak, multiplier: numberFrom(event) })
-                }
-                className={inputClass}
-              />
-            </div>
-          </div>
-        </div>
-      </section>
+      </Section>
 
       {mutation.isError && (
-        <p className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300">
+        <p role="alert" aria-live="polite" className={errorClass}>
           {getErrorMessage(mutation.error)}
         </p>
       )}
 
       {mutation.isSuccess && (
-        <p className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-300">
+        <p role="status" aria-live="polite" className={successClass}>
           Settings saved.
         </p>
       )}
 
-      <div className="max-w-xs">
-        <button type="submit" disabled={mutation.isPending} className={primaryButtonClass}>
-          {mutation.isPending ? 'Saving…' : 'Save settings'}
-        </button>
+      <div className="sticky bottom-0 z-10 -mx-4 border-t border-line bg-paper/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-xs leading-5 text-muted">
+            Changes apply the next time your plan is recalculated.
+          </p>
+          <button type="submit" disabled={mutation.isPending} className={primaryButtonClass}>
+            {mutation.isPending ? 'Saving…' : 'Save settings'}
+          </button>
+        </div>
       </div>
     </form>
   )
