@@ -21,5 +21,6 @@ RUN apk add --no-cache \
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 COPY docker/php/php.ini /usr/local/etc/php/conf.d/99-lifeos.ini
+COPY docker/php/www.conf /usr/local/etc/php-fpm.d/zz-lifeos.conf
 
 WORKDIR /var/www/html
