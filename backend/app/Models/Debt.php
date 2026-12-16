@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'interest_rate_ea',
     'min_payment',
     'due_day',
+    'emotional_stress_level',
     'is_flexible',
     'keep_after_payoff',
     'priority_order',
@@ -33,6 +34,7 @@ class Debt extends Model
             'interest_rate_ea' => 'decimal:2',
             'min_payment' => 'decimal:2',
             'due_day' => 'integer',
+            'emotional_stress_level' => 'integer',
             'is_flexible' => 'boolean',
             'keep_after_payoff' => 'boolean',
             'priority_order' => 'integer',
@@ -47,5 +49,10 @@ class Debt extends Model
     public function transactions(): HasMany
     {
         return $this->hasMany(Transaction::class);
+    }
+
+    public function isInformal(): bool
+    {
+        return $this->creditor_type === 'informal';
     }
 }

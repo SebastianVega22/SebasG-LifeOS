@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Enums\DebtStrategy;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class SettingsController extends Controller
 {
@@ -20,11 +22,15 @@ class SettingsController extends Controller
         $data = $request->validate([
             'currency' => ['sometimes', 'string', 'size:3', 'uppercase'],
             'income_cycle' => ['sometimes', 'in:monthly,biweekly,weekly'],
-            'debt_strategy' => ['sometimes', 'in:snowball,avalanche'],
+            'debt_strategy' => ['sometimes', Rule::in(DebtStrategy::values())],
             'pocket_budget' => ['sometimes', 'numeric', 'min:0', 'max:999999999'],
             'extra_income_rule' => ['sometimes', 'array'],
             'extra_income_rule.debt_pct' => ['sometimes', 'integer', 'between:0,100'],
             'extra_income_rule.leisure_pct' => ['sometimes', 'integer', 'between:0,100'],
+            'debt_engine' => ['sometimes', 'array'],
+            'debt_engine.consolidation_threshold_ea' => ['sometimes', 'numeric', 'between:0,100'],
+            'debt_engine.consolidation_rate_ea' => ['sometimes', 'numeric', 'between:0,100'],
+            'debt_engine.max_projection_months' => ['sometimes', 'integer', 'between:1,1200'],
             'points_by_level' => ['sometimes', 'array', 'size:4'],
             'points_by_level.*' => ['integer', 'between:0,10000'],
             'grace_window' => ['sometimes', 'array'],

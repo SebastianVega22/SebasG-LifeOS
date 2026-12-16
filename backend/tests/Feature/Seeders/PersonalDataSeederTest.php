@@ -71,6 +71,8 @@ class PersonalDataSeederTest extends TestCase
         );
         $this->assertSame('48000000.00', $debts->last()->current_balance);
         $this->assertTrue((bool) $debts->last()->keep_after_payoff);
+        $this->assertSame(5, (int) $debts->firstWhere('name', 'Deuda Mamá')->emotional_stress_level);
+        $this->assertSame(1, (int) $debts->last()->emotional_stress_level);
 
         $payment = Transaction::where('description', 'Liquidación total deuda mamá con prima')->firstOrFail();
         $this->assertSame('debt_payment', $payment->type);

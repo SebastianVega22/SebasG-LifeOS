@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Api;
 
+use App\Enums\DebtStrategy;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -78,5 +79,40 @@ class SettingsTest extends TestCase
     public function test_settings_require_authentication(): void
     {
         $this->getJson('/api/v1/settings')->assertUnauthorized();
+    }
+
+    public function test_all_five_debt_strategies_are_accepted(): void
+    {
+        $user = User::factory()->create();
+
+        foreach (DebtStrategy::values() as $strategy) {
+            $this->actingAs($user)->patchJson('/api/v1/settings', [
+                'debt_strategy' => $strategy,
+            ])
+                ->assertOk()
+                ->assertJsonPath('data.debt_strategy', $strategy);
+        }
+    }
+
+    public function test_debt_engine_is_configurable_and_validated(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->patchJson('/api/v1/settings', [
+            'debt_engine' => [
+                'consolidation_threshold_ea' => 24,
+                'consolidation_rate_ea' => 17.5,
+                'max_projection_months' => 720,
+            ],
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.debt_engine.consolidation_threshold_ea', 24)
+            ->assertJsonPath('data.debt_engine.max_projection_months', 720);
+
+        $this->actingAs($user)->patchJson('/api/v1/settings', [
+            'debt_engine' => ['max_projection_months' => 5000],
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['debt_engine.max_projection_months']);
     }
 }
