@@ -16,13 +16,12 @@ Monorepo con backend Laravel (API) y frontend React. La especificación de la V1
 | Esquema de datos | ✅ Listo | 10 tablas de dominio con claves foráneas, índices y modelos Eloquent con relaciones. |
 | Datos personales | ✅ Listo | `PersonalDataSeeder` idempotente con cuentas, presupuestos, deudas, transacciones, pilares, cronograma y recompensas. |
 | Motor de deudas V2 | ✅ Listo | `DebtProjectionService` con los 5 métodos (bola de nieve, avalancha, tsunami, CFI y consolidación) y proyección mes a mes en `decimal`. |
-| Frontend base | ✅ Listo | Login, registro, dashboard y ajustes; design system propio y responsive. |
-| Motor financiero (API) | ⏳ Pendiente | Falta el CRUD de cuentas/presupuestos/deudas/transacciones y los endpoints de dashboard y proyección. |
-| IA financiera (NVIDIA Build) | ⏳ Pendiente | Falta `FinancialAdvisorAiService`, el onboarding “Cuéntame de ti” y el registro en `ai_analyses`. |
-| Calendario y check-in (API) | ⏳ Pendiente | Falta instanciar el día desde la plantilla, toggle de tareas, puntos y rachas. |
-| Recompensas (API) | ⏳ Pendiente | Falta catálogo, canje y validación puntos + presupuesto de ocio. |
-| Caché Valkey | ⏳ Pendiente | Las llaves del spec todavía no se usan; Valkey ya está disponible (cache, sesiones y colas). |
-| Vistas React restantes | ⏳ Pendiente | Finanzas, calendario semanal/diario y tienda de bonos. |
+| Frontend V2 | ✅ Listo | Overview, Finance, Simulator, Schedule, Rewards, AI advisor y Settings; design system propio y responsive. |
+| Motor financiero (API) | ✅ Listo | `/api/v1/finance`: dashboard, deudas rankeadas, proyección por método, cuentas, presupuestos, transacciones y protocolo de cierre. |
+| IA financiera (NVIDIA Build) | ✅ Listo | `FinancialAdvisorAiService` con validación local del JSON, onboarding “Cuéntame de ti” editable y persistencia en `ai_analyses`. Requiere `NVIDIA_API_KEY` para responder. |
+| Calendario y check-in (API) | ✅ Listo | Plantilla semanal, instanciación diaria desde `schedule_templates`, toggle, ventana de gracia, puntos y rachas con bloqueo idempotente en Valkey. |
+| Recompensas (API) | ✅ Listo | Catálogo, canje con validación cruzada de puntos y presupuesto de ocio, y registro automático del gasto. |
+| Caché Valkey | ✅ Listo | `CacheKeys` implementa `user:{id}:dashboard:summary`, `debt:projection:{strategy}`, `tasks:{date}`, `schedule:week`, `rewards:catalog` y `streak:lock:{date}`, con invalidación al escribir. |
 
 ---
 
@@ -109,7 +108,23 @@ backend/
 | POST | `/api/v1/auth/logout` | ✔ | Cierra la sesión actual. |
 | GET | `/api/v1/me` | ✔ | Usuario autenticado + settings resueltos. |
 | GET | `/api/v1/settings` | ✔ | Configuración con defaults aplicados. |
-| PATCH | `/api/v1/settings` | ✔ | Actualización parcial validada. |
+| PATCH | `/api/v1/settings` | ✔ | Actualización parcial validada (incluye `debt_engine`). |
+| POST | `/api/v1/finance/accounts`, `/api/v1/finance/budgets` | ✔ | Alta de cuentas y categorías de presupuesto. |
+| GET | `/api/v1/finance/dashboard` | ✔ | Liquidez, flujo mensual, attack power, presupuestos y snapshot de deuda (cacheado 300 s). |
+| GET/POST | `/api/v1/finance/debts` | ✔ | Deudas ordenadas con su rank de proyección y alta de deuda. |
+| GET/PATCH/DELETE | `/api/v1/finance/debts/{id}` | ✔ | Edición y borrado de deuda. |
+| GET | `/api/v1/finance/debts/projection` | ✔ | Proyección para `strategy` (5 métodos) y `attack_power` opcionales. |
+| PATCH | `/api/v1/finance/debts/{id}/close-protocol` | ✔ | Cierra un producto pagado y agenda la tarea de cancelación. |
+| GET/POST | `/api/v1/finance/transactions` | ✔ | Últimos 50 movimientos y registro atómico de ingreso/gasto/abono. |
+| POST | `/api/v1/ai/onboarding/analyze` | ✔ | Analiza el relato con NVIDIA Build, normaliza y guarda en `ai_analyses` (503 sin key). |
+| POST | `/api/v1/ai/onboarding/commit` | ✔ | Aplica la previsualización editada a cuentas, presupuestos y deudas (una sola vez). |
+| GET | `/api/v1/ai/history` | ✔ | Últimos 20 análisis con método recomendado y estado. |
+| GET/POST | `/api/v1/schedule/week-template` | ✔ | Consulta y reemplazo de la plantilla semanal. |
+| GET | `/api/v1/schedule/daily/{date}` | ✔ | Día con tareas auto-instanciadas, puntos, racha y ventana de gracia. |
+| POST | `/api/v1/schedule/daily/{taskId}/toggle-check` | ✔ | Marca/desmarca con multiplicador de racha, wallet y refresco de caché. |
+| GET/POST | `/api/v1/schedule/pillars` | ✔ | Pilares de vida del usuario. |
+| GET | `/api/v1/rewards/catalog` | ✔ | Catálogo con puntos, ocio disponible y elegibilidad por recompensa. |
+| POST | `/api/v1/rewards/redeem/{rewardId}` | ✔ | Canje validado por puntos + presupuesto de ocio con gasto automático. |
 | GET | `/sanctum/csrf-cookie` | — | Cookie CSRF para el flujo SPA. |
 | GET | `/up` | — | Healthcheck de Laravel. |
 
@@ -160,14 +175,14 @@ Convenciones del esquema: montos en `NUMERIC(15,2)` y casteados a `decimal:2` en
 ```text
 frontend/src/
 ├── auth/AuthProvider.tsx        # sesión, login, registro, logout
-├── components/                  # Layout, AuthShell, ProtectedRoute, LoadingScreen
-├── lib/                         # api (axios), styles (design system), types
-├── pages/                       # Login, Register, Dashboard, Settings
+├── components/                  # Layout, AuthShell, ProtectedRoute, LoadingScreen, ui (PageHeader, Section, Badge, Stat, Progress, EmptyState)
+├── lib/                         # api (axios), styles (design system), types, format (moneda, fechas, etiquetas de estrategia)
+├── pages/                       # Login, Register, Dashboard, Finance, Simulator, Schedule, Rewards, Advisor, Settings
 ├── App.tsx                      # rutas y providers
 └── index.css                    # tema Tailwind 4
 ```
 
-**Rutas:** `/login`, `/register` (públicas) y `/` y `/settings` (protegidas por `ProtectedRoute`).
+**Rutas:** `/login`, `/register` (públicas) y `/`, `/finance`, `/simulator`, `/schedule`, `/rewards`, `/advisor`, `/settings` (protegidas por `ProtectedRoute`).
 
 **Design system** (tokens en `index.css`, clases en `lib/styles.ts`):
 
@@ -234,7 +249,7 @@ docker compose exec node npm run build
 
 ## 9. Tests
 
-- **Backend:** 35 tests / 164 aserciones con PHPUnit. Cubren autenticación, settings (incluidas las 5 estrategias y `debt_engine`), el seeder personal, las relaciones de `daily_tasks` / `reward_redemptions` y el motor de proyección con sus 5 métodos.
+- **Backend:** 62 tests / 306 aserciones con PHPUnit. Cubren autenticación, settings (incluidas las 5 estrategias y `debt_engine`), el seeder personal, las relaciones de `daily_tasks` / `reward_redemptions`, el motor de proyección con sus 5 métodos, los endpoints de finanzas, el onboarding IA (con HTTP fakeado), el calendario/check-in y el canje de recompensas.
 - La suite usa una base separada `lifeos_test` (se crea sola en un volumen nuevo desde `docker/postgres/init.sql`).
 - **CI** (`.github/workflows/ci.yml`): en cada push a `main`/`develop` y en cada PR corre migraciones + tests del backend contra PostgreSQL 17 y Valkey 8, y `npm ci` + `typecheck` + `build` en el frontend.
 
@@ -254,9 +269,7 @@ docker compose exec node npm run build
 
 ## 11. Próximos pasos
 
-1. **Motor financiero V2:** endpoints `/api/v1/finance` (dashboard, proyección de los 5 métodos, CRUD de deudas y transacciones, protocolo de cierre) sobre `DebtProjectionService`, que ya está implementado y probado.
-2. **IA financiera:** `FinancialAdvisorAiService` contra NVIDIA Build, onboarding “Cuéntame de ti”, previsualización editable y persistencia atómica en `ai_analyses`.
-3. **Calendario y check-in:** instanciar `daily_tasks` desde `schedule_templates`, toggle con cálculo de puntos y rachas, vista diaria con optimistic UI.
-4. **Recompensas:** catálogo, canje con validación cruzada (puntos + presupuesto de ocio) y registro en `reward_redemptions`.
-5. **Caché:** implementar las llaves de Valkey del spec (`user:{id}:dashboard:summary`, `tasks:{date}`, `debt:projection`, `streak:lock:{date}`).
-6. **Producción:** build estático del frontend servido por Nginx, colas con worker dedicado y despliegue del stack en el servidor.
+1. **IA financiera en producción:** añadir `NVIDIA_API_KEY` real al entorno del backend y probar el onboarding contra el proveedor.
+2. **CRUD completo en UI:** edición/borrado de deudas, cuentas y categorías desde Finance y gestión del catálogo de recompensas (hoy el backend de deudas soporta PATCH/DELETE y el catálogo se crea por seed).
+3. **Optimistic UI en rewards:** confirmación inmediata del saldo de puntos al canjear, como ya ocurre en el check-in diario.
+4. **Producción:** build estático del frontend servido por Nginx, colas con worker dedicado y despliegue del stack en el servidor.
