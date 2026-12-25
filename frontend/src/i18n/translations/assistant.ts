@@ -12,6 +12,9 @@ const assistant = {
     'Thinking…': 'Pensando…',
     Send: 'Enviar',
     'Applied changes': 'Cambios aplicados',
+    'Register accounts': 'Registrar cuentas',
+    'You need at least one account before registering movements. Add or register your accounts first.':
+      'Necesitas al menos una cuenta para registrar movimientos. Agrega o registra tus cuentas primero.',
   },
   pt: {
     'AI assistant': 'Assistente de IA',
@@ -26,6 +29,9 @@ const assistant = {
     'Thinking…': 'Pensando…',
     Send: 'Enviar',
     'Applied changes': 'Alterações aplicadas',
+    'Register accounts': 'Registrar contas',
+    'You need at least one account before registering movements. Add or register your accounts first.':
+      'Você precisa de pelo menos uma conta para registrar movimentos. Adicione ou registre suas contas primeiro.',
   },
 }
 

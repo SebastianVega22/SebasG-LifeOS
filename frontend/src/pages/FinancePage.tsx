@@ -236,13 +236,15 @@ export function FinancePage() {
         </Section>
 
         <div className="space-y-6">
-          <AccountForm
-            onDone={(text) => {
-              setMessage({ tone: 'success', text })
-              invalidate()
-            }}
-            onError={(text) => setMessage({ tone: 'error', text })}
-          />
+          <div id="accounts" className="scroll-mt-28">
+            <AccountForm
+              onDone={(text) => {
+                setMessage({ tone: 'success', text })
+                invalidate()
+              }}
+              onError={(text) => setMessage({ tone: 'error', text })}
+            />
+          </div>
           <BudgetForm
             onDone={(text) => {
               setMessage({ tone: 'success', text })

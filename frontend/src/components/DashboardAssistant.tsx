@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { useI18n } from '../i18n'
 import { api, getErrorMessage } from '../lib/api'
-import { errorClass, inputClass, primaryButtonClass } from '../lib/styles'
+import { errorClass, inputClass, primaryButtonClass, secondaryButtonClass } from '../lib/styles'
 
 interface AssistantAction {
   type: string
@@ -33,8 +34,18 @@ const suggestions = [
   'Update my main account balance',
 ]
 
+interface PaymentMethods {
+  accounts: { id: number; name: string }[]
+  cards: unknown[]
+}
+
 async function fetchHistory(): Promise<AssistantMessage[]> {
   const response = await api.get<{ data: AssistantMessage[] }>('/ai/assistant/history')
+  return response.data.data
+}
+
+async function fetchPaymentMethods(): Promise<PaymentMethods> {
+  const response = await api.get<{ data: PaymentMethods }>('/finance/payment-methods')
   return response.data.data
 }
 
@@ -58,6 +69,11 @@ export function DashboardAssistant() {
     queryFn: fetchHistory,
   })
 
+  const methodsQuery = useQuery({
+    queryKey: ['finance', 'payment-methods'],
+    queryFn: fetchPaymentMethods,
+  })
+
   const mutation = useMutation({
     mutationFn: (message: string) => sendMessage(message, language),
     onSuccess: () => {
@@ -75,6 +91,7 @@ export function DashboardAssistant() {
 
   const messages = historyQuery.data ?? []
   const pendingText = mutation.isPending ? mutation.variables : null
+  const hasAccounts = (methodsQuery.data?.accounts.length ?? 0) > 0
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -114,9 +131,31 @@ export function DashboardAssistant() {
             )}
           </p>
         </div>
+        <Link
+          to="/finance#accounts"
+          className={`${secondaryButtonClass} w-full px-3 py-1.5 text-xs sm:w-auto`}
+        >
+          {t('Register accounts')}
+        </Link>
       </div>
 
       <div className="px-4 py-4 sm:px-6 sm:py-5">
+        {!methodsQuery.isLoading && !hasAccounts ? (
+          <div className="mb-3 flex flex-col gap-2 rounded-lg border border-accent/25 bg-accent-soft/60 px-3.5 py-3 text-sm leading-6 text-ink-soft sm:flex-row sm:items-center sm:justify-between">
+            <span>
+              {t(
+                'You need at least one account before registering movements. Add or register your accounts first.',
+              )}
+            </span>
+            <Link
+              to="/finance#accounts"
+              className={`${secondaryButtonClass} w-full px-3 py-1.5 text-xs sm:w-auto`}
+            >
+              {t('Register accounts')}
+            </Link>
+          </div>
+        ) : null}
+
         <div
           ref={scrollRef}
           className="max-h-[26rem] space-y-3 overflow-y-auto rounded-lg bg-paper/60 p-3 sm:p-4"

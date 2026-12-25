@@ -180,7 +180,7 @@ final class FinanceTransactionService
             ];
 
             if ($locked->type === 'debt_payment') {
-                $targetAccountId = $locked->account_id ?? $accountId;
+                $targetAccountId = $accountId ?? $locked->account_id;
 
                 if ($targetAccountId === null) {
                     throw ValidationException::withMessages([
@@ -198,7 +198,7 @@ final class FinanceTransactionService
                 $recordData['account_id'] = null;
                 $recordData['installments'] = $installments ?? max(1, (int) $locked->installments);
             } else {
-                $targetAccountId = $locked->account_id ?? $accountId;
+                $targetAccountId = $accountId ?? $locked->account_id;
 
                 if ($targetAccountId === null) {
                     throw ValidationException::withMessages([

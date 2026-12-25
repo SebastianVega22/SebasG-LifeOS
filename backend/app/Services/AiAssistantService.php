@@ -389,19 +389,19 @@ final class AiAssistantService
         }
 
         if ($type === 'income') {
-            $account = $this->resolveAccount($user, $data['account'] ?? null, true);
+            $account = $this->resolveAccount($user, $data['account'] ?? null);
             $payload['account_id'] = $account->id;
         } elseif ($type === 'debt_payment') {
-            $debt = $this->resolveDebt($user, $data['debt'] ?? null, true);
+            $debt = $this->resolveDebt($user, $data['debt'] ?? null);
             $payload['debt_id'] = $debt->id;
-            $account = $this->resolveAccount($user, $data['account'] ?? null, true);
+            $account = $this->resolveAccount($user, $data['account'] ?? null);
             $payload['account_id'] = $account->id;
         } elseif (! empty($data['card'])) {
             $card = $this->resolveCard($user, $data['card']);
             $payload['card_id'] = $card->id;
             $payload['installments'] = max(1, min(60, (int) ($data['installments'] ?? 1)));
         } else {
-            $account = $this->resolveAccount($user, $data['account'] ?? null, true);
+            $account = $this->resolveAccount($user, $data['account'] ?? null);
             $payload['account_id'] = $account->id;
         }
 
@@ -633,15 +633,15 @@ final class AiAssistantService
         $debtId = null;
 
         if ($type === 'debt_payment') {
-            $debt = $this->resolveDebt($user, $data['debt'] ?? null, true);
-            $account = $this->resolveAccount($user, $data['account'] ?? null, true);
+            $debt = $this->resolveDebt($user, $data['debt'] ?? null);
+            $account = $this->resolveAccount($user, $data['account'] ?? null);
             $debtId = $debt->id;
             $accountId = $account->id;
         } elseif ($method === 'credit_card') {
-            $card = $this->resolveCard($user, $data['card'] ?? null, true);
+            $card = $this->resolveCard($user, $data['card'] ?? null);
             $cardDebtId = $card->id;
         } else {
-            $account = $this->resolveAccount($user, $data['account'] ?? null, true);
+            $account = $this->resolveAccount($user, $data['account'] ?? null);
             $accountId = $account->id;
         }
 
@@ -717,18 +717,18 @@ final class AiAssistantService
         if ($type === 'debt_payment') {
             $updates['payment_method'] = 'account';
             if (array_key_exists('debt', $data) || ! $template->debt_id) {
-                $debt = $this->resolveDebt($user, $data['debt'] ?? null, true);
+                $debt = $this->resolveDebt($user, $data['debt'] ?? null);
                 $updates['debt_id'] = $debt->id;
             }
             if (array_key_exists('account', $data) || ! $template->account_id) {
-                $account = $this->resolveAccount($user, $data['account'] ?? null, true);
+                $account = $this->resolveAccount($user, $data['account'] ?? null);
                 $updates['account_id'] = $account->id;
             }
             $updates['card_debt_id'] = null;
         } elseif ($method === 'credit_card') {
             $updates['payment_method'] = 'credit_card';
             if (array_key_exists('card', $data) || ! $template->card_debt_id) {
-                $card = $this->resolveCard($user, $data['card'] ?? null, true);
+                $card = $this->resolveCard($user, $data['card'] ?? null);
                 $updates['card_debt_id'] = $card->id;
             }
             $updates['account_id'] = null;
@@ -736,7 +736,7 @@ final class AiAssistantService
         } else {
             $updates['payment_method'] = 'account';
             if (array_key_exists('account', $data) || ! $template->account_id) {
-                $account = $this->resolveAccount($user, $data['account'] ?? null, true);
+                $account = $this->resolveAccount($user, $data['account'] ?? null);
                 $updates['account_id'] = $account->id;
             }
             $updates['card_debt_id'] = null;
@@ -779,12 +779,8 @@ final class AiAssistantService
         ]);
 
         $month = (string) ($data['month'] ?? now()->format('Y-m'));
-        $accountId = null;
-
-        if (! empty($data['account'])) {
-            $account = $this->resolveAccount($user, $data['account']);
-            $accountId = $account->id;
-        }
+        $account = $this->resolveAccount($user, $data['account'] ?? null);
+        $accountId = $account->id;
 
         $this->transactions->payRecurring(
             $user,
@@ -831,7 +827,7 @@ final class AiAssistantService
         ]);
 
         $month = (string) ($data['month'] ?? now()->format('Y-m'));
-        $account = $this->resolveAccount($user, $data['account'] ?? null, true);
+        $account = $this->resolveAccount($user, $data['account'] ?? null);
 
         $this->transactions->payInstallment($user, $plan->id, $month, $account->id);
 
@@ -908,7 +904,7 @@ final class AiAssistantService
 
         if (! $account instanceof FinancialAccount) {
             throw ValidationException::withMessages([
-                'account' => $target ? "No encontré la cuenta \"{$target}\"." : 'Necesito saber de qué cuenta sale el movimiento.',
+                'account' => $target ? "No encontré la cuenta \"{$target}\"." : 'Necesito saber de qué cuenta debita el movimiento.',
             ]);
         }
 
@@ -931,7 +927,7 @@ final class AiAssistantService
 
         if (! $card instanceof Debt) {
             throw ValidationException::withMessages([
-                'card' => $target ? "No encontré la tarjeta \"{$target}\"." : 'Necesito saber qué tarjeta de crédito usar.',
+                'card' => $target ? "No encontré la tarjeta \"{$target}\"." : 'Necesito saber con qué tarjeta de crédito se paga el movimiento.',
             ]);
         }
 

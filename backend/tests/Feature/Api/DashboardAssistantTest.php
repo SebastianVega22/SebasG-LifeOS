@@ -185,7 +185,7 @@ class DashboardAssistantTest extends TestCase
                 ->push($this->fakePayload([
                     'reply' => 'Listo, marqué el agua de este mes como pagada.',
                     'actions' => [
-                        ['type' => 'pay_recurring', 'target' => 'Agua', 'data' => []],
+                        ['type' => 'pay_recurring', 'target' => 'Agua', 'data' => ['account' => 'Cuenta Nomina']],
                     ],
                 ])),
         ]);
@@ -369,6 +369,116 @@ class DashboardAssistantTest extends TestCase
         $this->actingAs($user)
             ->getJson('/api/v1/ai/assistant/history')
             ->assertDontSee('mensaje privado del otro usuario');
+    }
+
+    public function test_assistant_requires_an_explicit_account_for_movements(): void
+    {
+        config(['services.nvidia.key' => 'test-key']);
+        $user = $this->member();
+
+        $account = $user->financialAccounts()->create([
+            'name' => 'Cuenta Única',
+            'type' => 'checking',
+            'balance' => '500000.00',
+            'is_active' => true,
+        ]);
+
+        Http::fake([
+            '*/chat/completions' => Http::sequence()
+                ->push($this->fakePayload([
+                    'reply' => '¿De qué cuenta debita el gasto?',
+                    'actions' => [],
+                ]))
+                ->push($this->fakePayload([
+                    'reply' => 'Listo, registré el gasto.',
+                    'actions' => [
+                        ['type' => 'record_transaction', 'data' => [
+                            'type' => 'expense',
+                            'amount' => 50000,
+                            'description' => 'Transporte',
+                            'account' => 'Cuenta Única',
+                        ]],
+                    ],
+                ])),
+        ]);
+
+        $this->actingAs($user)
+            ->postJson('/api/v1/ai/assistant', ['message' => 'Registra un gasto de 50000 en transporte'])
+            ->assertOk()
+            ->assertJsonPath('data.applied', 0)
+            ->assertJsonPath('data.errors', 0)
+            ->assertJsonPath('data.reply', '¿De qué cuenta debita el gasto?');
+
+        $this->assertDatabaseCount('transactions', 0);
+        $this->assertSame('500000.00', $account->fresh()->balance);
+
+        $this->actingAs($user)
+            ->postJson('/api/v1/ai/assistant', ['message' => 'Debita de Cuenta Única'])
+            ->assertOk()
+            ->assertJsonPath('data.applied', 1)
+            ->assertJsonPath('data.errors', 0);
+
+        $this->assertSame('450000.00', $account->fresh()->balance);
+        $this->assertDatabaseHas('transactions', [
+            'user_id' => $user->id,
+            'type' => 'expense',
+            'amount' => 50000,
+            'description' => 'Transporte',
+            'account_id' => $account->id,
+        ]);
+
+        Http::assertSent(function ($request): bool {
+            $system = $request->data()['messages'][0]['content'] ?? '';
+
+            return str_contains($system, 'OBLIGATORIO PARA MOVIMIENTOS')
+                && str_contains($system, '¿De qué cuenta debita?')
+                && str_contains($system, 'Nunca elijas ni supongas una cuenta por defecto');
+        });
+    }
+
+    public function test_assistant_rejects_movements_without_account_even_if_user_has_one(): void
+    {
+        config(['services.nvidia.key' => 'test-key']);
+        $user = $this->member();
+
+        $account = $user->financialAccounts()->create([
+            'name' => 'Cuenta Única',
+            'type' => 'checking',
+            'balance' => '500000.00',
+            'is_active' => true,
+        ]);
+
+        Http::fake([
+            '*/chat/completions' => $this->fakeAnswer([
+                'reply' => 'Registré el gasto.',
+                'actions' => [
+                    ['type' => 'record_transaction', 'data' => [
+                        'type' => 'expense',
+                        'amount' => 50000,
+                        'description' => 'Transporte sin cuenta',
+                    ]],
+                ],
+            ]),
+        ]);
+
+        $response = $this->actingAs($user)
+            ->postJson('/api/v1/ai/assistant', ['message' => 'Registra un gasto de 50000 en transporte'])
+            ->assertOk()
+            ->assertJsonPath('data.applied', 0)
+            ->assertJsonPath('data.errors', 1)
+            ->assertJsonPath('data.actions.0.ok', false);
+
+        $this->assertStringContainsString(
+            'Necesito saber de qué cuenta debita el movimiento.',
+            (string) $response->json('data.actions.0.error'),
+        );
+        $this->assertStringContainsString(
+            'Algunos cambios no se pudieron aplicar',
+            (string) $response->json('data.reply'),
+        );
+
+        $this->assertSame('500000.00', $account->fresh()->balance);
+        $this->assertDatabaseCount('transactions', 0);
     }
 
     public function test_assistant_endpoints_require_authentication(): void
