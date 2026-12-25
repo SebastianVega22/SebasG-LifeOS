@@ -94,9 +94,20 @@ final class AiAssistantService
         }
 
         $failedActions = array_filter($actionResults, fn (array $item): bool => ! ($item['ok'] ?? false));
+        $successfulActions = array_filter($actionResults, fn (array $item): bool => (bool) ($item['ok'] ?? false));
+        $failedErrors = collect($failedActions)->pluck('error')->filter()->implode(' ');
+        $asksForAccount = (bool) preg_match('/de\s+qu[eé]\s+cuenta|which\s+account|qual\s+conta|de\s+qual\s+conta/iu', $result['reply']);
+        $asksForCard = (bool) preg_match('/qu[eé]\s+tarjeta|con\s+qu[eé]\s+tarjeta|which\s+card|qual\s+cart[aã]o/iu', $result['reply']);
+        $missingAccount = str_contains($failedErrors, 'Necesito saber de qué cuenta') || str_contains($failedErrors, 'No encontré la cuenta');
+        $missingCard = str_contains($failedErrors, 'Necesito saber con qué tarjeta') || str_contains($failedErrors, 'No encontré la tarjeta');
 
         $reply = $result['reply'];
-        if ($failedActions !== []) {
+
+        if ($successfulActions === [] && ($missingAccount || $asksForAccount)) {
+            $reply = $this->accountPromptReply($user, $language);
+        } elseif ($successfulActions === [] && ($missingCard || $asksForCard)) {
+            $reply = $this->cardPromptReply($user, $language);
+        } elseif ($failedActions !== []) {
             $warning = match ($language) {
                 'en' => 'Some changes could not be applied; review the details below.',
                 'pt' => 'Algumas alterações não puderam ser aplicadas; veja os detalhes abaixo.',
@@ -891,6 +902,80 @@ final class AiAssistantService
         }
 
         return $data;
+    }
+
+    private function accountPromptReply(User $user, string $language): string
+    {
+        $currency = (string) $user->settingsWithDefaults()['currency'];
+        $accounts = $user->financialAccounts()
+            ->where('is_active', true)
+            ->orderBy('id')
+            ->get();
+
+        if ($accounts->isEmpty()) {
+            return match ($language) {
+                'en' => 'No accounts are registered yet. Use "Register accounts" to add one before registering movements.',
+                'pt' => 'Ainda não há contas registradas. Use "Registrar contas" para adicionar uma antes de registrar movimentos.',
+                default => 'Aún no tienes cuentas registradas. Usa "Registrar cuentas" para agregar una antes de registrar movimientos.',
+            };
+        }
+
+        $items = $accounts
+            ->map(fn (FinancialAccount $account): string => "{$account->name} ({$this->formatAmount($account->balance, $language, $currency)})")
+            ->implode(', ');
+
+        return match ($language) {
+            'en' => "Which account should I debit? These are your registered accounts: {$items}.",
+            'pt' => "De qual conta devo debitar? Estas são suas contas registradas: {$items}.",
+            default => "¿De qué cuenta debita? Estas son tus cuentas registradas: {$items}.",
+        };
+    }
+
+    private function cardPromptReply(User $user, string $language): string
+    {
+        $currency = (string) $user->settingsWithDefaults()['currency'];
+        $cards = $user->debts()
+            ->where('status', 'active')
+            ->where('is_credit_card', true)
+            ->orderBy('priority_order')
+            ->orderBy('id')
+            ->get();
+
+        if ($cards->isEmpty()) {
+            return match ($language) {
+                'en' => 'No credit cards are registered yet. Add your card in Finance before paying with credit.',
+                'pt' => 'Ainda não há cartões de crédito registrados. Adicione seu cartão em Finanças antes de pagar com crédito.',
+                default => 'Aún no tienes tarjetas de crédito registradas. Agrega tu tarjeta en Finanzas antes de pagar con crédito.',
+            };
+        }
+
+        $items = $cards
+            ->map(function (Debt $card) use ($language, $currency): string {
+                $parts = ["{$card->name} · saldo {$this->formatAmount($card->current_balance, $language, $currency)}"];
+                if ($card->credit_limit !== null) {
+                    $parts[] = "cupo {$this->formatAmount($card->credit_limit, $language, $currency)}";
+                }
+
+                return implode(' · ', $parts);
+            })
+            ->implode('; ');
+
+        return match ($language) {
+            'en' => "Which credit card should I use? These are your registered cards: {$items}.",
+            'pt' => "Qual cartão de crédito devo usar? Estes são seus cartões registrados: {$items}.",
+            default => "¿Con qué tarjeta de crédito se paga? Estas son tus tarjetas registradas: {$items}.",
+        };
+    }
+
+    private function formatAmount(string $amount, string $language, string $currency): string
+    {
+        $normalized = Money::normalize($amount);
+        [$integer, $decimals] = explode('.', $normalized);
+        $thousands = $language === 'en' ? ',' : '.';
+        $decimal = $language === 'en' ? '.' : ',';
+        $integer = (string) preg_replace('/\B(?=(\d{3})+(?!\d))/', $thousands, $integer);
+
+        return "{$currency} {$integer}{$decimal}{$decimals}";
     }
 
     private function resolveAccount(User $user, ?string $target, bool $allowDefault = false): FinancialAccount

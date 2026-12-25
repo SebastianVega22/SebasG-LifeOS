@@ -386,7 +386,7 @@ class DashboardAssistantTest extends TestCase
         Http::fake([
             '*/chat/completions' => Http::sequence()
                 ->push($this->fakePayload([
-                    'reply' => '¿De qué cuenta debita el gasto?',
+                    'reply' => '¿De qué cuenta debita el gasto? (Por ejemplo: Cuenta Nómina, etc.)',
                     'actions' => [],
                 ]))
                 ->push($this->fakePayload([
@@ -402,12 +402,18 @@ class DashboardAssistantTest extends TestCase
                 ])),
         ]);
 
-        $this->actingAs($user)
+        $first = $this->actingAs($user)
             ->postJson('/api/v1/ai/assistant', ['message' => 'Registra un gasto de 50000 en transporte'])
             ->assertOk()
             ->assertJsonPath('data.applied', 0)
-            ->assertJsonPath('data.errors', 0)
-            ->assertJsonPath('data.reply', '¿De qué cuenta debita el gasto?');
+            ->assertJsonPath('data.errors', 0);
+
+        $firstReply = (string) $first->json('data.reply');
+        $this->assertStringContainsString('¿De qué cuenta debita?', $firstReply);
+        $this->assertStringContainsString('Cuenta Única', $firstReply);
+        $this->assertStringContainsString('COP 500.000,00', $firstReply);
+        $this->assertStringNotContainsString('Por ejemplo', $firstReply);
+        $this->assertStringNotContainsString('etc.', $firstReply);
 
         $this->assertDatabaseCount('transactions', 0);
         $this->assertSame('500000.00', $account->fresh()->balance);
@@ -432,7 +438,9 @@ class DashboardAssistantTest extends TestCase
 
             return str_contains($system, 'OBLIGATORIO PARA MOVIMIENTOS')
                 && str_contains($system, '¿De qué cuenta debita?')
-                && str_contains($system, 'Nunca elijas ni supongas una cuenta por defecto');
+                && str_contains($system, 'Nunca elijas ni supongas una cuenta por defecto')
+                && str_contains($system, 'DATOS REGISTRADOS')
+                && str_contains($system, 'Nunca des ejemplos');
         });
     }
 
@@ -473,12 +481,70 @@ class DashboardAssistantTest extends TestCase
             (string) $response->json('data.actions.0.error'),
         );
         $this->assertStringContainsString(
-            'Algunos cambios no se pudieron aplicar',
+            '¿De qué cuenta debita?',
+            (string) $response->json('data.reply'),
+        );
+        $this->assertStringContainsString(
+            'Cuenta Única',
             (string) $response->json('data.reply'),
         );
 
         $this->assertSame('500000.00', $account->fresh()->balance);
         $this->assertDatabaseCount('transactions', 0);
+    }
+
+    public function test_assistant_lists_registered_cards_when_asking_for_payment_method(): void
+    {
+        config(['services.nvidia.key' => 'test-key']);
+        $user = $this->member();
+
+        $user->debts()->create([
+            'name' => 'Tarjeta de Crédito Nu',
+            'creditor_type' => 'neobank',
+            'is_credit_card' => true,
+            'credit_limit' => '2000000.00',
+            'initial_balance' => '1656615.69',
+            'current_balance' => '1656615.69',
+            'interest_rate_ea' => '28.50',
+            'min_payment' => '185000.00',
+            'emotional_stress_level' => 3,
+            'keep_after_payoff' => false,
+            'priority_order' => 1,
+            'status' => 'active',
+        ]);
+        $user->debts()->create([
+            'name' => 'Tarjeta Corvinde (Cooperativa)',
+            'creditor_type' => 'cooperative',
+            'is_credit_card' => true,
+            'credit_limit' => '4000000.00',
+            'initial_balance' => '3960000.00',
+            'current_balance' => '3960000.00',
+            'interest_rate_ea' => '16.50',
+            'min_payment' => '200000.00',
+            'emotional_stress_level' => 2,
+            'keep_after_payoff' => true,
+            'priority_order' => 2,
+            'status' => 'active',
+        ]);
+
+        Http::fake([
+            '*/chat/completions' => $this->fakeAnswer([
+                'reply' => '¿Con qué tarjeta se paga? (Por ejemplo: Tarjeta Nu)',
+                'actions' => [],
+            ]),
+        ]);
+
+        $response = $this->actingAs($user)
+            ->postJson('/api/v1/ai/assistant', ['message' => 'Compra de 50000 con tarjeta'])
+            ->assertOk()
+            ->assertJsonPath('data.applied', 0);
+
+        $reply = (string) $response->json('data.reply');
+        $this->assertStringContainsString('Tarjeta de Crédito Nu', $reply);
+        $this->assertStringContainsString('Tarjeta Corvinde (Cooperativa)', $reply);
+        $this->assertStringContainsString('COP 2.000.000,00', $reply);
+        $this->assertStringContainsString('COP 1.656.615,69', $reply);
+        $this->assertStringNotContainsString('Por ejemplo', $reply);
     }
 
     public function test_assistant_endpoints_require_authentication(): void
