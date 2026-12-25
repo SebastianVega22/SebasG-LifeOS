@@ -3,11 +3,13 @@ import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
 import { AuthShell } from '../components/AuthShell'
+import { useI18n } from '../i18n'
 import { getErrorMessage } from '../lib/api'
 import { errorClass, inputClass, labelClass, primaryButtonClass } from '../lib/styles'
 
 export function LoginPage() {
   const { user, login } = useAuth()
+  const { t } = useI18n()
   const navigate = useNavigate()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -30,16 +32,16 @@ export function LoginPage() {
 
   return (
     <AuthShell
-      title="Welcome back"
-      subtitle="Sign in to keep your finances and streaks moving."
+      title={t('Welcome back')}
+      subtitle={t('Sign in to keep your finances and streaks moving.')}
       footer={
         <>
-          No account yet?{' '}
+          {t('No account yet?')}{' '}
           <Link
             to="/register"
             className="font-medium text-brand transition-colors hover:text-brand-strong focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/15"
           >
-            Create one
+            {t('Create one')}
           </Link>
         </>
       }
@@ -47,7 +49,7 @@ export function LoginPage() {
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label htmlFor="email" className={labelClass}>
-            Email
+            {t('Email')}
           </label>
           <input
             id="email"
@@ -65,7 +67,7 @@ export function LoginPage() {
 
         <div>
           <label htmlFor="password" className={labelClass}>
-            Password
+            {t('Password')}
           </label>
           <input
             id="password"
@@ -76,7 +78,7 @@ export function LoginPage() {
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             className={inputClass}
-            placeholder="Enter your password"
+            placeholder={t('Enter your password')}
           />
         </div>
 
@@ -89,7 +91,7 @@ export function LoginPage() {
             onChange={(event) => setRemember(event.target.checked)}
             className="h-4 w-4 rounded border-line-strong accent-brand"
           />
-          <span>Keep me signed in</span>
+          <span>{t('Keep me signed in')}</span>
         </label>
 
         {mutation.isError && (
@@ -99,7 +101,7 @@ export function LoginPage() {
         )}
 
         <button type="submit" disabled={mutation.isPending} className={`${primaryButtonClass} w-full`}>
-          {mutation.isPending ? 'Signing in...' : 'Sign in'}
+          {mutation.isPending ? t('Signing in...') : t('Sign in')}
         </button>
       </form>
     </AuthShell>

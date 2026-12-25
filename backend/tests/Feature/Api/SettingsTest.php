@@ -17,6 +17,7 @@ class SettingsTest extends TestCase
 
         $this->actingAs($user)->getJson('/api/v1/settings')
             ->assertOk()
+            ->assertJsonPath('data.language', 'en')
             ->assertJsonPath('data.currency', 'COP')
             ->assertJsonPath('data.income_cycle', 'monthly')
             ->assertJsonPath('data.debt_strategy', 'snowball')
@@ -74,6 +75,27 @@ class SettingsTest extends TestCase
         ])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['currency', 'debt_strategy', 'points_by_level']);
+    }
+
+    public function test_language_preference_is_validated_and_persisted(): void
+    {
+        $user = User::factory()->create();
+
+        foreach (['en', 'es', 'pt'] as $language) {
+            $this->actingAs($user)->patchJson('/api/v1/settings', [
+                'language' => $language,
+            ])
+                ->assertOk()
+                ->assertJsonPath('data.language', $language);
+        }
+
+        $this->assertSame('pt', $user->fresh()->settings['language']);
+
+        $this->actingAs($user)->patchJson('/api/v1/settings', [
+            'language' => 'fr',
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['language']);
     }
 
     public function test_settings_require_authentication(): void

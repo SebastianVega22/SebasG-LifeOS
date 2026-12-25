@@ -1,28 +1,31 @@
+import { getLanguage, getLocale, translate } from '../i18n'
 import type { DebtStrategy } from './types'
 
 const moneyCache = new Map<string, Intl.NumberFormat>()
 
 function moneyFormatter(currency: string): Intl.NumberFormat {
-  const cached = moneyCache.get(currency)
+  const locale = getLocale()
+  const cacheKey = `${locale}:${currency}`
+  const cached = moneyCache.get(cacheKey)
 
   if (cached) return cached
 
   let formatter: Intl.NumberFormat
 
   try {
-    formatter = new Intl.NumberFormat('en-US', {
+    formatter = new Intl.NumberFormat(locale, {
       style: 'currency',
       currency,
       maximumFractionDigits: 2,
     })
   } catch {
-    formatter = new Intl.NumberFormat('en-US', {
+    formatter = new Intl.NumberFormat(locale, {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     })
   }
 
-  moneyCache.set(currency, formatter)
+  moneyCache.set(cacheKey, formatter)
   return formatter
 }
 
@@ -37,22 +40,22 @@ export function formatMoney(value: string | number, currency: string): string {
 }
 
 export function formatPoints(value: number): string {
-  return new Intl.NumberFormat('en-US').format(value)
+  return new Intl.NumberFormat(getLocale()).format(value)
 }
 
 export function formatPercent(value: number): string {
-  return `${new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 }).format(value)}%`
+  return `${new Intl.NumberFormat(getLocale(), { maximumFractionDigits: 1 }).format(value)}%`
 }
 
 export function formatMonths(months: number | null): string {
-  if (months === null) return 'Beyond the horizon'
-  if (months === 1) return '1 month'
+  if (months === null) return translate('Beyond the horizon')
+  if (months === 1) return translate('1 month')
 
-  return `${months} months`
+  return translate('{months} months', { months })
 }
 
 export function formatDate(value: string): string {
-  return new Intl.DateTimeFormat('en-US', {
+  return new Intl.DateTimeFormat(getLocale(), {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
@@ -60,9 +63,9 @@ export function formatDate(value: string): string {
 }
 
 export function formatDateTime(value: string | null): string {
-  if (!value) return 'Just now'
+  if (!value) return translate('Just now')
 
-  return new Intl.DateTimeFormat('en-US', {
+  return new Intl.DateTimeFormat(getLocale(), {
     month: 'short',
     day: 'numeric',
     hour: 'numeric',
@@ -88,13 +91,13 @@ export function shiftDate(value: string, days: number): string {
 export function weekdayLabel(day: number): string {
   const labels = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
-  return labels[day] ?? ''
+  return labels[day] ? translate(labels[day]) : ''
 }
 
 export function shortWeekday(day: number): string {
   const labels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
-  return labels[day] ?? ''
+  return labels[day] ? translate(labels[day]) : ''
 }
 
 export function timeLabel(value: string | null): string {
@@ -107,21 +110,39 @@ export function formatTime(value: string | null): string {
   return timeLabel(value)
 }
 
-export const strategyLabels: Record<DebtStrategy, string> = {
-  snowball: 'Snowball',
-  avalanche: 'Avalanche',
-  tsunami: 'Tsunami',
-  cash_flow_index: 'Cash-flow index',
-  consolidation: 'Strategic consolidation',
+export function strategyLabel(strategy: DebtStrategy): string {
+  return translate(`strategy.${strategy}`)
 }
 
-export const strategyDescriptions: Record<DebtStrategy, string> = {
-  snowball: 'Smallest balance first. Quick wins that free up minimum payments.',
-  avalanche: 'Highest interest first. The cheapest path in total interest.',
-  tsunami: 'Most stressful and informal debts first. Relief before math.',
-  cash_flow_index: 'The debt that returns the most monthly cash per peso owed.',
-  consolidation: 'Merges expensive debts into one cheaper obligation.',
+export function strategyDescription(strategy: DebtStrategy): string {
+  return translate(`strategy.${strategy}.desc`)
 }
+
+export function creditorLabel(creditor: string): string {
+  return translate(`creditor.${creditor}`)
+}
+
+export function tierLabel(tier: string): string {
+  return translate(`tier.${tier}`)
+}
+
+/**
+ * Backwards-compatible dynamic maps. They resolve the active language on each
+ * access so existing lookups keep working while components re-render.
+ */
+export const strategyLabels: Record<DebtStrategy, string> = new Proxy(
+  {} as Record<DebtStrategy, string>,
+  {
+    get: (_target, property: string) => translate(`strategy.${property}`),
+  },
+)
+
+export const strategyDescriptions: Record<DebtStrategy, string> = new Proxy(
+  {} as Record<DebtStrategy, string>,
+  {
+    get: (_target, property: string) => translate(`strategy.${property}.desc`),
+  },
+)
 
 export const strategyOrder: DebtStrategy[] = [
   'snowball',
@@ -131,16 +152,12 @@ export const strategyOrder: DebtStrategy[] = [
   'consolidation',
 ]
 
-export const creditorLabels = {
-  bank: 'Bank',
-  neobank: 'Neobank',
-  cooperative: 'Cooperative',
-  family: 'Family',
-  informal: 'Informal',
-} as const
+export const creditorLabels = new Proxy({} as Record<string, string>, {
+  get: (_target, property: string) => creditorLabel(property),
+})
 
-export const tierLabels = {
-  small: 'Small',
-  medium: 'Medium',
-  major: 'Major',
-} as const
+export const tierLabels = new Proxy({} as Record<string, string>, {
+  get: (_target, property: string) => tierLabel(property),
+})
+
+export { getLanguage }

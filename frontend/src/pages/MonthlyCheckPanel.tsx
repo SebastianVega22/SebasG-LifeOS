@@ -19,6 +19,7 @@ import type {
   RecurringTemplate,
 } from '../lib/types'
 import { Badge, EmptyState, ErrorNote } from '../components/ui'
+import { useI18n } from '../i18n'
 
 function monthString(date: Date): string {
   return `${date.getFullYear()}-${`${date.getMonth() + 1}`.padStart(2, '0')}`
@@ -30,9 +31,9 @@ function shiftMonth(value: string, delta: number): string {
   return monthString(date)
 }
 
-function monthLabel(value: string): string {
+function monthLabel(value: string, locale: string): string {
   const [year, month] = value.split('-').map(Number)
-  return new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' }).format(
+  return new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }).format(
     new Date(year, month - 1, 1),
   )
 }
@@ -55,6 +56,7 @@ async function fetchDebts(): Promise<DebtsResponse> {
 }
 
 export function MonthlyCheckPanel({ currency }: { currency: string }) {
+  const { t, locale } = useI18n()
   const queryClient = useQueryClient()
   const [month, setMonth] = useState(() => monthString(new Date()))
   const [message, setMessage] = useState<{ tone: 'error' | 'success'; text: string } | null>(null)
@@ -105,13 +107,31 @@ export function MonthlyCheckPanel({ currency }: { currency: string }) {
     },
     onSuccess: (data, variables) => {
       const paidAmount = formatMoney(data.transaction.amount, currency)
-      const extra =
+      const hasExtra =
         variables.template.type === 'expense' && variables.template.payment_method === 'credit_card'
-          ? ` con ${variables.installments} cuota(s) a ${variables.template.card_name ?? 'la tarjeta'}`
-          : ''
+      const extra = hasExtra
+        ? variables.installments === 1
+          ? t('with {count} installment to {card}', {
+              count: variables.installments,
+              card: variables.template.card_name ?? t('the card'),
+            })
+          : t('with {count} installments to {card}', {
+              count: variables.installments,
+              card: variables.template.card_name ?? t('the card'),
+            })
+        : ''
       setMessage({
         tone: 'success',
-        text: `"${variables.template.name}" pagado por ${paidAmount}${extra}.`,
+        text: hasExtra
+          ? t('"{name}" paid for {amount} {extra}.', {
+              name: variables.template.name,
+              amount: paidAmount,
+              extra,
+            })
+          : t('"{name}" paid for {amount}.', {
+              name: variables.template.name,
+              amount: paidAmount,
+            }),
       })
       invalidate()
     },
@@ -129,7 +149,10 @@ export function MonthlyCheckPanel({ currency }: { currency: string }) {
     onSuccess: (data, plan) => {
       setMessage({
         tone: 'success',
-        text: `Cuota de "${plan.description}" pagada por ${formatMoney(data.transaction.amount, currency)}.`,
+        text: t('Installment for "{description}" paid for {amount}.', {
+          description: plan.description,
+          amount: formatMoney(data.transaction.amount, currency),
+        }),
       })
       invalidate()
     },
@@ -141,7 +164,7 @@ export function MonthlyCheckPanel({ currency }: { currency: string }) {
       await api.delete(`/finance/recurring-payments/${templateId}`)
     },
     onSuccess: () => {
-      setMessage({ tone: 'success', text: 'Pago mensual eliminado del check.' })
+      setMessage({ tone: 'success', text: t('Recurring payment removed from the monthly check.') })
       invalidate()
     },
     onError: (error) => setMessage({ tone: 'error', text: getErrorMessage(error) }),
@@ -158,11 +181,9 @@ export function MonthlyCheckPanel({ currency }: { currency: string }) {
     <section className="rounded-xl border border-line bg-surface">
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-line px-5 py-4 sm:px-6">
         <div>
-          <h2 className="text-lg font-semibold tracking-tight text-ink">Monthly check</h2>
+          <h2 className="text-lg font-semibold tracking-tight text-ink">{t('Monthly check')}</h2>
           <p className="mt-1 max-w-2xl text-sm leading-6 text-muted">
-            Tick off this month’s bills, subscriptions and installments. Paying from an account
-            updates its balance; paying with a credit card updates the card debt and only asks for
-            the number of installments.
+            {t('Tick off this month’s bills, subscriptions and installments. Paying from an account updates its balance; paying with a credit card updates the card debt and only asks for the number of installments.')}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -171,17 +192,17 @@ export function MonthlyCheckPanel({ currency }: { currency: string }) {
             onClick={() => setMonth((current) => shiftMonth(current, -1))}
             className={`${secondaryButtonClass} px-3 py-1.5`}
           >
-            ← Prev
+            {t('← Prev')}
           </button>
           <span className="min-w-32 text-center text-sm font-semibold capitalize text-ink">
-            {monthLabel(month)}
+            {monthLabel(month, locale)}
           </span>
           <button
             type="button"
             onClick={() => setMonth((current) => shiftMonth(current, 1))}
             className={`${secondaryButtonClass} px-3 py-1.5`}
           >
-            Next →
+            {t('Next →')}
           </button>
           {month !== monthString(new Date()) ? (
             <button
@@ -189,7 +210,7 @@ export function MonthlyCheckPanel({ currency }: { currency: string }) {
               onClick={() => setMonth(monthString(new Date()))}
               className={`${secondaryButtonClass} px-3 py-1.5`}
             >
-              This month
+              {t('This month')}
             </button>
           ) : null}
         </div>
@@ -207,14 +228,16 @@ export function MonthlyCheckPanel({ currency }: { currency: string }) {
         ) : null}
 
         {checkQuery.isLoading ? (
-          <p className="text-sm text-muted">Loading monthly check…</p>
+          <p className="text-sm text-muted">{t('Loading monthly check…')}</p>
         ) : checkQuery.isError || !check ? (
           <ErrorNote message={getErrorMessage(checkQuery.error)} />
         ) : (
           <>
             {allPaid ? (
               <p className="rounded-lg border border-success/25 bg-success-soft px-3.5 py-3 text-sm text-success">
-                Everything for {monthLabel(month)} is paid. Your movements are up to date.
+                {t('Everything for {month} is paid. Your movements are up to date.', {
+                  month: monthLabel(month, locale),
+                })}
               </p>
             ) : null}
 
@@ -222,14 +245,14 @@ export function MonthlyCheckPanel({ currency }: { currency: string }) {
               <div>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h3 className="text-sm font-semibold text-ink">Card installments this month</h3>
+                    <h3 className="text-sm font-semibold text-ink">{t('Card installments this month')}</h3>
                     <p className="text-xs leading-5 text-muted">
-                      Each card purchase in installments appears here until the last installment.
+                      {t('Each card purchase in installments appears here until the last installment.')}
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
                     <label htmlFor="plan-account" className="text-xs text-muted">
-                      Pay from
+                      {t('Pay from')}
                     </label>
                     <select
                       id="plan-account"
@@ -237,7 +260,7 @@ export function MonthlyCheckPanel({ currency }: { currency: string }) {
                       onChange={(event) => setPlanAccountId(event.target.value)}
                       className={`${inputClass} w-44 py-1.5 text-xs`}
                     >
-                      {accounts.length === 0 ? <option value="">No accounts</option> : null}
+                      {accounts.length === 0 ? <option value="">{t('No accounts')}</option> : null}
                       {accounts.map((account) => (
                         <option key={account.id} value={account.id}>
                           {account.name}
@@ -259,14 +282,18 @@ export function MonthlyCheckPanel({ currency }: { currency: string }) {
                       <div className="min-w-50">
                         <p className="text-sm font-medium text-ink">{plan.description}</p>
                         <p className="mt-0.5 text-xs text-muted">
-                          {plan.card_name ?? 'Credit card'} · installment {plan.paid_count + 1} of{' '}
-                          {plan.installments_count} · {formatMoney(plan.next_amount, currency)} left:{' '}
-                          {formatMoney(plan.remaining_amount, currency)}
+                          {t('{card} · installment {current} of {total} · {nextAmount} left: {remaining}', {
+                            card: plan.card_name ?? t('Credit card'),
+                            current: plan.paid_count + 1,
+                            total: plan.installments_count,
+                            nextAmount: formatMoney(plan.next_amount, currency),
+                            remaining: formatMoney(plan.remaining_amount, currency),
+                          })}
                         </p>
                       </div>
                       <div className="flex items-center gap-2">
                         {plan.paid_this_month ? (
-                          <Badge tone="success">Paid</Badge>
+                          <Badge tone="success">{t('Paid')}</Badge>
                         ) : (
                           <button
                             type="button"
@@ -274,7 +301,7 @@ export function MonthlyCheckPanel({ currency }: { currency: string }) {
                             disabled={payInstallment.isPending || planAccountId === ''}
                             className={`${primaryButtonClass} px-3 py-1.5 text-xs`}
                           >
-                            Pay installment
+                            {t('Pay installment')}
                           </button>
                         )}
                       </div>
@@ -285,16 +312,16 @@ export function MonthlyCheckPanel({ currency }: { currency: string }) {
             ) : null}
 
             <div>
-              <h3 className="text-sm font-semibold text-ink">Recurring payments</h3>
+              <h3 className="text-sm font-semibold text-ink">{t('Recurring payments')}</h3>
               <p className="text-xs leading-5 text-muted">
-                Bills, services and debt installments configured for every month.
+                {t('Bills, services and debt installments configured for every month.')}
               </p>
 
               {check.templates.length === 0 ? (
                 <div className="mt-3">
                   <EmptyState
-                    title="No recurring payments yet"
-                    description="Add your water, electricity, internet, rent or card subscriptions below and they will appear here every month."
+                    title={t('No recurring payments yet')}
+                    description={t('Add your water, electricity, internet, rent or card subscriptions below and they will appear here every month.')}
                   />
                 </div>
               ) : (
@@ -318,20 +345,39 @@ export function MonthlyCheckPanel({ currency }: { currency: string }) {
                             <div className="flex flex-wrap items-center gap-2">
                               <span className="text-sm font-medium text-ink">{template.name}</span>
                               {template.type === 'debt_payment' ? (
-                                <Badge tone="accent">Debt installment</Badge>
+                                <Badge tone="accent">{t('Debt installment')}</Badge>
                               ) : null}
-                              {isCard ? <Badge tone="brand">Credit card</Badge> : null}
-                              {template.is_paid ? <Badge tone="success">Paid</Badge> : null}
+                              {isCard ? <Badge tone="brand">{t('Credit card')}</Badge> : null}
+                              {template.is_paid ? <Badge tone="success">{t('Paid')}</Badge> : null}
                             </div>
                             <p className="mt-0.5 text-xs leading-5 text-muted">
                               {template.type === 'debt_payment'
-                                ? `Paid from ${template.account_name ?? 'account'}${template.debt_name ? ` → ${template.debt_name}` : ''}`
+                                ? template.debt_name
+                                  ? t('Paid from {account} → {debt}', {
+                                      account: template.account_name ?? t('account'),
+                                      debt: template.debt_name,
+                                    })
+                                  : t('Paid from {account}', {
+                                      account: template.account_name ?? t('account'),
+                                    })
                                 : isCard
-                                  ? `${template.card_name ?? 'Credit card'}${template.installments > 1 ? ` · default ${template.installments} installments` : ''}`
-                                  : `Paid from ${template.account_name ?? 'account'}`}
-                              {template.day_of_month ? ` · day ${template.day_of_month}` : ''}
+                                  ? `${template.card_name ?? t('Credit card')}${
+                                      template.installments > 1
+                                        ? ` ${t('· default {count} installments', {
+                                            count: template.installments,
+                                          })}`
+                                        : ''
+                                    }`
+                                  : t('Paid from {account}', {
+                                      account: template.account_name ?? t('account'),
+                                    })}
+                              {template.day_of_month
+                                ? ` ${t('· day {day}', { day: template.day_of_month })}`
+                                : ''}
                               {template.is_paid && template.paid_amount
-                                ? ` · paid ${formatMoney(template.paid_amount, currency)}`
+                                ? ` ${t('· paid {amount}', {
+                                    amount: formatMoney(template.paid_amount, currency),
+                                  })}`
                                 : ''}
                             </p>
                           </div>
@@ -344,7 +390,7 @@ export function MonthlyCheckPanel({ currency }: { currency: string }) {
                                     htmlFor={`amount-${template.id}`}
                                     className="sr-only"
                                   >
-                                    Amount
+                                    {t('Amount')}
                                   </label>
                                   <input
                                     id={`amount-${template.id}`}
@@ -359,7 +405,7 @@ export function MonthlyCheckPanel({ currency }: { currency: string }) {
                                       }))
                                     }
                                     className={`${inputClass} w-32 py-1.5 text-xs`}
-                                    title="Amount for this month"
+                                    title={t('Amount for this month')}
                                   />
                                 </div>
                                 {isCard ? (
@@ -368,7 +414,7 @@ export function MonthlyCheckPanel({ currency }: { currency: string }) {
                                       htmlFor={`cuotas-${template.id}`}
                                       className="text-xs text-muted"
                                     >
-                                      Cuotas
+                                      {t('Installments')}
                                     </label>
                                     <input
                                       id={`cuotas-${template.id}`}
@@ -403,18 +449,18 @@ export function MonthlyCheckPanel({ currency }: { currency: string }) {
                                 >
                                   {payTemplate.isPending &&
                                   payTemplate.variables?.template.id === template.id
-                                    ? 'Paying…'
-                                    : 'Mark paid'}
+                                    ? t('Paying…')
+                                    : t('Mark paid')}
                                 </button>
                               </>
                             ) : null}
                             <button
                               type="button"
                               onClick={() => deleteTemplate.mutate(template.id)}
-                              aria-label={`Remove ${template.name}`}
+                              aria-label={t('Remove {name}', { name: template.name })}
                               className="rounded-lg px-2 py-1.5 text-xs text-muted transition-colors hover:bg-paper hover:text-danger focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/15"
                             >
-                              Remove
+                              {t('Remove')}
                             </button>
                           </div>
                         </div>
@@ -433,7 +479,10 @@ export function MonthlyCheckPanel({ currency }: { currency: string }) {
           debts={debts}
           currency={currency}
           onCreated={(name) => {
-            setMessage({ tone: 'success', text: `"${name}" added to your monthly check.` })
+            setMessage({
+              tone: 'success',
+              text: t('"{name}" added to your monthly check.', { name }),
+            })
             invalidate()
           }}
           onError={(text) => setMessage({ tone: 'error', text })}
@@ -458,6 +507,7 @@ function RecurringPaymentForm({
   onCreated: (name: string) => void
   onError: (message: string) => void
 }) {
+  const { t } = useI18n()
   const [name, setName] = useState('')
   const [amount, setAmount] = useState('')
   const [type, setType] = useState<'expense' | 'debt_payment'>('expense')
@@ -512,7 +562,7 @@ function RecurringPaymentForm({
   return (
     <details className="rounded-lg border border-line bg-paper/70 px-4 py-3">
       <summary className="cursor-pointer text-sm font-semibold text-ink">
-        Add a recurring payment
+        {t('Add a recurring payment')}
       </summary>
       <form
         className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
@@ -523,7 +573,7 @@ function RecurringPaymentForm({
       >
         <div className="lg:col-span-2">
           <label htmlFor="rp-name" className={labelClass}>
-            Name
+            {t('Name')}
           </label>
           <input
             id="rp-name"
@@ -531,12 +581,12 @@ function RecurringPaymentForm({
             value={name}
             onChange={(event) => setName(event.target.value)}
             className={inputClass}
-            placeholder="Water, electricity, internet, subscription…"
+            placeholder={t('Water, electricity, internet, subscription…')}
           />
         </div>
         <div>
           <label htmlFor="rp-amount" className={labelClass}>
-            Monthly amount ({currency})
+            {t('Monthly amount ({currency})', { currency })}
           </label>
           <input
             id="rp-amount"
@@ -552,7 +602,7 @@ function RecurringPaymentForm({
         </div>
         <div>
           <label htmlFor="rp-day" className={labelClass}>
-            Day of month
+            {t('Day of month')}
           </label>
           <input
             id="rp-day"
@@ -562,12 +612,12 @@ function RecurringPaymentForm({
             value={day}
             onChange={(event) => setDay(event.target.value)}
             className={inputClass}
-            placeholder="Optional"
+            placeholder={t('Optional')}
           />
         </div>
         <div>
           <label htmlFor="rp-type" className={labelClass}>
-            Type
+            {t('Type')}
           </label>
           <select
             id="rp-type"
@@ -575,8 +625,8 @@ function RecurringPaymentForm({
             onChange={(event) => setType(event.target.value as 'expense' | 'debt_payment')}
             className={inputClass}
           >
-            <option value="expense">Bill / expense</option>
-            <option value="debt_payment">Debt installment</option>
+            <option value="expense">{t('Bill / expense')}</option>
+            <option value="debt_payment">{t('Debt installment')}</option>
           </select>
         </div>
 
@@ -584,7 +634,7 @@ function RecurringPaymentForm({
           <>
             <div>
               <label htmlFor="rp-debt" className={labelClass}>
-                Debt
+                {t('Debt')}
               </label>
               <select
                 id="rp-debt"
@@ -593,7 +643,7 @@ function RecurringPaymentForm({
                 disabled={noDebts}
                 className={inputClass}
               >
-                {noDebts ? <option value="">No active debts</option> : null}
+                {noDebts ? <option value="">{t('No active debts')}</option> : null}
                 {debts
                   .filter((debt) => debt.status === 'active')
                   .map((debt) => (
@@ -605,7 +655,7 @@ function RecurringPaymentForm({
             </div>
             <div>
               <label htmlFor="rp-account-debt" className={labelClass}>
-                Pay from account
+                {t('Pay from account')}
               </label>
               <select
                 id="rp-account-debt"
@@ -614,7 +664,7 @@ function RecurringPaymentForm({
                 disabled={noAccounts}
                 className={inputClass}
               >
-                {noAccounts ? <option value="">No accounts</option> : null}
+                {noAccounts ? <option value="">{t('No accounts')}</option> : null}
                 {accounts.map((account) => (
                   <option key={account.id} value={account.id}>
                     {account.name}
@@ -627,7 +677,7 @@ function RecurringPaymentForm({
           <>
             <div>
               <label htmlFor="rp-method" className={labelClass}>
-                Payment method
+                {t('Payment method')}
               </label>
               <select
                 id="rp-method"
@@ -635,14 +685,14 @@ function RecurringPaymentForm({
                 onChange={(event) => setMethod(event.target.value as 'account' | 'credit_card')}
                 className={inputClass}
               >
-                <option value="account">Account / cash</option>
-                <option value="credit_card">Credit card</option>
+                <option value="account">{t('Account / cash')}</option>
+                <option value="credit_card">{t('Credit card')}</option>
               </select>
             </div>
             {method === 'account' ? (
               <div>
                 <label htmlFor="rp-account" className={labelClass}>
-                  Account
+                  {t('Account')}
                 </label>
                 <select
                   id="rp-account"
@@ -651,7 +701,7 @@ function RecurringPaymentForm({
                   disabled={noAccounts}
                   className={inputClass}
                 >
-                  {noAccounts ? <option value="">No accounts</option> : null}
+                  {noAccounts ? <option value="">{t('No accounts')}</option> : null}
                   {accounts.map((account) => (
                     <option key={account.id} value={account.id}>
                       {account.name}
@@ -663,7 +713,7 @@ function RecurringPaymentForm({
               <>
                 <div>
                   <label htmlFor="rp-card" className={labelClass}>
-                    Credit card
+                    {t('Credit card')}
                   </label>
                   <select
                     id="rp-card"
@@ -672,7 +722,7 @@ function RecurringPaymentForm({
                     disabled={noCards}
                     className={inputClass}
                   >
-                    {noCards ? <option value="">No credit cards</option> : null}
+                    {noCards ? <option value="">{t('No credit cards')}</option> : null}
                     {cards.map((card) => (
                       <option key={card.id} value={card.id}>
                         {card.name}
@@ -682,7 +732,7 @@ function RecurringPaymentForm({
                 </div>
                 <div>
                   <label htmlFor="rp-installments" className={labelClass}>
-                    Default installments
+                    {t('Default installments')}
                   </label>
                   <input
                     id="rp-installments"
@@ -710,12 +760,11 @@ function RecurringPaymentForm({
             }
             className={primaryButtonClass}
           >
-            {mutation.isPending ? 'Adding…' : 'Add to monthly check'}
+            {mutation.isPending ? t('Adding…') : t('Add to monthly check')}
           </button>
         </div>
         <p className={`${helperClass} lg:col-span-4`}>
-          A credit-card subscription only asks for the number of installments when you mark it paid;
-          the charge is added to that card’s linked debt.
+          {t('A credit-card subscription only asks for the number of installments when you mark it paid; the charge is added to that card’s linked debt.')}
         </p>
       </form>
     </details>

@@ -1,14 +1,16 @@
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
+import { useI18n } from '../i18n'
+import { LanguageSwitcher, ThemeToggle } from './Preferences'
 
-const navigation: { to: string; label: string; end: boolean; icon: IconName }[] = [
-  { to: '/', label: 'Overview', end: true, icon: 'overview' as const },
-  { to: '/finance', label: 'Finance', end: false, icon: 'finance' as const },
-  { to: '/simulator', label: 'Simulator', end: false, icon: 'simulator' as const },
-  { to: '/schedule', label: 'Schedule', end: false, icon: 'schedule' as const },
-  { to: '/rewards', label: 'Rewards', end: false, icon: 'rewards' as const },
-  { to: '/guia', label: 'Guía', end: false, icon: 'advisor' as const },
-  { to: '/settings', label: 'Settings', end: false, icon: 'settings' as const },
+const navigation: { to: string; labelKey: string; end: boolean; icon: IconName }[] = [
+  { to: '/', labelKey: 'Overview', end: true, icon: 'overview' },
+  { to: '/finance', labelKey: 'Finance', end: false, icon: 'finance' },
+  { to: '/simulator', labelKey: 'Simulator', end: false, icon: 'simulator' },
+  { to: '/schedule', labelKey: 'Schedule', end: false, icon: 'schedule' },
+  { to: '/rewards', labelKey: 'Rewards', end: false, icon: 'rewards' },
+  { to: '/guia', labelKey: 'Guide', end: false, icon: 'advisor' },
+  { to: '/settings', labelKey: 'Settings', end: false, icon: 'settings' },
 ]
 
 type IconName =
@@ -118,10 +120,14 @@ function initials(name: string | undefined): string {
 
 export function Layout() {
   const { user, logout } = useAuth()
+  const { t } = useI18n()
   const navigate = useNavigate()
   const navItems =
     user?.role === 'super_admin'
-      ? [...navigation, { to: '/admin/users', label: 'Users', end: false, icon: 'users' as const }]
+      ? [
+          ...navigation,
+          { to: '/admin/users', labelKey: 'Users', end: false, icon: 'users' as const },
+        ]
       : navigation
 
   async function handleLogout() {
@@ -135,7 +141,7 @@ export function Layout() {
         href="#main"
         className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-brand focus:shadow-lg"
       >
-        Skip to content
+        {t('Skip to content')}
       </a>
 
       <aside className="hidden border-r border-line bg-surface lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col">
@@ -144,18 +150,18 @@ export function Layout() {
             to="/"
             className="flex w-fit items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/15"
           >
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand text-base font-semibold text-white">
+            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand text-base font-semibold text-brand-contrast">
               L
             </span>
             <span>
               <span className="block text-sm font-semibold tracking-tight text-ink">LifeOS</span>
-              <span className="block text-xs text-muted">Finance and discipline</span>
+              <span className="block text-xs text-muted">{t('Finance and discipline')}</span>
             </span>
           </Link>
         </div>
 
-        <nav aria-label="Primary" className="px-3">
-          <p className="px-3 pb-2 text-xs font-medium text-muted">Workspace</p>
+        <nav aria-label={t('Primary')} className="px-3">
+          <p className="px-3 pb-2 text-xs font-medium text-muted">{t('Workspace')}</p>
           <div className="space-y-1">
             {navItems.map((item) => (
               <NavLink
@@ -171,17 +177,22 @@ export function Layout() {
                 }
               >
                 <Icon name={item.icon} className="h-4 w-4" />
-                {item.label}
+                {t(item.labelKey)}
               </NavLink>
             ))}
           </div>
         </nav>
 
-        <div className="mt-auto space-y-4 border-t border-line p-4">
+        <div className="mt-auto space-y-3 border-t border-line p-4">
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
+            <LanguageSwitcher className="flex-1" />
+          </div>
+
           <div className="rounded-lg bg-paper p-3">
             <div className="flex items-center justify-between gap-2 text-xs text-muted">
-              <span>Points</span>
-              <span>Streak</span>
+              <span>{t('Points')}</span>
+              <span>{t('Streak')}</span>
             </div>
             <div className="mt-1 flex items-center justify-between gap-2">
               <span className="text-lg font-semibold tabular-nums text-ink">
@@ -189,7 +200,7 @@ export function Layout() {
               </span>
               <span className="text-lg font-semibold tabular-nums text-ink">
                 {user?.current_streak ?? 0}
-                <span className="ml-1 text-xs font-normal text-muted">days</span>
+                <span className="ml-1 text-xs font-normal text-muted">{t('days')}</span>
               </span>
             </div>
           </div>
@@ -210,35 +221,44 @@ export function Layout() {
             className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-muted transition-colors duration-150 hover:bg-paper hover:text-ink focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/15"
           >
             <Icon name="logout" className="h-4 w-4" />
-            Sign out
+            {t('Sign out')}
           </button>
         </div>
       </aside>
 
       <div className="flex min-h-screen min-w-0 flex-col">
         <header className="sticky top-0 z-20 border-b border-line bg-paper/95 backdrop-blur lg:hidden">
-          <div className="flex items-center justify-between gap-4 px-4 py-3">
+          <div className="flex items-center justify-between gap-2 px-4 py-3">
             <Link
               to="/"
               className="flex w-fit items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/15"
             >
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand text-sm font-semibold text-white">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand text-sm font-semibold text-brand-contrast">
                 L
               </span>
-              <span className="text-sm font-semibold tracking-tight text-ink">LifeOS</span>
+              <span className="hidden text-sm font-semibold tracking-tight text-ink sm:inline">
+                LifeOS
+              </span>
             </Link>
 
-            <button
-              type="button"
-              onClick={handleLogout}
-              aria-label="Sign out"
-              className="flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-surface text-muted transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/15"
-            >
-              <Icon name="logout" className="h-4 w-4" />
-            </button>
+            <div className="flex items-center gap-2">
+              <LanguageSwitcher />
+              <ThemeToggle />
+              <button
+                type="button"
+                onClick={handleLogout}
+                aria-label={t('Sign out')}
+                className="flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-surface text-muted transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/15"
+              >
+                <Icon name="logout" className="h-4 w-4" />
+              </button>
+            </div>
           </div>
 
-          <nav aria-label="Primary" className="flex gap-1 overflow-x-auto px-3 pb-2">
+          <nav
+            aria-label={t('Primary')}
+            className="flex gap-1 overflow-x-auto px-3 pb-2"
+          >
             {navItems.map((item) => (
               <NavLink
                 key={item.to}
@@ -253,7 +273,7 @@ export function Layout() {
                 }
               >
                 <Icon name={item.icon} className="h-4 w-4" />
-                {item.label}
+                {t(item.labelKey)}
               </NavLink>
             ))}
           </nav>

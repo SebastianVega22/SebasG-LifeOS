@@ -24,6 +24,7 @@ import type {
   Transaction,
 } from '../lib/types'
 import { Badge, EmptyState, ErrorNote, PageHeader, Progress, Section, Stat } from '../components/ui'
+import { useI18n } from '../i18n'
 import { MonthlyCheckPanel } from './MonthlyCheckPanel'
 
 const accountTypes = [
@@ -68,6 +69,7 @@ async function fetchPaymentMethods(): Promise<PaymentMethods> {
 }
 
 export function FinancePage() {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const [message, setMessage] = useState<Message | null>(null)
 
@@ -88,7 +90,7 @@ export function FinancePage() {
   const currency = summary?.currency ?? 'COP'
 
   if (summaryQuery.isLoading) {
-    return <p className="text-sm text-muted">Loading your finances…</p>
+    return <p className="text-sm text-muted">{t('Loading your finances…')}</p>
   }
 
   if (summaryQuery.isError || !summary) {
@@ -100,9 +102,11 @@ export function FinancePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Finance"
-        title="Your money at a glance."
-        description="Liquidity, monthly flow and debt attack power come from your real accounts, budgets and debts. Every number updates when you record a movement."
+        eyebrow={t('Finance')}
+        title={t('Your money at a glance.')}
+        description={t(
+          'Liquidity, monthly flow and debt attack power come from your real accounts, budgets and debts. Every number updates when you record a movement.',
+        )}
       />
 
       {message && (
@@ -117,63 +121,82 @@ export function FinancePage() {
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <Stat
-          label="Liquidity"
+          label={t('Liquidity')}
           value={formatMoney(summary.liquidity, currency)}
-          hint={`Across ${summary.accounts.length} account${summary.accounts.length === 1 ? '' : 's'}`}
-        />
-        <Stat
-          label="Available credit"
-          value={formatMoney(summary.credit_available, currency)}
-          hint={`${summary.credit_cards} credit card${summary.credit_cards === 1 ? '' : 's'} · shown apart from cash`}
-        />
-        <Stat
-          label="Monthly income"
-          value={formatMoney(summary.monthly_income, currency)}
           hint={
-            summary.extraordinary_income !== '0.00'
-              ? `Plus ${formatMoney(summary.extraordinary_income, currency)} extraordinary`
-              : 'Recurring income recorded this month'
+            summary.accounts.length === 1
+              ? t('Across {count} account', { count: summary.accounts.length })
+              : t('Across {count} accounts', { count: summary.accounts.length })
           }
         />
         <Stat
-          label="Free cash flow"
-          value={formatMoney(summary.free_cash_flow, currency)}
-          tone={Number(summary.free_cash_flow) < 0 ? 'danger' : 'neutral'}
-          hint={`After ${formatMoney(summary.fixed_expenses, currency)} fixed and ${formatMoney(summary.minimum_payments, currency)} minimums`}
+          label={t('Available credit')}
+          value={formatMoney(summary.credit_available, currency)}
+          hint={
+            summary.credit_cards === 1
+              ? t('{count} credit card · shown apart from cash', { count: summary.credit_cards })
+              : t('{count} credit cards · shown apart from cash', { count: summary.credit_cards })
+          }
         />
         <Stat
-          label="Attack power"
+          label={t('Monthly income')}
+          value={formatMoney(summary.monthly_income, currency)}
+          hint={
+            summary.extraordinary_income !== '0.00'
+              ? t('Plus {amount} extraordinary', {
+                  amount: formatMoney(summary.extraordinary_income, currency),
+                })
+              : t('Recurring income recorded this month')
+          }
+        />
+        <Stat
+          label={t('Free cash flow')}
+          value={formatMoney(summary.free_cash_flow, currency)}
+          tone={Number(summary.free_cash_flow) < 0 ? 'danger' : 'neutral'}
+          hint={t('After {fixed} fixed and {minimums} minimums', {
+            fixed: formatMoney(summary.fixed_expenses, currency),
+            minimums: formatMoney(summary.minimum_payments, currency),
+          })}
+        />
+        <Stat
+          label={t('Attack power')}
           value={formatMoney(summary.attack_power, currency)}
           tone={Number(summary.attack_power) > 0 ? 'accent' : 'neutral'}
-          hint={`Extra money above your ${formatMoney(summary.pocket_budget, currency)} pocket budget`}
+          hint={t('Extra money above your {amount} pocket budget', {
+            amount: formatMoney(summary.pocket_budget, currency),
+          })}
         />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)]">
         <Section
-          title="Debt snapshot"
-          description={`Active strategy: ${strategyLabels[summary.strategy]}.`}
+          title={t('Debt snapshot')}
+          description={t('Active strategy: {strategy}.', {
+            strategy: strategyLabels[summary.strategy],
+          })}
           action={
             <Badge tone="brand">
-              {summary.debt.count} active debt{summary.debt.count === 1 ? '' : 's'}
+              {summary.debt.count === 1
+                ? t('{count} active debt', { count: summary.debt.count })
+                : t('{count} active debts', { count: summary.debt.count })}
             </Badge>
           }
         >
           <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-3">
             <div>
-              <dt className="text-xs font-medium text-muted">Total balance</dt>
+              <dt className="text-xs font-medium text-muted">{t('Total balance')}</dt>
               <dd className="mt-1 text-xl font-semibold tabular-nums text-ink">
                 {formatMoney(summary.debt.total_balance, currency)}
               </dd>
             </div>
             <div>
-              <dt className="text-xs font-medium text-muted">Highest rate</dt>
+              <dt className="text-xs font-medium text-muted">{t('Highest rate')}</dt>
               <dd className="mt-1 text-xl font-semibold tabular-nums text-ink">
                 {summary.debt.highest_rate === null ? '—' : `${summary.debt.highest_rate}% EA`}
               </dd>
             </div>
             <div>
-              <dt className="text-xs font-medium text-muted">Minimums / month</dt>
+              <dt className="text-xs font-medium text-muted">{t('Minimums / month')}</dt>
               <dd className="mt-1 text-xl font-semibold tabular-nums text-ink">
                 {formatMoney(summary.minimum_payments, currency)}
               </dd>
@@ -181,9 +204,9 @@ export function FinancePage() {
           </dl>
 
           <div className="mt-5">
-            <p className="text-sm font-medium text-ink">Budgets this month</p>
+            <p className="text-sm font-medium text-ink">{t('Budgets this month')}</p>
             {summary.budgets.length === 0 ? (
-              <p className="mt-1 text-sm text-muted">No budget categories yet.</p>
+              <p className="mt-1 text-sm text-muted">{t('No budget categories yet.')}</p>
             ) : (
               <ul className="mt-3 space-y-4">
                 {summary.budgets.map((budget) => (
@@ -198,7 +221,7 @@ export function FinancePage() {
                       <Progress
                         pct={budget.used_pct}
                         tone={budget.is_over_alert ? 'danger' : 'brand'}
-                        label={`${budget.name} budget used`}
+                        label={t('{name} budget used', { name: budget.name })}
                       />
                       <span className="w-12 shrink-0 text-right text-xs text-muted tabular-nums">
                         {formatPercent(budget.used_pct)}
@@ -230,28 +253,28 @@ export function FinancePage() {
       </div>
 
       <Section
-        title="Debts"
-        description="Ranked with your active strategy. Record a payment to reduce a balance; paying it off triggers the close protocol."
+        title={t('Debts')}
+        description={t('Ranked with your active strategy. Record a payment to reduce a balance; paying it off triggers the close protocol.')}
       >
         {debtsQuery.isLoading ? (
-          <p className="text-sm text-muted">Loading debts…</p>
+          <p className="text-sm text-muted">{t('Loading debts…')}</p>
         ) : (debtsQuery.data?.debts.length ?? 0) === 0 ? (
           <EmptyState
-            title="No debts recorded"
-            description="Add a debt below or run the AI onboarding to extract them from your story."
+            title={t('No debts recorded')}
+            description={t('Add a debt below or run the AI onboarding to extract them from your story.')}
           />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[720px] text-left text-sm">
               <thead className="text-xs text-muted">
                 <tr className="border-b border-line">
-                  <th className="py-2 pr-4 font-medium">Debt</th>
-                  <th className="py-2 pr-4 font-medium">Creditor</th>
-                  <th className="py-2 pr-4 text-right font-medium">Balance</th>
-                  <th className="py-2 pr-4 text-right font-medium">Rate EA</th>
-                  <th className="py-2 pr-4 text-right font-medium">Min payment</th>
-                  <th className="py-2 pr-4 text-right font-medium">Stress</th>
-                  <th className="py-2 pr-4 font-medium">Status</th>
+                  <th className="py-2 pr-4 font-medium">{t('Debt')}</th>
+                  <th className="py-2 pr-4 font-medium">{t('Creditor')}</th>
+                  <th className="py-2 pr-4 text-right font-medium">{t('Balance')}</th>
+                  <th className="py-2 pr-4 text-right font-medium">{t('Rate EA')}</th>
+                  <th className="py-2 pr-4 text-right font-medium">{t('Min payment')}</th>
+                  <th className="py-2 pr-4 text-right font-medium">{t('Stress')}</th>
+                  <th className="py-2 pr-4 font-medium">{t('Status')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -267,13 +290,15 @@ export function FinancePage() {
                       <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
                         {debt.is_credit_card ? (
                           <span className="font-medium text-brand">
-                            Credit card
+                            {t('Credit card')}
                             {debt.credit_limit
-                              ? ` · limit ${formatMoney(debt.credit_limit, currency)}`
+                              ? ` · ${t('limit {amount}', {
+                                  amount: formatMoney(debt.credit_limit, currency),
+                                })}`
                               : ''}
                           </span>
                         ) : null}
-                        {debt.keep_after_payoff ? <span>Keep product open</span> : null}
+                        {debt.keep_after_payoff ? <span>{t('Keep product open')}</span> : null}
                       </div>
                     </td>
                     <td className="py-3 pr-4 text-ink-soft">{creditorLabels[debt.creditor_type]}</td>
@@ -292,10 +317,10 @@ export function FinancePage() {
                     <td className="py-3 pr-4">
                       <Badge tone={debt.status === 'active' ? 'brand' : 'success'}>
                         {debt.status === 'active'
-                          ? 'Active'
+                          ? t('Active')
                           : debt.status === 'paid_off'
-                            ? 'Paid off'
-                            : 'Closed'}
+                            ? t('Paid off')
+                            : t('Closed')}
                       </Badge>
                     </td>
                   </tr>
@@ -328,24 +353,27 @@ export function FinancePage() {
         />
       </div>
 
-      <Section title="Recent movements" description="Latest 50 transactions across accounts, budgets and debts.">
+      <Section
+        title={t('Recent movements')}
+        description={t('Latest 50 transactions across accounts, budgets and debts.')}
+      >
         {transactionsQuery.isLoading ? (
-          <p className="text-sm text-muted">Loading transactions…</p>
+          <p className="text-sm text-muted">{t('Loading transactions…')}</p>
         ) : (transactionsQuery.data?.length ?? 0) === 0 ? (
           <EmptyState
-            title="No movements yet"
-            description="Record an income, an expense or a debt payment above and it will show up here."
+            title={t('No movements yet')}
+            description={t('Record an income, an expense or a debt payment above and it will show up here.')}
           />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[680px] text-left text-sm">
               <thead className="text-xs text-muted">
                 <tr className="border-b border-line">
-                  <th className="py-2 pr-4 font-medium">Date</th>
-                  <th className="py-2 pr-4 font-medium">Description</th>
-                  <th className="py-2 pr-4 font-medium">Type</th>
-                  <th className="py-2 pr-4 font-medium">Account</th>
-                  <th className="py-2 pr-4 text-right font-medium">Amount</th>
+                  <th className="py-2 pr-4 font-medium">{t('Date')}</th>
+                  <th className="py-2 pr-4 font-medium">{t('Description')}</th>
+                  <th className="py-2 pr-4 font-medium">{t('Type')}</th>
+                  <th className="py-2 pr-4 font-medium">{t('Account')}</th>
+                  <th className="py-2 pr-4 text-right font-medium">{t('Amount')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -357,7 +385,7 @@ export function FinancePage() {
                     <td className="py-3 pr-4 text-ink">
                       {transaction.description}
                       {transaction.is_extraordinary ? (
-                        <span className="ml-2 text-xs text-accent">Extraordinary</span>
+                        <span className="ml-2 text-xs text-accent">{t('Extraordinary')}</span>
                       ) : null}
                     </td>
                     <td className="py-3 pr-4">
@@ -371,10 +399,10 @@ export function FinancePage() {
                         }
                       >
                         {transaction.type === 'debt_payment'
-                          ? 'Debt payment'
+                          ? t('Debt payment')
                           : transaction.type === 'income'
-                            ? 'Income'
-                            : 'Expense'}
+                            ? t('Income')
+                            : t('Expense')}
                       </Badge>
                     </td>
                     <td className="py-3 pr-4 text-ink-soft">{transaction.account?.name ?? '—'}</td>
@@ -404,6 +432,7 @@ function AccountForm({
   onDone: (message: string) => void
   onError: (message: string) => void
 }) {
+  const { t } = useI18n()
   const [name, setName] = useState('')
   const [type, setType] = useState<'checking' | 'savings' | 'cash'>('checking')
   const [balance, setBalance] = useState('0')
@@ -415,13 +444,13 @@ function AccountForm({
     onSuccess: () => {
       setName('')
       setBalance('0')
-      onDone('Account created.')
+      onDone(t('Account created.'))
     },
     onError: (error) => onError(getErrorMessage(error)),
   })
 
   return (
-    <Section title="New account" description="Where your money lives today.">
+    <Section title={t('New account')} description={t('Where your money lives today.')}>
       <form
         className="grid gap-4 sm:grid-cols-3"
         onSubmit={(event: FormEvent) => {
@@ -431,7 +460,7 @@ function AccountForm({
       >
         <div className="sm:col-span-3">
           <label htmlFor="account-name" className={labelClass}>
-            Name
+            {t('Name')}
           </label>
           <input
             id="account-name"
@@ -439,12 +468,12 @@ function AccountForm({
             value={name}
             onChange={(event) => setName(event.target.value)}
             className={inputClass}
-            placeholder="Main checking"
+            placeholder={t('Main checking')}
           />
         </div>
         <div>
           <label htmlFor="account-type" className={labelClass}>
-            Type
+            {t('Type')}
           </label>
           <select
             id="account-type"
@@ -454,14 +483,14 @@ function AccountForm({
           >
             {accountTypes.map((option) => (
               <option key={option.value} value={option.value}>
-                {option.label}
+                {t(option.label)}
               </option>
             ))}
           </select>
         </div>
         <div>
           <label htmlFor="account-balance" className={labelClass}>
-            Balance
+            {t('Balance')}
           </label>
           <input
             id="account-balance"
@@ -474,7 +503,7 @@ function AccountForm({
         </div>
         <div className="flex items-end">
           <button type="submit" disabled={mutation.isPending} className={`${secondaryButtonClass} w-full`}>
-            {mutation.isPending ? 'Adding…' : 'Add account'}
+            {mutation.isPending ? t('Adding…') : t('Add account')}
           </button>
         </div>
       </form>
@@ -489,6 +518,7 @@ function BudgetForm({
   onDone: (message: string) => void
   onError: (message: string) => void
 }) {
+  const { t } = useI18n()
   const [name, setName] = useState('')
   const [type, setType] = useState<'fixed_expense' | 'variable_expense' | 'leisure_rewards'>(
     'fixed_expense',
@@ -508,13 +538,16 @@ function BudgetForm({
     onSuccess: () => {
       setName('')
       setLimit('0')
-      onDone('Budget category created.')
+      onDone(t('Budget category created.'))
     },
     onError: (error) => onError(getErrorMessage(error)),
   })
 
   return (
-    <Section title="New budget category" description="Limits feed the dashboard and the rewards check.">
+    <Section
+      title={t('New budget category')}
+      description={t('Limits feed the dashboard and the rewards check.')}
+    >
       <form
         className="grid gap-4 sm:grid-cols-3"
         onSubmit={(event: FormEvent) => {
@@ -524,7 +557,7 @@ function BudgetForm({
       >
         <div className="sm:col-span-3">
           <label htmlFor="budget-name" className={labelClass}>
-            Name
+            {t('Name')}
           </label>
           <input
             id="budget-name"
@@ -532,12 +565,12 @@ function BudgetForm({
             value={name}
             onChange={(event) => setName(event.target.value)}
             className={inputClass}
-            placeholder="Leisure"
+            placeholder={t('Leisure')}
           />
         </div>
         <div>
           <label htmlFor="budget-type" className={labelClass}>
-            Type
+            {t('Type')}
           </label>
           <select
             id="budget-type"
@@ -547,14 +580,14 @@ function BudgetForm({
           >
             {budgetTypes.map((option) => (
               <option key={option.value} value={option.value}>
-                {option.label}
+                {t(option.label)}
               </option>
             ))}
           </select>
         </div>
         <div>
           <label htmlFor="budget-limit" className={labelClass}>
-            Monthly limit
+            {t('Monthly limit')}
           </label>
           <input
             id="budget-limit"
@@ -568,7 +601,7 @@ function BudgetForm({
         </div>
         <div>
           <label htmlFor="budget-alert" className={labelClass}>
-            Alert at (%)
+            {t('Alert at (%)')}
           </label>
           <input
             id="budget-alert"
@@ -582,7 +615,7 @@ function BudgetForm({
         </div>
         <div className="flex items-end sm:col-span-3">
           <button type="submit" disabled={mutation.isPending} className={`${secondaryButtonClass} w-full sm:w-auto`}>
-            {mutation.isPending ? 'Adding…' : 'Add category'}
+            {mutation.isPending ? t('Adding…') : t('Add category')}
           </button>
         </div>
       </form>
@@ -597,6 +630,7 @@ function DebtForm({
   onDone: (message: string) => void
   onError: (message: string) => void
 }) {
+  const { t } = useI18n()
   const [name, setName] = useState('')
   const [creditorType, setCreditorType] = useState<CreditorType>('bank')
   const [balance, setBalance] = useState('0')
@@ -630,15 +664,15 @@ function DebtForm({
       setKeep(false)
       setIsCreditCard(false)
       setCreditLimit('')
-      onDone('Debt added.')
+      onDone(t('Debt added.'))
     },
     onError: (error) => onError(getErrorMessage(error)),
   })
 
   return (
     <Section
-      title="New debt"
-      description="Stress level (1–5) and creditor type feed the tsunami and consolidation methods."
+      title={t('New debt')}
+      description={t('Stress level (1–5) and creditor type feed the tsunami and consolidation methods.')}
     >
       <form
         className="grid gap-4 sm:grid-cols-2"
@@ -649,7 +683,7 @@ function DebtForm({
       >
         <div className="sm:col-span-2">
           <label htmlFor="debt-name" className={labelClass}>
-            Name
+            {t('Name')}
           </label>
           <input
             id="debt-name"
@@ -657,12 +691,12 @@ function DebtForm({
             value={name}
             onChange={(event) => setName(event.target.value)}
             className={inputClass}
-            placeholder="Credit card"
+            placeholder={t('Credit card')}
           />
         </div>
         <div>
           <label htmlFor="debt-creditor" className={labelClass}>
-            Creditor type
+            {t('Creditor type')}
           </label>
           <select
             id="debt-creditor"
@@ -679,7 +713,7 @@ function DebtForm({
         </div>
         <div>
           <label htmlFor="debt-balance" className={labelClass}>
-            Current balance
+            {t('Current balance')}
           </label>
           <input
             id="debt-balance"
@@ -694,7 +728,7 @@ function DebtForm({
         </div>
         <div>
           <label htmlFor="debt-rate" className={labelClass}>
-            Interest rate EA (%)
+            {t('Interest rate EA (%)')}
           </label>
           <input
             id="debt-rate"
@@ -709,7 +743,7 @@ function DebtForm({
         </div>
         <div>
           <label htmlFor="debt-min" className={labelClass}>
-            Minimum payment
+            {t('Minimum payment')}
           </label>
           <input
             id="debt-min"
@@ -723,7 +757,7 @@ function DebtForm({
         </div>
         <div>
           <label htmlFor="debt-stress" className={labelClass}>
-            Emotional stress (1–5)
+            {t('Emotional stress (1–5)')}
           </label>
           <input
             id="debt-stress"
@@ -743,12 +777,12 @@ function DebtForm({
               onChange={(event) => setIsCreditCard(event.target.checked)}
               className="h-4 w-4 rounded border-line-strong accent-brand"
             />
-            Credit card (use as payment method)
+            {t('Credit card (use as payment method)')}
           </label>
           {isCreditCard ? (
             <div>
               <label htmlFor="debt-limit" className={labelClass}>
-                Credit limit (optional)
+                {t('Credit limit (optional)')}
               </label>
               <input
                 id="debt-limit"
@@ -758,7 +792,7 @@ function DebtForm({
                 value={creditLimit}
                 onChange={(event) => setCreditLimit(event.target.value)}
                 className={`${inputClass} w-44`}
-                placeholder="e.g. 6000000"
+                placeholder={t('e.g. 6000000')}
               />
             </div>
           ) : null}
@@ -769,12 +803,12 @@ function DebtForm({
               onChange={(event) => setKeep(event.target.checked)}
               className="h-4 w-4 rounded border-line-strong accent-brand"
             />
-            Keep the product after payoff
+            {t('Keep the product after payoff')}
           </label>
         </div>
         <div className="flex items-end sm:col-span-2">
           <button type="submit" disabled={mutation.isPending} className={primaryButtonClass}>
-            {mutation.isPending ? 'Adding…' : 'Add debt'}
+            {mutation.isPending ? t('Adding…') : t('Add debt')}
           </button>
         </div>
       </form>
@@ -795,6 +829,7 @@ function TransactionForm({
   onDone: (message: string) => void
   onError: (message: string) => void
 }) {
+  const { t } = useI18n()
   const [type, setType] = useState<TxType>('expense')
   const [paymentMethod, setPaymentMethod] = useState<'account' | 'credit_card'>('account')
   const [accountId, setAccountId] = useState('')
@@ -850,14 +885,20 @@ function TransactionForm({
     },
     onSuccess: () => {
       const chosenInstallments = Math.max(1, Math.min(60, Number(installments) || 1))
+      const cardName = selectedCard?.name ?? t('card')
       const text =
         type === 'debt_payment'
-          ? 'Payment recorded. If the balance reached zero, the close protocol was scheduled.'
+          ? t('Payment recorded. If the balance reached zero, the close protocol was scheduled.')
           : type === 'income'
-            ? 'Income recorded and added to your account.'
+            ? t('Income recorded and added to your account.')
             : isCardExpense
-              ? `Expense charged to ${selectedCard?.name ?? 'card'}${chosenInstallments > 1 ? ` in ${chosenInstallments} installments` : ''}.`
-              : 'Expense recorded and deducted from your account.'
+              ? chosenInstallments > 1
+                ? t('Expense charged to {card} in {count} installments.', {
+                    card: cardName,
+                    count: chosenInstallments,
+                  })
+                : t('Expense charged to {card}.', { card: cardName })
+              : t('Expense recorded and deducted from your account.')
 
       setAmount('0')
       setDescription('')
@@ -870,8 +911,8 @@ function TransactionForm({
 
   return (
     <Section
-      title="Record a movement"
-      description="Choose what happened and which payment method was used: an account, cash or a linked credit card."
+      title={t('Record a movement')}
+      description={t('Choose what happened and which payment method was used: an account, cash or a linked credit card.')}
     >
       <form
         className="grid gap-4 sm:grid-cols-2"
@@ -882,7 +923,7 @@ function TransactionForm({
       >
         <div>
           <label htmlFor="tx-type" className={labelClass}>
-            Type
+            {t('Type')}
           </label>
           <select
             id="tx-type"
@@ -890,14 +931,14 @@ function TransactionForm({
             onChange={(event) => setType(event.target.value as TxType)}
             className={inputClass}
           >
-            <option value="expense">Expense</option>
-            <option value="income">Income</option>
-            <option value="debt_payment">Debt payment</option>
+            <option value="expense">{t('Expense')}</option>
+            <option value="income">{t('Income')}</option>
+            <option value="debt_payment">{t('Debt payment')}</option>
           </select>
         </div>
         <div>
           <label htmlFor="tx-amount" className={labelClass}>
-            Amount
+            {t('Amount')}
           </label>
           <input
             id="tx-amount"
@@ -914,7 +955,7 @@ function TransactionForm({
         {type === 'expense' ? (
           <div className="sm:col-span-2">
             <label htmlFor="tx-method" className={labelClass}>
-              Payment method
+              {t('Payment method')}
             </label>
             <select
               id="tx-method"
@@ -924,9 +965,9 @@ function TransactionForm({
               }
               className={inputClass}
             >
-              <option value="account">Account / cash</option>
+              <option value="account">{t('Account / cash')}</option>
               <option value="credit_card" disabled={methods.cards.length === 0}>
-                Credit card {methods.cards.length === 0 ? '(none available)' : ''}
+                {t('Credit card')} {methods.cards.length === 0 ? t('(none available)') : ''}
               </option>
             </select>
           </div>
@@ -936,7 +977,7 @@ function TransactionForm({
           <>
             <div>
               <label htmlFor="tx-card" className={labelClass}>
-                Credit card
+                {t('Credit card')}
               </label>
               <select
                 id="tx-card"
@@ -945,20 +986,24 @@ function TransactionForm({
                 onChange={(event) => setCardId(event.target.value)}
                 className={inputClass}
               >
-                <option value="">Select a card</option>
+                <option value="">{t('Select a card')}</option>
                 {methods.cards.map((card) => (
                   <option key={card.id} value={card.id}>
                     {card.name}
                     {card.available_credit !== null
-                      ? ` · available ${formatMoney(card.available_credit, currency)}`
-                      : ` · balance ${formatMoney(card.balance, currency)}`}
+                      ? ` ${t('· available {amount}', {
+                          amount: formatMoney(card.available_credit, currency),
+                        })}`
+                      : ` ${t('· balance {amount}', {
+                          amount: formatMoney(card.balance, currency),
+                        })}`}
                   </option>
                 ))}
               </select>
             </div>
             <div>
               <label htmlFor="tx-installments" className={labelClass}>
-                Number of installments
+                {t('Number of installments')}
               </label>
               <input
                 id="tx-installments"
@@ -971,15 +1016,15 @@ function TransactionForm({
               />
               <p className={helperClass}>
                 {Number(installments) > 1
-                  ? 'The card debt increases and a monthly installment plan is created.'
-                  : 'One installment: the full amount is added to the card debt.'}
+                  ? t('The card debt increases and a monthly installment plan is created.')
+                  : t('One installment: the full amount is added to the card debt.')}
               </p>
             </div>
           </>
         ) : type === 'debt_payment' ? (
           <div>
             <label htmlFor="tx-debt" className={labelClass}>
-              Debt
+              {t('Debt')}
             </label>
             <select
               id="tx-debt"
@@ -988,13 +1033,13 @@ function TransactionForm({
               onChange={(event) => setDebtId(event.target.value)}
               className={inputClass}
             >
-              <option value="">Select a debt</option>
+              <option value="">{t('Select a debt')}</option>
               {debts
                 .filter((debt) => debt.status === 'active')
                 .map((debt) => (
                   <option key={debt.id} value={debt.id}>
                     {debt.name}
-                    {debt.is_credit_card ? ' (credit card)' : ''}
+                    {debt.is_credit_card ? ` ${t('(credit card)')}` : ''}
                   </option>
                 ))}
             </select>
@@ -1004,7 +1049,7 @@ function TransactionForm({
         {type === 'expense' && paymentMethod === 'account' ? (
           <div>
             <label htmlFor="tx-account" className={labelClass}>
-              Account
+              {t('Account')}
             </label>
             <select
               id="tx-account"
@@ -1013,7 +1058,7 @@ function TransactionForm({
               onChange={(event) => setAccountId(event.target.value)}
               className={inputClass}
             >
-              <option value="">Select an account</option>
+              <option value="">{t('Select an account')}</option>
               {methods.accounts.map((account) => (
                 <option key={account.id} value={account.id}>
                   {account.name} · {formatMoney(account.balance, currency)}
@@ -1026,7 +1071,7 @@ function TransactionForm({
         {type === 'income' || type === 'debt_payment' ? (
           <div>
             <label htmlFor="tx-account" className={labelClass}>
-              {type === 'debt_payment' ? 'Pay from account' : 'Account'}
+              {type === 'debt_payment' ? t('Pay from account') : t('Account')}
             </label>
             <select
               id="tx-account"
@@ -1035,7 +1080,7 @@ function TransactionForm({
               onChange={(event) => setAccountId(event.target.value)}
               className={inputClass}
             >
-              <option value="">Select an account</option>
+              <option value="">{t('Select an account')}</option>
               {methods.accounts.map((account) => (
                 <option key={account.id} value={account.id}>
                   {account.name}
@@ -1047,7 +1092,7 @@ function TransactionForm({
 
         <div>
           <label htmlFor="tx-date" className={labelClass}>
-            Date
+            {t('Date')}
           </label>
           <input
             id="tx-date"
@@ -1060,7 +1105,7 @@ function TransactionForm({
         </div>
         <div>
           <label htmlFor="tx-description" className={labelClass}>
-            Description
+            {t('Description')}
           </label>
           <input
             id="tx-description"
@@ -1069,7 +1114,7 @@ function TransactionForm({
             value={description}
             onChange={(event) => setDescription(event.target.value)}
             className={inputClass}
-            placeholder="Salary, groceries, card purchase…"
+            placeholder={t('Salary, groceries, card purchase…')}
           />
         </div>
         {type === 'income' ? (
@@ -1080,23 +1125,22 @@ function TransactionForm({
               onChange={(event) => setExtraordinary(event.target.checked)}
               className="h-4 w-4 rounded border-line-strong accent-brand"
             />
-            Extraordinary income (bonus, windfall)
+            {t('Extraordinary income (bonus, windfall)')}
           </label>
         ) : null}
         {type === 'debt_payment' ? (
           <p className={`${helperClass} sm:col-span-2`}>
-            Payments reduce the debt balance and deduct the amount from the selected account. Paying
-            the full balance schedules the close protocol.
+            {t('Payments reduce the debt balance and deduct the amount from the selected account. Paying the full balance schedules the close protocol.')}
           </p>
         ) : null}
         {methods.accounts.length === 0 && !isCardExpense ? (
           <p className="text-xs leading-5 text-danger sm:col-span-2">
-            You need an active account to record this movement. Add one above.
+            {t('You need an active account to record this movement. Add one above.')}
           </p>
         ) : null}
         <div className="flex items-end sm:col-span-2">
           <button type="submit" disabled={mutation.isPending} className={primaryButtonClass}>
-            {mutation.isPending ? 'Saving…' : 'Record movement'}
+            {mutation.isPending ? t('Saving…') : t('Record movement')}
           </button>
         </div>
       </form>

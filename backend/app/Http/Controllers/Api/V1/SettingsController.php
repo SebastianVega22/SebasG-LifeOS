@@ -20,6 +20,7 @@ class SettingsController extends Controller
     public function update(Request $request): JsonResponse
     {
         $data = $request->validate([
+            'language' => ['sometimes', Rule::in(['en', 'es', 'pt'])],
             'currency' => ['sometimes', 'string', 'size:3', 'uppercase'],
             'income_cycle' => ['sometimes', 'in:monthly,biweekly,weekly'],
             'debt_strategy' => ['sometimes', Rule::in(DebtStrategy::values())],

@@ -13,6 +13,7 @@ class SettingsDefaults
     public static function all(): array
     {
         return [
+            'language' => 'en',
             'currency' => 'COP',
             'income_cycle' => 'monthly',
             'debt_strategy' => 'snowball',

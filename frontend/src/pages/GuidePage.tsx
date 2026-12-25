@@ -2,7 +2,9 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
+import { translate, useI18n } from '../i18n'
 import { Badge, ErrorNote } from '../components/ui'
+import { LanguageSwitcher, ThemeToggle } from '../components/Preferences'
 import { api, getErrorMessage } from '../lib/api'
 import {
   creditorLabels,
@@ -28,38 +30,38 @@ import type {
 const guideStoragePrefix = 'lifeos:guide:v2'
 
 const steps = [
-  { title: 'Ingresos', short: 'Salario y cargo' },
-  { title: 'Gastos mensuales', short: 'Detalle de gastos' },
-  { title: 'Deudas', short: 'Entidades, tasas y cuotas' },
-  { title: 'Dinero disponible', short: 'Cuentas y efectivo' },
-  { title: 'Pagos mensuales', short: 'Recibos y cuotas' },
-  { title: 'Revisión y método', short: 'Recomendación y carga' },
+  { title: 'Income', short: 'Salary and role' },
+  { title: 'Monthly expenses', short: 'Expense details' },
+  { title: 'Debts', short: 'Lenders, rates and payments' },
+  { title: 'Available money', short: 'Accounts and cash' },
+  { title: 'Monthly payments', short: 'Bills and installments' },
+  { title: 'Review and method', short: 'Recommendation and loading' },
 ]
 
 const accountTypeOptions: { value: AccountType; label: string }[] = [
-  { value: 'checking', label: 'Cuenta bancaria' },
-  { value: 'savings', label: 'Ahorros' },
-  { value: 'cash', label: 'Efectivo' },
+  { value: 'checking', label: 'Bank account' },
+  { value: 'savings', label: 'Savings' },
+  { value: 'cash', label: 'Cash' },
 ]
 
 const creditorOptions = Object.entries(creditorLabels) as [CreditorType, string][]
 
 const quickExpenses = [
-  { name: 'Arriendo / vivienda', amount: '' },
-  { name: 'Servicios', amount: '' },
-  { name: 'Mercado / alimentación', amount: '' },
-  { name: 'Transporte', amount: '' },
-  { name: 'Salud', amount: '' },
-  { name: 'Ocio', amount: '' },
+  { name: 'Rent / housing', amount: '' },
+  { name: 'Utilities', amount: '' },
+  { name: 'Groceries / food', amount: '' },
+  { name: 'Transport', amount: '' },
+  { name: 'Health', amount: '' },
+  { name: 'Leisure', amount: '' },
 ]
 
 const quickPayments = [
-  { name: 'Agua', amount: '100000.00' },
-  { name: 'Luz', amount: '100000.00' },
+  { name: 'Water', amount: '100000.00' },
+  { name: 'Electricity', amount: '100000.00' },
   { name: 'Internet', amount: '100000.00' },
-  { name: 'Arriendo', amount: '' },
-  { name: 'Mercado', amount: '' },
-  { name: 'Transporte', amount: '' },
+  { name: 'Rent', amount: '' },
+  { name: 'Groceries', amount: '' },
+  { name: 'Transport', amount: '' },
 ]
 
 interface GuideExpense {
@@ -357,10 +359,12 @@ function buildRecurringPayments(draft: GuideDraft, accountNames: string[], cardN
 
 function validateStep(step: number, draft: GuideDraft): string | null {
   if (step === 0) {
-    if (draft.occupation.trim() === '') return 'Escribe a qué te dedicas (tu cargo u ocupación).'
+    if (draft.occupation.trim() === '') {
+      return translate('Tell us what you do (your role or occupation).')
+    }
     const income = Number(draft.monthly_income)
     if (draft.monthly_income.trim() === '' || !Number.isFinite(income) || income <= 0) {
-      return 'Escribe tu ingreso neto mensual con un monto mayor a 0.'
+      return translate('Enter your monthly net income with an amount greater than 0.')
     }
     return null
   }
@@ -368,13 +372,15 @@ function validateStep(step: number, draft: GuideDraft): string | null {
   if (step === 1) {
     if (draft.no_fixed_expenses) return null
     if (draft.expenses.length === 0) {
-      return 'Agrega al menos un gasto mensual o marca "No tengo gastos fijos".'
+      return translate('Add at least one monthly expense or check "I have no fixed expenses".')
     }
     for (const expense of draft.expenses) {
-      if (expense.name.trim() === '') return 'Cada gasto necesita un nombre.'
+      if (expense.name.trim() === '') return translate('Each expense needs a name.')
       const amount = Number(expense.monthly_limit)
       if (expense.monthly_limit.trim() === '' || !Number.isFinite(amount) || amount <= 0) {
-        return `Escribe un monto mensual mayor a 0 para "${expense.name || 'el gasto'}".`
+        return translate('Enter a monthly amount greater than 0 for "{name}".', {
+          name: expense.name || translate('the expense'),
+        })
       }
     }
     return null
@@ -383,22 +389,28 @@ function validateStep(step: number, draft: GuideDraft): string | null {
   if (step === 2) {
     if (draft.no_debts) return null
     if (draft.debts.length === 0) {
-      return 'Agrega al menos una deuda o marca "No tengo deudas".'
+      return translate('Add at least one debt or check "I have no debts".')
     }
     const seen = new Set<string>()
     for (const debt of draft.debts) {
-      const label = debt.name.trim() || 'la deuda'
-      if (debt.name.trim() === '') return 'Cada deuda necesita el nombre de la entidad o persona.'
+      const label = debt.name.trim() || translate('the debt')
+      if (debt.name.trim() === '') {
+        return translate('Each debt needs the name of the institution or person.')
+      }
       const key = debt.name.trim().toLowerCase()
-      if (seen.has(key)) return `Hay dos deudas con el nombre "${debt.name.trim()}". Usa nombres distintos.`
+      if (seen.has(key)) {
+        return translate('There are two debts named "{name}". Use different names.', {
+          name: debt.name.trim(),
+        })
+      }
       seen.add(key)
 
       const balance = Number(debt.current_balance)
       if (debt.current_balance.trim() === '' || !Number.isFinite(balance) || balance < 0) {
-        return `Escribe un saldo total válido para ${label}.`
+        return translate('Enter a valid total balance for {label}.', { label })
       }
       if (!debt.is_credit_card && balance <= 0) {
-        return `Escribe el saldo total de ${label} (mayor a 0).`
+        return translate('Enter the total balance of {label} (greater than 0).', { label })
       }
 
       if (!debt.interest_unknown) {
@@ -409,7 +421,10 @@ function validateStep(step: number, draft: GuideDraft): string | null {
           rate < 0 ||
           rate > 100
         ) {
-          return `Escribe una tasa EA entre 0 y 100 para ${label}, o marca "No conozco la tasa".`
+          return translate(
+            'Enter an EA rate between 0 and 100 for {label}, or check "I don\'t know the rate".',
+            { label },
+          )
         }
       }
 
@@ -421,14 +436,20 @@ function validateStep(step: number, draft: GuideDraft): string | null {
           minimum < 0 ||
           (!debt.is_credit_card && minimum <= 0)
         ) {
-          return `Escribe la cuota mínima mensual de ${label}, o marca "Sin cuota fija".`
+          return translate(
+            'Enter the minimum monthly payment for {label}, or check "No fixed payment".',
+            { label },
+          )
         }
       }
 
       if (debt.is_credit_card && debt.credit_limit.trim() !== '') {
         const limit = Number(debt.credit_limit)
         if (!Number.isFinite(limit) || limit < 0) {
-          return `El cupo total de ${label} debe ser un número mayor o igual a 0.`
+          return translate(
+            'The total credit limit for {label} must be a number greater than or equal to 0.',
+            { label },
+          )
         }
       }
     }
@@ -437,17 +458,21 @@ function validateStep(step: number, draft: GuideDraft): string | null {
 
   if (step === 3) {
     if (draft.accounts.length === 0) {
-      return 'Agrega tu cuenta o efectivo, o usa "No tengo dinero disponible".'
+      return translate('Add your account or cash, or use "I have no available money".')
     }
     const seen = new Set<string>()
     for (const account of draft.accounts) {
-      if (account.name.trim() === '') return 'Cada cuenta necesita un nombre.'
+      if (account.name.trim() === '') return translate('Each account needs a name.')
       const key = account.name.trim().toLowerCase()
-      if (seen.has(key)) return `Hay dos cuentas con el nombre "${account.name.trim()}".`
+      if (seen.has(key)) {
+        return translate('There are two accounts named "{name}".', {
+          name: account.name.trim(),
+        })
+      }
       seen.add(key)
       const balance = Number(account.balance)
       if (account.balance.trim() === '' || !Number.isFinite(balance) || balance < 0) {
-        return `Escribe un saldo válido para "${account.name.trim()}".`
+        return translate('Enter a valid balance for "{name}".', { name: account.name.trim() })
       }
     }
     return null
@@ -466,33 +491,39 @@ function validateStep(step: number, draft: GuideDraft): string | null {
       : draft.debts.map((debt) => debt.name.trim()).filter(Boolean)
 
     for (const payment of draft.payments) {
-      const label = payment.name.trim() || 'el pago'
-      if (payment.name.trim() === '') return 'Cada pago mensual necesita un nombre.'
+      const label = payment.name.trim() || translate('the payment')
+      if (payment.name.trim() === '') return translate('Each monthly payment needs a name.')
       const amount = Number(payment.amount)
       if (payment.amount.trim() === '' || !Number.isFinite(amount) || amount <= 0) {
-        return `Escribe un monto mayor a 0 para "${label}".`
+        return translate('Enter an amount greater than 0 for "{name}".', { name: label })
       }
       if (payment.type === 'debt_payment') {
         if (!debtNames.includes(payment.debt_name)) {
-          return `Selecciona a qué deuda corresponde la cuota "${label}".`
+          return translate('Select which debt the payment "{label}" belongs to.', { label })
         }
         if (!accountNames.includes(payment.account_name)) {
-          return `Selecciona la cuenta con la que pagas "${label}".`
+          return translate('Select the account you pay "{label}" with.', { label })
         }
       } else if (payment.payment_method === 'credit_card') {
         if (!cardNames.includes(payment.card_name)) {
-          return `Selecciona la tarjeta de crédito para "${label}" o agrega una tarjeta en Deudas.`
+          return translate(
+            'Select the credit card for "{label}" or add a card under Debts.',
+            { label },
+          )
         }
         if (!Number.isInteger(payment.installments) || payment.installments < 1 || payment.installments > 60) {
-          return `El número de cuotas de "${label}" debe estar entre 1 y 60.`
+          return translate(
+            'The number of installments for "{label}" must be between 1 and 60.',
+            { label },
+          )
         }
       } else if (!accountNames.includes(payment.account_name)) {
-        return `Selecciona la cuenta con la que pagas "${label}".`
+        return translate('Select the account you pay "{label}" with.', { label })
       }
       if (payment.due_day.trim() !== '') {
         const day = Number(payment.due_day)
         if (!Number.isInteger(day) || day < 1 || day > 31) {
-          return `El día de pago de "${label}" debe estar entre 1 y 31.`
+          return translate('The payment day for "{label}" must be between 1 and 31.', { label })
         }
       }
     }
@@ -504,6 +535,7 @@ function validateStep(step: number, draft: GuideDraft): string | null {
 
 export function GuidePage() {
   const { user, logout } = useAuth()
+  const { t } = useI18n()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
 
@@ -535,7 +567,7 @@ export function GuidePage() {
   const commit = useMutation({
     mutationFn: async () => {
       if (!draft.recommendation) {
-        throw new Error('Genera primero la recomendación del asesor.')
+        throw new Error(translate('Generate the advisor recommendation first.'))
       }
 
       const profile = buildProfile(draft)
@@ -602,7 +634,11 @@ export function GuidePage() {
   }
 
   function resetGuide() {
-    if (!window.confirm('¿Reiniciar la Guía y borrar el borrador? Tus datos guardados no se borran.')) {
+    if (
+      !window.confirm(
+        t('Reset the Guide and delete the draft? Your saved data is not deleted.'),
+      )
+    ) {
       return
     }
     const fresh = initialDraft()
@@ -789,19 +825,21 @@ export function GuidePage() {
       <header className="border-b border-line bg-surface">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3">
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand text-base font-semibold text-white">
+            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand text-base font-semibold text-brand-contrast">
               L
             </span>
             <span>
               <span className="block text-sm font-semibold tracking-tight text-ink">LifeOS</span>
-              <span className="block text-xs text-muted">Guía financiera</span>
+              <span className="block text-xs text-muted">{t('Financial guide')}</span>
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <LanguageSwitcher />
+            <ThemeToggle />
             {user && !user.needs_onboarding ? (
               <Link to="/" className={`${secondaryButtonClass} px-3 py-1.5 text-xs`}>
-                Volver al panel
+                {t('Back to dashboard')}
               </Link>
             ) : null}
             <button
@@ -809,7 +847,7 @@ export function GuidePage() {
               onClick={handleLogout}
               className={`${secondaryButtonClass} px-3 py-1.5 text-xs`}
             >
-              Sign out
+              {t('Sign out')}
             </button>
           </div>
         </div>
@@ -818,14 +856,14 @@ export function GuidePage() {
       <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 lg:px-8 lg:py-10">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="text-sm font-medium text-brand">Guía</p>
+            <p className="text-sm font-medium text-brand">{t('Guide')}</p>
             <h1 className="mt-1 text-balance text-3xl font-semibold tracking-tight text-ink">
-              Tu perfil financiero, paso a paso.
+              {t('Your financial profile, step by step.')}
             </h1>
             <p className="mt-2 max-w-3xl text-sm leading-6 text-muted">
-              Completa cada sección con tus cifras exactas. Puedes usar el ayudante de IA dentro de
-              cada paso para ordenar lo que escribas; la Guía nunca avanza hasta que la sección esté
-              completa.
+              {t(
+                'Complete each section with your exact numbers. You can use the AI assistant inside each step to organize what you write; the Guide never advances until the section is complete.',
+              )}
             </p>
           </div>
           <button
@@ -833,11 +871,11 @@ export function GuidePage() {
             onClick={resetGuide}
             className={`${secondaryButtonClass} px-3 py-1.5 text-xs`}
           >
-            Reiniciar guía
+            {t('Reset guide')}
           </button>
         </div>
 
-        <nav aria-label="Pasos de la guía" className="mt-6 rounded-xl border border-line bg-surface p-4">
+        <nav aria-label={t('Guide steps')} className="mt-6 rounded-xl border border-line bg-surface p-4">
           <ol className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
             {steps.map((item, index) => {
               const isCurrent = draft.step === index
@@ -848,7 +886,7 @@ export function GuidePage() {
                     aria-hidden="true"
                     className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
                       isCurrent
-                        ? 'bg-brand text-white'
+                        ? 'bg-brand text-brand-contrast'
                         : isDone
                           ? 'bg-success-soft text-success'
                           : 'bg-paper text-muted'
@@ -862,10 +900,10 @@ export function GuidePage() {
                         isCurrent ? 'text-ink' : 'text-ink-soft'
                       }`}
                     >
-                      {item.title}
+                      {t(item.title)}
                     </span>
                     <span className="hidden text-[11px] leading-4 text-muted sm:block">
-                      {item.short}
+                      {t(item.short)}
                     </span>
                   </span>
                 </li>
@@ -884,15 +922,18 @@ export function GuidePage() {
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <div>
               <p className="text-xs font-medium text-brand">
-                Paso {draft.step + 1} de {steps.length}
+                {t('Step {current} of {total}', {
+                  current: draft.step + 1,
+                  total: steps.length,
+                })}
               </p>
               <h2 className="mt-1 text-2xl font-semibold tracking-tight text-ink">
-                {steps[draft.step].title}
+                {t(steps[draft.step].title)}
               </h2>
             </div>
             {draft.step === 5 && draft.recommendation ? (
               <Badge tone={draft.recommendation_stale ? 'accent' : 'success'}>
-                {draft.recommendation_stale ? 'Por actualizar' : 'Listo para cargar'}
+                {draft.recommendation_stale ? t('Needs update') : t('Ready to load')}
               </Badge>
             ) : null}
           </div>
@@ -900,13 +941,16 @@ export function GuidePage() {
           {draft.step === 0 ? (
             <div className="mt-5 space-y-5">
               <p className="text-sm leading-6 text-muted">
-                Primero lo esencial: a qué te dedicas y cuánto dinero entra al mes de forma recurrente.
-                Si hoy recibes ingresos extras (prima, bono, trabajo puntual), puedes anotarlos aparte.
+                {t(
+                  'First, the essentials: what you do and how much money comes in every month on a recurring basis. If you receive extra income today (bonus, one-off work), you can note it separately.',
+                )}
               </p>
 
               <AiAssistBox
                 section="income"
-                placeholder="Ejemplo: Soy desarrollador de software y gano 4.200.000 al mes. En diciembre recibo una prima de 2.000.000."
+                placeholder={t(
+                  'Example: I am a software developer and I earn 4,200,000 a month. In December I receive a bonus of 2,000,000.',
+                )}
                 context={{
                   occupation: draft.occupation,
                   monthly_income: draft.monthly_income,
@@ -920,7 +964,7 @@ export function GuidePage() {
               <div className="grid gap-5 sm:grid-cols-2">
                 <div className="sm:col-span-2">
                   <label htmlFor="guide-occupation" className={labelClass}>
-                    Cargo / a qué te dedicas
+                    {t('Role / what you do')}
                   </label>
                   <input
                     id="guide-occupation"
@@ -929,12 +973,12 @@ export function GuidePage() {
                       mutateDraft((current) => ({ ...current, occupation: event.target.value }))
                     }
                     className={inputClass}
-                    placeholder="Desarrollador de software, docente, emprendedor…"
+                    placeholder={t('Software developer, teacher, entrepreneur…')}
                   />
                 </div>
                 <div>
                   <label htmlFor="guide-income" className={labelClass}>
-                    Salario o ingreso neto mensual ({currency})
+                    {t('Salary or monthly net income ({currency})', { currency })}
                   </label>
                   <input
                     id="guide-income"
@@ -949,12 +993,14 @@ export function GuidePage() {
                     placeholder="4200000"
                   />
                   <p className={helperClass}>
-                    Monto neto que recibes al mes. Si te pagan por quincena, suma las dos quincenas.
+                    {t(
+                      'Net amount you receive per month. If you are paid biweekly, add both paychecks.',
+                    )}
                   </p>
                 </div>
                 <div>
                   <label htmlFor="guide-extra-income" className={labelClass}>
-                    Ingresos extraordinarios próximos (opcional)
+                    {t('Upcoming extraordinary income (optional)')}
                   </label>
                   <input
                     id="guide-extra-income"
@@ -971,7 +1017,9 @@ export function GuidePage() {
                     className={inputClass}
                     placeholder="0"
                   />
-                  <p className={helperClass}>Primas, bonos o ingresos que no se repiten cada mes.</p>
+                  <p className={helperClass}>
+                    {t('Bonuses or income that does not repeat every month.')}
+                  </p>
                 </div>
               </div>
             </div>
@@ -980,13 +1028,16 @@ export function GuidePage() {
           {draft.step === 1 ? (
             <div className="mt-5 space-y-5">
               <p className="text-sm leading-6 text-muted">
-                Anota tus gastos mensuales con el nombre y el monto. Mientras más detallados, mejor
-                será el cálculo de tu flujo libre.
+                {t(
+                  'List your monthly expenses with a name and amount. The more detailed they are, the better your free cash flow calculation will be.',
+                )}
               </p>
 
               <AiAssistBox
                 section="expenses"
-                placeholder="Ejemplo: arriendo 1.100.000, servicios 320.000, mercado 650.000, transporte 250.000 y ocio 150.000."
+                placeholder={t(
+                  'Example: rent 1,100,000, utilities 320,000, groceries 650,000, transport 250,000 and leisure 150,000.',
+                )}
                 context={{
                   fixed_expenses: draft.expenses,
                   no_fixed_expenses: draft.no_fixed_expenses,
@@ -1008,13 +1059,13 @@ export function GuidePage() {
                   }
                   className="h-4 w-4 rounded border-line-strong accent-brand"
                 />
-                No tengo gastos fijos mensuales
+                {t('I have no fixed monthly expenses')}
               </label>
 
               {!draft.no_fixed_expenses ? (
                 <>
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-medium text-muted">Agregar rápido:</span>
+                    <span className="text-xs font-medium text-muted">{t('Quick add:')}</span>
                     {quickExpenses.map((suggestion) => (
                       <button
                         key={suggestion.name}
@@ -1023,27 +1074,27 @@ export function GuidePage() {
                           mutateDraft((current) => ({
                             ...current,
                             expenses: mergeExpenses(current.expenses, [
-                              { name: suggestion.name, monthly_limit: suggestion.amount },
+                              { name: t(suggestion.name), monthly_limit: suggestion.amount },
                             ]),
                           }))
                         }
                         className="rounded-full border border-line bg-paper px-2.5 py-1 text-xs text-ink-soft transition-colors hover:border-brand/40 hover:text-brand"
                       >
-                        + {suggestion.name}
+                        + {t(suggestion.name)}
                       </button>
                     ))}
                   </div>
 
                   {draft.expenses.length === 0 ? (
                     <p className="rounded-lg border border-dashed border-line-strong px-4 py-5 text-center text-sm text-muted">
-                      Aún no hay gastos. Agrega uno o escríbelos en el ayudante de IA.
+                      {t('No expenses yet. Add one or write them in the AI assistant.')}
                     </p>
                   ) : (
                     <ul className="space-y-2">
                       {draft.expenses.map((expense, index) => (
                         <li key={`expense-${index}`} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_11rem_auto]">
                           <input
-                            aria-label={`Nombre del gasto ${index + 1}`}
+                            aria-label={t('Expense name {index}', { index: index + 1 })}
                             value={expense.name}
                             onChange={(event) =>
                               mutateDraft((current) => ({
@@ -1054,10 +1105,10 @@ export function GuidePage() {
                               }))
                             }
                             className={inputClass}
-                            placeholder="Arriendo, servicios, mercado…"
+                            placeholder={t('Rent, utilities, groceries…')}
                           />
                           <input
-                            aria-label={`Monto mensual del gasto ${index + 1}`}
+                            aria-label={t('Monthly expense amount {index}', { index: index + 1 })}
                             type="number"
                             min={0}
                             step="0.01"
@@ -1073,7 +1124,7 @@ export function GuidePage() {
                               }))
                             }
                             className={inputClass}
-                            placeholder="Monto mensual"
+                            placeholder={t('Monthly amount')}
                           />
                           <button
                             type="button"
@@ -1083,10 +1134,10 @@ export function GuidePage() {
                                 expenses: current.expenses.filter((_, position) => position !== index),
                               }))
                             }
-                            aria-label={`Quitar ${expense.name || 'gasto'}`}
+                            aria-label={t('Remove {name}', { name: expense.name || t('expense') })}
                             className={`${secondaryButtonClass} px-3`}
                           >
-                            Quitar
+                            {t('Remove')}
                           </button>
                         </li>
                       ))}
@@ -1104,18 +1155,19 @@ export function GuidePage() {
                       }
                       className={secondaryButtonClass}
                     >
-                      + Agregar gasto
+                      {t('+ Add expense')}
                     </button>
                     <p className="text-sm text-muted">
-                      Total mensual:{' '}
+                      {t('Monthly total:')}{' '}
                       <strong className="tabular-nums text-ink">{formatMoney(expenseTotal, currency)}</strong>
                     </p>
                   </div>
                 </>
               ) : (
                 <p className="rounded-lg bg-paper px-4 py-3 text-sm text-muted">
-                  Marcaste que no tienes gastos fijos. Continuarás sin categorías de gasto en tu
-                  presupuesto inicial.
+                  {t(
+                    'You marked that you have no fixed expenses. You will continue without expense categories in your initial budget.',
+                  )}
                 </p>
               )}
             </div>
@@ -1124,14 +1176,18 @@ export function GuidePage() {
           {draft.step === 2 ? (
             <div className="mt-5 space-y-5">
               <p className="text-sm leading-6 text-muted">
-                Registra cada deuda: a quién le debes, saldo total, tasa de interés EA si la conoces y
-                cuota mínima mensual. Si la deuda es una <strong>tarjeta de crédito</strong>, márcala
-                para poder usarla como medio de pago y registrar compras en cuotas.
+                {t(
+                  'Record each debt: who you owe, total balance, EA interest rate if you know it, and minimum monthly payment. If the debt is a',
+                )}{' '}
+                <strong>{t('credit card')}</strong>
+                {t(', mark it so you can use it as a payment method and record installment purchases.')}
               </p>
 
               <AiAssistBox
                 section="debts"
-                placeholder="Ejemplo: tarjeta Nu con 3.500.000 al 28,5% EA, cuota mínima 350.000 y cupo de 6.000.000. Le debo 1.000.000 a mi mamá sin intereses y sin cuota fija."
+                placeholder={t(
+                  'Example: Nu card with 3,500,000 at 28.5% EA, minimum payment 350,000 and credit limit of 6,000,000. I owe my mom 1,000,000 with no interest and no fixed payment.',
+                )}
                 context={{
                   no_debts: draft.no_debts,
                   debts: draft.debts.map((debt) => ({
@@ -1158,14 +1214,14 @@ export function GuidePage() {
                   }
                   className="h-4 w-4 rounded border-line-strong accent-brand"
                 />
-                No tengo deudas
+                {t('I have no debts')}
               </label>
 
               {!draft.no_debts ? (
                 <>
                   {draft.debts.length === 0 ? (
                     <p className="rounded-lg border border-dashed border-line-strong px-4 py-5 text-center text-sm text-muted">
-                      Aún no hay deudas. Agrega una o descríbelas en el ayudante de IA.
+                      {t('No debts yet. Add one or describe them in the AI assistant.')}
                     </p>
                   ) : (
                     <ul className="space-y-4">
@@ -1173,7 +1229,7 @@ export function GuidePage() {
                         <li key={`debt-${index}`} className="rounded-xl border border-line p-4">
                           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                             <div className="sm:col-span-2 lg:col-span-1">
-                              <label className={labelClass}>Entidad o persona</label>
+                              <label className={labelClass}>{t('Institution or person')}</label>
                               <input
                                 value={debt.name}
                                 onChange={(event) =>
@@ -1185,11 +1241,11 @@ export function GuidePage() {
                                   }))
                                 }
                                 className={inputClass}
-                                placeholder="Tarjeta Nu, Banco X, Mamá…"
+                                placeholder={t('Nu card, Bank X, Mom…')}
                               />
                             </div>
                             <div>
-                              <label className={labelClass}>Tipo de acreedor</label>
+                              <label className={labelClass}>{t('Creditor type')}</label>
                               <select
                                 value={debt.creditor_type}
                                 onChange={(event) =>
@@ -1212,7 +1268,9 @@ export function GuidePage() {
                               </select>
                             </div>
                             <div>
-                              <label className={labelClass}>Saldo total ({currency})</label>
+                              <label className={labelClass}>
+                                {t('Total balance ({currency})', { currency })}
+                              </label>
                               <input
                                 type="number"
                                 min={0}
@@ -1232,7 +1290,7 @@ export function GuidePage() {
                               />
                             </div>
                             <div>
-                              <label className={labelClass}>Tasa de interés EA (%)</label>
+                              <label className={labelClass}>{t('EA interest rate (%)')}</label>
                               <input
                                 type="number"
                                 min={0}
@@ -1251,7 +1309,7 @@ export function GuidePage() {
                                   }))
                                 }
                                 className={`${inputClass} disabled:bg-paper disabled:text-muted`}
-                                placeholder="Ej. 28.5"
+                                placeholder={t('E.g. 28.5')}
                               />
                               <label className="mt-2 flex items-center gap-2 text-xs text-ink-soft">
                                 <input
@@ -1269,11 +1327,13 @@ export function GuidePage() {
                                   }
                                   className="h-3.5 w-3.5 rounded border-line-strong accent-brand"
                                 />
-                                No conozco la tasa
+                                {t("I don't know the rate")}
                               </label>
                             </div>
                             <div>
-                              <label className={labelClass}>Cuota mínima mensual ({currency})</label>
+                              <label className={labelClass}>
+                                {t('Minimum monthly payment ({currency})', { currency })}
+                              </label>
                               <input
                                 type="number"
                                 min={0}
@@ -1291,7 +1351,7 @@ export function GuidePage() {
                                   }))
                                 }
                                 className={`${inputClass} disabled:bg-paper disabled:text-muted`}
-                                placeholder="Ej. 350000"
+                                placeholder={t('E.g. 350000')}
                               />
                               <label className="mt-2 flex items-center gap-2 text-xs text-ink-soft">
                                 <input
@@ -1309,11 +1369,11 @@ export function GuidePage() {
                                   }
                                   className="h-3.5 w-3.5 rounded border-line-strong accent-brand"
                                 />
-                                Sin cuota fija
+                                {t('No fixed payment')}
                               </label>
                             </div>
                             <div>
-                              <label className={labelClass}>Estrés emocional (1–5)</label>
+                              <label className={labelClass}>{t('Emotional stress (1–5)')}</label>
                               <select
                                 value={debt.emotional_stress_level}
                                 onChange={(event) =>
@@ -1333,7 +1393,7 @@ export function GuidePage() {
                               >
                                 {[1, 2, 3, 4, 5].map((level) => (
                                   <option key={level} value={level}>
-                                    {level} {level === 1 ? '· Tranquilo' : level === 5 ? '· Muy estresante' : ''}
+                                    {level} {level === 1 ? t('· Calm') : level === 5 ? t('· Very stressful') : ''}
                                   </option>
                                 ))}
                               </select>
@@ -1357,13 +1417,13 @@ export function GuidePage() {
                                 }
                                 className="h-4 w-4 rounded border-line-strong accent-brand"
                               />
-                              Es tarjeta de crédito (usar para pagar)
+                              {t('It is a credit card (use for payments)')}
                             </label>
 
                             {debt.is_credit_card ? (
                               <div className="flex items-center gap-2">
                                 <label htmlFor={`credit-limit-${index}`} className="text-xs text-muted">
-                                  Cupo total ({currency})
+                                  {t('Total credit limit ({currency})', { currency })}
                                 </label>
                                 <input
                                   id={`credit-limit-${index}`}
@@ -1382,7 +1442,7 @@ export function GuidePage() {
                                     }))
                                   }
                                   className={`${inputClass} w-36`}
-                                  placeholder="Opcional"
+                                  placeholder={t('Optional')}
                                 />
                               </div>
                             ) : null}
@@ -1403,7 +1463,7 @@ export function GuidePage() {
                                 }
                                 className="h-4 w-4 rounded border-line-strong accent-brand"
                               />
-                              Mantener producto al pagar
+                              {t('Keep product after paying off')}
                             </label>
 
                             <button
@@ -1416,7 +1476,7 @@ export function GuidePage() {
                               }
                               className={`${secondaryButtonClass} ml-auto px-3 py-1.5 text-xs`}
                             >
-                              Quitar deuda
+                              {t('Remove debt')}
                             </button>
                           </div>
                         </li>
@@ -1432,18 +1492,19 @@ export function GuidePage() {
                       }
                       className={secondaryButtonClass}
                     >
-                      + Agregar deuda
+                      {t('+ Add debt')}
                     </button>
                     <p className="text-sm text-muted">
-                      Total adeudado:{' '}
+                      {t('Total owed:')}{' '}
                       <strong className="tabular-nums text-ink">{formatMoney(debtTotal, currency)}</strong>
                     </p>
                   </div>
                 </>
               ) : (
                 <p className="rounded-lg bg-paper px-4 py-3 text-sm text-muted">
-                  Marcaste que no tienes deudas. Tu perfil seguirá sin obligaciones y podrás enfocarte
-                  en ahorro y control de gastos.
+                  {t(
+                    'You marked that you have no debts. Your profile will continue without obligations and you can focus on savings and spending control.',
+                  )}
                 </p>
               )}
             </div>
@@ -1452,14 +1513,16 @@ export function GuidePage() {
           {draft.step === 3 ? (
             <div className="mt-5 space-y-5">
               <p className="text-sm leading-6 text-muted">
-                ¿Cuánto dinero tienes disponible hoy y dónde? Agrega tus cuentas bancarias, ahorros o
-                efectivo con su saldo actual. Las tarjetas de crédito ya quedaron vinculadas en el paso
-                de deudas.
+                {t(
+                  'How much money do you have available today and where? Add your bank accounts, savings or cash with their current balance. Credit cards are already linked in the debts step.',
+                )}
               </p>
 
               <AiAssistBox
                 section="accounts"
-                placeholder="Ejemplo: tengo 800.000 en mi cuenta de nómina del Banco X y 200.000 en efectivo."
+                placeholder={t(
+                  'Example: I have 800,000 in my payroll account at Bank X and 200,000 in cash.',
+                )}
                 context={{ accounts: draft.accounts }}
                 history={draft.aiHistory?.accounts ?? []}
                 onExtract={applyAi}
@@ -1468,15 +1531,16 @@ export function GuidePage() {
 
               {draft.accounts.length === 0 ? (
                 <p className="rounded-lg border border-dashed border-line-strong px-4 py-5 text-center text-sm text-muted">
-                  Aún no hay cuentas. Agrega una o usa el botón de abajo si hoy no tienes dinero
-                  disponible.
+                  {t(
+                    'No accounts yet. Add one or use the button below if you have no available money today.',
+                  )}
                 </p>
               ) : (
                 <ul className="space-y-2">
                   {draft.accounts.map((account, index) => (
                     <li key={`account-${index}`} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_10rem_10rem_auto]">
                       <input
-                        aria-label={`Nombre de la cuenta ${index + 1}`}
+                        aria-label={t('Account name {index}', { index: index + 1 })}
                         value={account.name}
                         onChange={(event) =>
                           mutateDraft((current) => ({
@@ -1487,10 +1551,10 @@ export function GuidePage() {
                           }))
                         }
                         className={inputClass}
-                        placeholder="Cuenta nómina, efectivo…"
+                        placeholder={t('Payroll account, cash…')}
                       />
                       <select
-                        aria-label={`Tipo de la cuenta ${index + 1}`}
+                        aria-label={t('Account type {index}', { index: index + 1 })}
                         value={account.type}
                         onChange={(event) =>
                           mutateDraft((current) => ({
@@ -1506,12 +1570,12 @@ export function GuidePage() {
                       >
                         {accountTypeOptions.map((option) => (
                           <option key={option.value} value={option.value}>
-                            {option.label}
+                            {t(option.label)}
                           </option>
                         ))}
                       </select>
                       <input
-                        aria-label={`Saldo de la cuenta ${index + 1}`}
+                        aria-label={t('Account balance {index}', { index: index + 1 })}
                         type="number"
                         min={0}
                         step="0.01"
@@ -1525,7 +1589,7 @@ export function GuidePage() {
                           }))
                         }
                         className={inputClass}
-                        placeholder="Saldo"
+                        placeholder={t('Balance')}
                       />
                       <button
                         type="button"
@@ -1535,10 +1599,10 @@ export function GuidePage() {
                             accounts: current.accounts.filter((_, position) => position !== index),
                           }))
                         }
-                        aria-label={`Quitar ${account.name || 'cuenta'}`}
+                        aria-label={t('Remove {name}', { name: account.name || t('account') })}
                         className={`${secondaryButtonClass} px-3`}
                       >
-                        Quitar
+                        {t('Remove')}
                       </button>
                     </li>
                   ))}
@@ -1557,23 +1621,23 @@ export function GuidePage() {
                     }
                     className={secondaryButtonClass}
                   >
-                    + Agregar cuenta
+                    {t('+ Add account')}
                   </button>
                   <button
                     type="button"
                     onClick={() =>
                       mutateDraft((current) => ({
                         ...current,
-                        accounts: [{ name: 'Efectivo', type: 'cash', balance: '0.00' }],
+                        accounts: [{ name: t('Cash'), type: 'cash', balance: '0.00' }],
                       }))
                     }
                     className={secondaryButtonClass}
                   >
-                    No tengo dinero disponible
+                    {t('I have no available money')}
                   </button>
                 </div>
                 <p className="text-sm text-muted">
-                  Disponible:{' '}
+                  {t('Available:')}{' '}
                   <strong className="tabular-nums text-ink">{formatMoney(accountsTotal, currency)}</strong>
                 </p>
               </div>
@@ -1583,14 +1647,16 @@ export function GuidePage() {
           {draft.step === 4 ? (
             <div className="mt-5 space-y-5">
               <p className="text-sm leading-6 text-muted">
-                Configura tu check mensual rápido: recibos, servicios, suscripciones y cuotas. Cada mes
-                podrás marcarlos como pagados en Finanzas; si eliges tarjeta de crédito, solo se pedirá
-                el número de cuotas y se sumará a la deuda de esa tarjeta.
+                {t(
+                  'Set up your quick monthly check: bills, utilities, subscriptions and installments. Each month you can mark them as paid in Finance; if you choose a credit card, only the number of installments will be asked and it will be added to the debt on that card.',
+                )}
               </p>
 
               <AiAssistBox
                 section="payments"
-                placeholder="Ejemplo: pago agua, luz e internet, cada uno 100.000 desde mi cuenta; la suscripción de música son 45.000 con la tarjeta Nu a 1 cuota; y la cuota del crédito del carro son 800.000."
+                placeholder={t(
+                  'Example: I pay water, electricity and internet, 100,000 each from my account; the music subscription is 45,000 on the Nu card in 1 installment; and the car loan payment is 800,000.',
+                )}
                 context={{
                   accounts: accountNames,
                   cards: cardNames,
@@ -1612,7 +1678,7 @@ export function GuidePage() {
               />
 
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-medium text-muted">Agregar rápido:</span>
+                <span className="text-xs font-medium text-muted">{t('Quick add:')}</span>
                 {quickPayments.map((suggestion) => (
                   <button
                     key={suggestion.name}
@@ -1624,7 +1690,7 @@ export function GuidePage() {
                           ...current.payments,
                           {
                             ...newPayment(current.accounts[0]?.name.trim() ?? ''),
-                            name: suggestion.name,
+                            name: t(suggestion.name),
                             amount: suggestion.amount,
                           },
                         ],
@@ -1632,7 +1698,7 @@ export function GuidePage() {
                     }
                     className="rounded-full border border-line bg-paper px-2.5 py-1 text-xs text-ink-soft transition-colors hover:border-brand/40 hover:text-brand"
                   >
-                    + {suggestion.name}
+                    + {t(suggestion.name)}
                   </button>
                 ))}
                 {!draft.no_debts && draft.debts.some((debt) => Number(debt.min_payment) > 0) ? (
@@ -1650,12 +1716,12 @@ export function GuidePage() {
                                 !current.payments.some(
                                   (payment) =>
                                     payment.name.trim().toLowerCase() ===
-                                    `Cuota ${debt.name.trim()}`.toLowerCase(),
+                                    t('Installment {name}', { name: debt.name.trim() }).toLowerCase(),
                                 ),
                             )
                             .map((debt) => ({
                               ...newPayment(current.accounts[0]?.name.trim() ?? ''),
-                              name: `Cuota ${debt.name.trim()}`,
+                              name: t('Installment {name}', { name: debt.name.trim() }),
                               amount: debt.min_payment,
                               type: 'debt_payment' as const,
                               payment_method: 'account' as const,
@@ -1666,15 +1732,16 @@ export function GuidePage() {
                     }
                     className="rounded-full border border-brand/30 bg-brand-soft px-2.5 py-1 text-xs font-medium text-brand transition-colors hover:bg-brand-soft/70"
                   >
-                    + Cuotas de mis deudas
+                    {t('+ My debt payments')}
                   </button>
                 ) : null}
               </div>
 
               {draft.payments.length === 0 ? (
                 <p className="rounded-lg border border-dashed border-line-strong px-4 py-5 text-center text-sm text-muted">
-                  Puedes continuar sin pagos recurrentes y agregarlos después desde Finanzas, o
-                  agrega tus recibos y suscripciones aquí.
+                  {t(
+                    'You can continue without recurring payments and add them later from Finance, or add your bills and subscriptions here.',
+                  )}
                 </p>
               ) : (
                 <ul className="space-y-3">
@@ -1682,7 +1749,7 @@ export function GuidePage() {
                     <li key={payment.key} className="rounded-xl border border-line p-4">
                       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                         <div>
-                          <label className={labelClass}>Concepto</label>
+                          <label className={labelClass}>{t('Description')}</label>
                           <input
                             value={payment.name}
                             onChange={(event) =>
@@ -1694,11 +1761,13 @@ export function GuidePage() {
                               }))
                             }
                             className={inputClass}
-                            placeholder="Agua, Luz, Internet, Arriendo…"
+                            placeholder={t('Water, Electricity, Internet, Rent…')}
                           />
                         </div>
                         <div>
-                          <label className={labelClass}>Monto mensual ({currency})</label>
+                          <label className={labelClass}>
+                            {t('Monthly amount ({currency})', { currency })}
+                          </label>
                           <input
                             type="number"
                             min={0}
@@ -1717,7 +1786,7 @@ export function GuidePage() {
                           />
                         </div>
                         <div>
-                          <label className={labelClass}>Tipo</label>
+                          <label className={labelClass}>{t('Type')}</label>
                           <select
                             value={payment.type}
                             onChange={(event) => {
@@ -1741,13 +1810,13 @@ export function GuidePage() {
                             }}
                             className={inputClass}
                           >
-                            <option value="expense">Gasto / recibo</option>
-                            <option value="debt_payment">Cuota de deuda</option>
+                            <option value="expense">{t('Expense / bill')}</option>
+                            <option value="debt_payment">{t('Debt payment')}</option>
                           </select>
                         </div>
                         {payment.type === 'debt_payment' ? (
                           <div>
-                            <label className={labelClass}>Deuda</label>
+                            <label className={labelClass}>{t('Debt')}</label>
                             <select
                               value={payment.debt_name}
                               onChange={(event) =>
@@ -1762,7 +1831,7 @@ export function GuidePage() {
                               }
                               className={inputClass}
                             >
-                              <option value="">Selecciona</option>
+                              <option value="">{t('Select')}</option>
                               {allDebtNames.map((name) => (
                                 <option key={name} value={name}>
                                   {name}
@@ -1773,7 +1842,7 @@ export function GuidePage() {
                         ) : (
                           <>
                             <div>
-                              <label className={labelClass}>Medio de pago</label>
+                              <label className={labelClass}>{t('Payment method')}</label>
                               <select
                                 value={payment.payment_method}
                                 onChange={(event) => {
@@ -1800,14 +1869,14 @@ export function GuidePage() {
                                 }}
                                 className={inputClass}
                               >
-                                <option value="account">Cuenta / efectivo</option>
-                                <option value="credit_card">Tarjeta de crédito</option>
+                                <option value="account">{t('Account / cash')}</option>
+                                <option value="credit_card">{t('Credit card')}</option>
                               </select>
                             </div>
                             {payment.payment_method === 'credit_card' ? (
                               <div className="grid grid-cols-2 gap-2 lg:col-span-2">
                                 <div>
-                                  <label className={labelClass}>Tarjeta</label>
+                                  <label className={labelClass}>{t('Card')}</label>
                                   <select
                                     value={payment.card_name}
                                     onChange={(event) =>
@@ -1823,7 +1892,7 @@ export function GuidePage() {
                                     className={inputClass}
                                   >
                                     <option value="">
-                                      {cardNames.length === 0 ? 'Sin tarjetas' : 'Selecciona'}
+                                      {cardNames.length === 0 ? t('No cards') : t('Select')}
                                     </option>
                                     {cardNames.map((name) => (
                                       <option key={name} value={name}>
@@ -1833,7 +1902,7 @@ export function GuidePage() {
                                   </select>
                                 </div>
                                 <div>
-                                  <label className={labelClass}>Cuotas</label>
+                                  <label className={labelClass}>{t('Installments')}</label>
                                   <input
                                     type="number"
                                     min={1}
@@ -1865,7 +1934,7 @@ export function GuidePage() {
                         <div className="flex flex-wrap items-end gap-3">
                           {payment.type === 'debt_payment' || payment.payment_method === 'account' ? (
                             <div>
-                              <label className={`${labelClass} text-xs`}>Cuenta de pago</label>
+                              <label className={`${labelClass} text-xs`}>{t('Payment account')}</label>
                               <select
                                 value={payment.account_name}
                                 onChange={(event) =>
@@ -1880,7 +1949,7 @@ export function GuidePage() {
                                 }
                                 className={`${inputClass} w-56`}
                               >
-                                <option value="">Selecciona</option>
+                                <option value="">{t('Select')}</option>
                                 {accountNames.map((name) => (
                                   <option key={name} value={name}>
                                     {name}
@@ -1890,7 +1959,7 @@ export function GuidePage() {
                             </div>
                           ) : null}
                           <div>
-                            <label className={`${labelClass} text-xs`}>Día del mes (opcional)</label>
+                            <label className={`${labelClass} text-xs`}>{t('Day of month (optional)')}</label>
                             <input
                               type="number"
                               min={1}
@@ -1919,7 +1988,7 @@ export function GuidePage() {
                           }
                           className={`${secondaryButtonClass} px-3 py-2 text-xs`}
                         >
-                          Quitar pago
+                          {t('Remove payment')}
                         </button>
                       </div>
                     </li>
@@ -1938,10 +2007,10 @@ export function GuidePage() {
                   }
                   className={secondaryButtonClass}
                 >
-                  + Agregar pago mensual
+                  {t('+ Add monthly payment')}
                 </button>
                 <p className="text-sm text-muted">
-                  Total mensual:{' '}
+                  {t('Monthly total:')}{' '}
                   <strong className="tabular-nums text-ink">{formatMoney(paymentsTotal, currency)}</strong>
                 </p>
               </div>
@@ -1951,103 +2020,148 @@ export function GuidePage() {
           {draft.step === 5 ? (
             <div className="mt-5 space-y-6">
               <p className="text-sm leading-6 text-muted">
-                Revisa cada sección. Si algo cambió, edita ese paso y vuelve para recalcular la
-                recomendación. Al cargar tu perfil se crearán tus cuentas, presupuestos, deudas,
-                tarjetas, pagos mensuales y el historial del asesor.
+                {t(
+                  'Review each section. If something changed, edit that step and come back to recalculate the recommendation. Loading your profile will create your accounts, budgets, debts, cards, monthly payments and advisor history.',
+                )}
               </p>
 
               <div className="grid gap-4 md:grid-cols-2">
                 <SummaryCard
-                  title="Ingresos"
+                  title={t('Income')}
                   onEdit={() => goToStep(0)}
                   lines={[
-                    `Cargo: ${draft.occupation || '—'}`,
-                    `Ingreso mensual: ${formatMoney(draft.monthly_income || '0', currency)}`,
-                    `Extraordinario: ${formatMoney(draft.extraordinary_income || '0', currency)}`,
+                    t('Role: {value}', { value: draft.occupation || '—' }),
+                    t('Monthly income: {amount}', {
+                      amount: formatMoney(draft.monthly_income || '0', currency),
+                    }),
+                    t('Extraordinary: {amount}', {
+                      amount: formatMoney(draft.extraordinary_income || '0', currency),
+                    }),
                   ]}
                 />
                 <SummaryCard
-                  title="Gastos mensuales"
+                  title={t('Monthly expenses')}
                   onEdit={() => goToStep(1)}
                   lines={
                     draft.no_fixed_expenses
-                      ? ['Sin gastos fijos']
+                      ? [t('No fixed expenses')]
                       : draft.expenses.length === 0
-                        ? ['Sin gastos registrados']
+                        ? [t('No expenses recorded')]
                         : [
-                            ...draft.expenses.map(
-                              (expense) =>
-                                `${expense.name}: ${formatMoney(expense.monthly_limit || '0', currency)}`,
+                            ...draft.expenses.map((expense) =>
+                              t('{name}: {amount}', {
+                                name: expense.name,
+                                amount: formatMoney(expense.monthly_limit || '0', currency),
+                              }),
                             ),
-                            `Total: ${formatMoney(expenseTotal, currency)}`,
+                            t('Total: {amount}', {
+                              amount: formatMoney(expenseTotal, currency),
+                            }),
                           ]
                   }
                 />
                 <SummaryCard
-                  title="Deudas"
+                  title={t('Debts')}
                   onEdit={() => goToStep(2)}
                   lines={
                     draft.no_debts
-                      ? ['Sin deudas']
+                      ? [t('No debts')]
                       : draft.debts.length === 0
-                        ? ['Sin deudas registradas']
+                        ? [t('No debts recorded')]
                         : [
-                            ...draft.debts.map(
-                              (debt) =>
-                                `${debt.name}${debt.is_credit_card ? ' (tarjeta)' : ''}: ${formatMoney(
-                                  debt.current_balance || '0',
-                                  currency,
-                                )} · ${
-                                  debt.interest_unknown ? 'tasa n/d' : `${debt.interest_rate_ea}% EA`
-                                } · cuota ${
-                                  debt.no_min_payment
-                                    ? 'sin fija'
-                                    : formatMoney(debt.min_payment || '0', currency)
-                                }${
-                                  debt.is_credit_card && debt.credit_limit
-                                    ? ` · cupo ${formatMoney(debt.credit_limit, currency)}`
-                                    : ''
-                                }`,
-                            ),
-                            `Total adeudado: ${formatMoney(debtTotal, currency)}`,
+                            ...draft.debts.map((debt) => {
+                              const cardSuffix = debt.is_credit_card
+                                ? ` ${t('(card)')}`
+                                : ''
+                              const rateText = debt.interest_unknown
+                                ? t('rate n/a')
+                                : `${debt.interest_rate_ea}% EA`
+                              const limitSuffix =
+                                debt.is_credit_card && debt.credit_limit
+                                  ? ` · ${t('credit limit {amount}', {
+                                      amount: formatMoney(debt.credit_limit, currency),
+                                    })}`
+                                  : ''
+                              if (debt.no_min_payment) {
+                                return t(
+                                  '{name}{card}: {balance} · {rate} · no fixed payment{limit}',
+                                  {
+                                    name: debt.name,
+                                    card: cardSuffix,
+                                    balance: formatMoney(
+                                      debt.current_balance || '0',
+                                      currency,
+                                    ),
+                                    rate: rateText,
+                                    limit: limitSuffix,
+                                  },
+                                )
+                              }
+                              return t(
+                                '{name}{card}: {balance} · {rate} · payment {amount}{limit}',
+                                {
+                                  name: debt.name,
+                                  card: cardSuffix,
+                                  balance: formatMoney(debt.current_balance || '0', currency),
+                                  rate: rateText,
+                                  amount: formatMoney(debt.min_payment || '0', currency),
+                                  limit: limitSuffix,
+                                },
+                              )
+                            }),
+                            t('Total owed: {amount}', {
+                              amount: formatMoney(debtTotal, currency),
+                            }),
                           ]
                   }
                 />
                 <SummaryCard
-                  title="Dinero disponible"
+                  title={t('Available money')}
                   onEdit={() => goToStep(3)}
                   lines={
                     draft.accounts.length === 0
-                      ? ['Sin cuentas registradas']
+                      ? [t('No accounts recorded')]
                       : [
-                          ...draft.accounts.map(
-                            (account) =>
-                              `${account.name} (${account.type}): ${formatMoney(
-                                account.balance || '0',
-                                currency,
-                              )}`,
-                          ),
-                          `Total: ${formatMoney(accountsTotal, currency)}`,
+                          ...draft.accounts.map((account) => {
+                            const typeLabel =
+                              account.type === 'checking'
+                                ? t('Bank account')
+                                : account.type === 'savings'
+                                  ? t('Savings')
+                                  : t('Cash')
+                            return `${account.name} (${typeLabel}): ${formatMoney(
+                              account.balance || '0',
+                              currency,
+                            )}`
+                          }),
+                          t('Total: {amount}', {
+                            amount: formatMoney(accountsTotal, currency),
+                          }),
                         ]
                   }
                 />
                 <SummaryCard
-                  title="Pagos mensuales"
+                  title={t('Monthly payments')}
                   onEdit={() => goToStep(4)}
                   lines={
                     draft.payments.length === 0
-                      ? ['Sin pagos recurrentes configurados']
+                      ? [t('No recurring payments configured')]
                       : [
                           ...draft.payments.map((payment) => {
                             const medium =
                               payment.type === 'debt_payment'
-                                ? `cuota de ${payment.debt_name}`
+                                ? t('payment for {name}', { name: payment.debt_name })
                                 : payment.payment_method === 'credit_card'
-                                  ? `${payment.card_name} · ${payment.installments} cuota(s)`
+                                  ? t('{card} · {count} installment(s)', {
+                                      card: payment.card_name,
+                                      count: payment.installments,
+                                    })
                                   : payment.account_name
                             return `${payment.name}: ${formatMoney(payment.amount || '0', currency)} · ${medium}`
                           }),
-                          `Total: ${formatMoney(paymentsTotal, currency)}`,
+                          t('Total: {amount}', {
+                            amount: formatMoney(paymentsTotal, currency),
+                          }),
                         ]
                   }
                 />
@@ -2055,7 +2169,9 @@ export function GuidePage() {
 
               <div className="border-t border-line pt-6">
                 {recommendPending ? (
-                  <p className="text-sm text-muted">Generando tu recomendación financiera…</p>
+                  <p className="text-sm text-muted">
+                    {t('Generating your financial recommendation…')}
+                  </p>
                 ) : null}
 
                 {recommendError ? (
@@ -2066,7 +2182,7 @@ export function GuidePage() {
                       onClick={() => void generateRecommendation()}
                       className={secondaryButtonClass}
                     >
-                      Reintentar recomendación
+                      {t('Retry recommendation')}
                     </button>
                   </div>
                 ) : null}
@@ -2075,7 +2191,7 @@ export function GuidePage() {
                   <div className="space-y-5">
                     <div className="flex flex-wrap items-start justify-between gap-4">
                       <div>
-                        <p className="text-sm font-medium text-brand">Método recomendado</p>
+                        <p className="text-sm font-medium text-brand">{t('Recommended method')}</p>
                         <h3 className="mt-1 text-2xl font-semibold tracking-tight text-ink">
                           {strategyLabels[draft.recommendation.recommended_method]}
                         </h3>
@@ -2094,13 +2210,13 @@ export function GuidePage() {
                           {draft.recommendation.summary_message}
                         </p>
                         <div className="rounded-lg border border-brand/25 bg-brand-soft/50 px-4 py-3">
-                          <p className="text-xs font-medium text-brand">Por qué este método</p>
+                          <p className="text-xs font-medium text-brand">{t('Why this method')}</p>
                           <p className="mt-1 text-sm leading-6 text-ink-soft">
                             {draft.recommendation.method_reason}
                           </p>
                         </div>
                         <div className="rounded-lg border border-accent/25 bg-accent-soft/60 px-4 py-3">
-                          <p className="text-xs font-medium text-accent">Primera acción</p>
+                          <p className="text-xs font-medium text-accent">{t('First action')}</p>
                           <p className="mt-1 text-sm leading-6 text-ink-soft">
                             {draft.recommendation.first_action}
                           </p>
@@ -2109,37 +2225,37 @@ export function GuidePage() {
 
                       <dl className="grid grid-cols-2 gap-x-6 gap-y-4 rounded-lg bg-paper px-4 py-4 text-sm">
                         <div>
-                          <dt className="text-xs text-muted">Gastos fijos</dt>
+                          <dt className="text-xs text-muted">{t('Fixed expenses')}</dt>
                           <dd className="mt-1 text-lg font-semibold tabular-nums text-ink">
                             {formatMoney(draft.recommendation.metrics?.fixed_expenses ?? '0', currency)}
                           </dd>
                         </div>
                         <div>
-                          <dt className="text-xs text-muted">Cuotas mínimas</dt>
+                          <dt className="text-xs text-muted">{t('Minimum payments')}</dt>
                           <dd className="mt-1 text-lg font-semibold tabular-nums text-ink">
                             {formatMoney(draft.recommendation.metrics?.minimum_payments ?? '0', currency)}
                           </dd>
                         </div>
                         <div>
-                          <dt className="text-xs text-muted">Deuda total</dt>
+                          <dt className="text-xs text-muted">{t('Total debt')}</dt>
                           <dd className="mt-1 text-lg font-semibold tabular-nums text-ink">
                             {formatMoney(draft.recommendation.metrics?.total_debt ?? '0', currency)}
                           </dd>
                         </div>
                         <div>
-                          <dt className="text-xs text-muted">Flujo libre</dt>
+                          <dt className="text-xs text-muted">{t('Free cash flow')}</dt>
                           <dd className="mt-1 text-lg font-semibold tabular-nums text-ink">
                             {formatMoney(draft.recommendation.metrics?.free_cash_flow ?? '0', currency)}
                           </dd>
                         </div>
                         <div>
-                          <dt className="text-xs text-muted">Poder de ataque</dt>
+                          <dt className="text-xs text-muted">{t('Attack power')}</dt>
                           <dd className="mt-1 text-lg font-semibold tabular-nums text-ink">
                             {formatMoney(draft.recommendation.metrics?.attack_power ?? '0', currency)}
                           </dd>
                         </div>
                         <div>
-                          <dt className="text-xs text-muted">Pagos mensuales</dt>
+                          <dt className="text-xs text-muted">{t('Monthly payments')}</dt>
                           <dd className="mt-1 text-lg font-semibold tabular-nums text-ink">
                             {formatMoney(paymentsTotal, currency)}
                           </dd>
@@ -2154,11 +2270,12 @@ export function GuidePage() {
                         disabled={commit.isPending || draft.recommendation_stale}
                         className={primaryButtonClass}
                       >
-                        {commit.isPending ? 'Cargando tu perfil…' : 'Cargar perfil y empezar'}
+                        {commit.isPending ? t('Loading your profile…') : t('Load profile and start')}
                       </button>
                       <p className="max-w-xl text-xs leading-5 text-muted">
-                        Se guardarán tus cuentas, categorías de presupuesto, deudas y tarjetas, pagos
-                        mensuales y el análisis del asesor; luego irás a Finanzas.
+                        {t(
+                          'Your accounts, budget categories, debts and cards, monthly payments and advisor analysis will be saved; then you will go to Finance.',
+                        )}
                       </p>
                     </div>
                   </div>
@@ -2187,13 +2304,13 @@ export function GuidePage() {
                 disabled={draft.step === 0}
                 className={secondaryButtonClass}
               >
-                Atrás
+                {t('Back')}
               </button>
               <p className="text-xs text-muted">
-                El borrador se guarda automáticamente en este navegador.
+                {t('The draft is saved automatically in this browser.')}
               </p>
               <button type="button" onClick={handleNext} className={primaryButtonClass}>
-                Continuar
+                {t('Continue')}
               </button>
             </div>
           ) : null}
@@ -2212,6 +2329,8 @@ function SummaryCard({
   lines: string[]
   onEdit: () => void
 }) {
+  const { t } = useI18n()
+
   return (
     <div className="rounded-xl border border-line p-4">
       <div className="flex items-center justify-between gap-3">
@@ -2221,7 +2340,7 @@ function SummaryCard({
           onClick={onEdit}
           className="text-xs font-medium text-brand transition-colors hover:text-brand-strong focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/15"
         >
-          Editar
+          {t('Edit')}
         </button>
       </div>
       <ul className="mt-2 space-y-1.5 text-xs leading-5 text-muted">
@@ -2250,8 +2369,16 @@ function AiAssistBox({
   onExtract: (section: string, result: GuideExtractResult) => void
   onExchange: (section: string, userText: string, assistantText: string) => void
 }) {
+  const { t } = useI18n()
   const [text, setText] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const sectionLabels: Record<typeof section, string> = {
+    income: t('Income'),
+    expenses: t('Monthly expenses'),
+    debts: t('Debts'),
+    accounts: t('Available money'),
+    payments: t('Monthly payments'),
+  }
 
   const extract = useMutation({
     mutationFn: async (submittedText: string) => {
@@ -2270,7 +2397,7 @@ function AiAssistBox({
           ...result.questions.map((question) => `• ${question}`),
         ]
           .filter((part) => part !== '')
-          .join('\n') || 'Listo, revisa los campos que completé.'
+          .join('\n') || t('Done, review the fields I completed.')
 
       setError(null)
       setText('')
@@ -2299,20 +2426,24 @@ function AiAssistBox({
     <div className="rounded-xl border border-dashed border-line-strong bg-paper/70 p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <p className="text-sm font-semibold text-ink">¿Te ayudo a llenar esta sección?</p>
+          <p className="text-sm font-semibold text-ink">
+            {t('Can I help you fill in this section?')}
+          </p>
           <p className="mt-0.5 text-xs leading-5 text-muted">
-            Escríbelo como quieras y el asesor lo convierte en campos ordenados. Recuerda lo que ya
-            hablamos en esta sección para no repetir preguntas; si falta un monto, te pedirá el dato
-            exacto.
+            {t(
+              'Write it however you like and the advisor turns it into organized fields. It remembers what we already discussed in this section so it does not repeat questions; if an amount is missing, it will ask for the exact figure.',
+            )}
           </p>
         </div>
-        <Badge tone="brand">IA opcional</Badge>
+        <Badge tone="brand">{t('AI optional')}</Badge>
       </div>
 
       {history.length > 0 ? (
         <div
           className="mt-3 max-h-56 space-y-2 overflow-y-auto rounded-lg border border-line bg-surface px-3 py-2.5"
-          aria-label={`Historial de la conversación de ${section}`}
+          aria-label={t('Conversation history for {section}', {
+            section: sectionLabels[section],
+          })}
         >
           {history.map((message, index) => (
             <div
@@ -2322,7 +2453,7 @@ function AiAssistBox({
               <p
                 className={`max-w-[90%] whitespace-pre-line rounded-xl px-3 py-1.5 text-xs leading-5 ${
                   message.role === 'user'
-                    ? 'rounded-br-md bg-brand text-white'
+                    ? 'rounded-br-md bg-brand text-brand-contrast'
                     : 'rounded-bl-md border border-line bg-paper text-ink-soft'
                 }`}
               >
@@ -2340,7 +2471,7 @@ function AiAssistBox({
         onKeyDown={handleKeyDown}
         className={`${inputClass} mt-3`}
         placeholder={placeholder}
-        aria-label={`Ayuda de IA para ${section}`}
+        aria-label={t('AI help for {section}', { section: sectionLabels[section] })}
       />
       <div className="mt-2 flex flex-wrap items-center gap-3">
         <button
@@ -2349,9 +2480,11 @@ function AiAssistBox({
           disabled={extract.isPending || text.trim().length < 3}
           className={`${secondaryButtonClass} px-3 py-1.5 text-xs`}
         >
-          {extract.isPending ? 'Ordenando…' : 'Ordenar con IA'}
+          {extract.isPending ? t('Organizing…') : t('Organize with AI')}
         </button>
-        <span className="text-xs text-muted">Enter para enviar · Shift+Enter para nueva línea.</span>
+        <span className="text-xs text-muted">
+          {t('Enter to send · Shift+Enter for a new line.')}
+        </span>
       </div>
       {error ? <p className="mt-2 text-xs leading-5 text-danger">{error}</p> : null}
     </div>

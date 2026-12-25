@@ -1,5 +1,4 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
-import { AuthProvider } from './auth/AuthProvider'
 import { Layout } from './components/Layout'
 import { ProtectedRoute, SuperAdminRoute } from './components/ProtectedRoute'
 import { AdminUsersPage } from './pages/AdminUsersPage'
@@ -15,30 +14,28 @@ import { SimulatorPage } from './pages/SimulatorPage'
 
 export default function App() {
   return (
-    <AuthProvider>
-      <Routes>
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/register" element={<RegisterPage />} />
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/register" element={<RegisterPage />} />
 
-        <Route element={<ProtectedRoute />}>
-          <Route path="guia" element={<GuidePage />} />
-          <Route path="onboarding" element={<Navigate to="/guia" replace />} />
-          <Route element={<Layout />}>
-            <Route index element={<DashboardPage />} />
-            <Route path="finance" element={<FinancePage />} />
-            <Route path="simulator" element={<SimulatorPage />} />
-            <Route path="schedule" element={<SchedulePage />} />
-            <Route path="rewards" element={<RewardsPage />} />
-            <Route path="advisor" element={<Navigate to="/guia" replace />} />
-            <Route path="settings" element={<SettingsPage />} />
-            <Route element={<SuperAdminRoute />}>
-              <Route path="admin/users" element={<AdminUsersPage />} />
-            </Route>
+      <Route element={<ProtectedRoute />}>
+        <Route path="guia" element={<GuidePage />} />
+        <Route path="onboarding" element={<Navigate to="/guia" replace />} />
+        <Route element={<Layout />}>
+          <Route index element={<DashboardPage />} />
+          <Route path="finance" element={<FinancePage />} />
+          <Route path="simulator" element={<SimulatorPage />} />
+          <Route path="schedule" element={<SchedulePage />} />
+          <Route path="rewards" element={<RewardsPage />} />
+          <Route path="advisor" element={<Navigate to="/guia" replace />} />
+          <Route path="settings" element={<SettingsPage />} />
+          <Route element={<SuperAdminRoute />}>
+            <Route path="admin/users" element={<AdminUsersPage />} />
           </Route>
         </Route>
+      </Route>
 
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-    </AuthProvider>
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
   )
 }

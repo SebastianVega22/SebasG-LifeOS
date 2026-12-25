@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
 import { api, getErrorMessage } from '../lib/api'
+import { useI18n } from '../i18n'
 import { strategyDescriptions, strategyLabels, strategyOrder } from '../lib/format'
 import {
   errorClass,
@@ -46,6 +47,7 @@ function Section({ title, description, children }: SectionProps) {
 }
 
 export function SettingsPage() {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const [form, setForm] = useState<UserSettings | null>(null)
 
@@ -74,7 +76,7 @@ export function SettingsPage() {
   })
 
   if (query.isLoading || !form) {
-    return <p className="text-sm text-muted">Loading settings…</p>
+    return <p className="text-sm text-muted">{t('Loading settings…')}</p>
   }
 
   if (query.isError) {
@@ -105,25 +107,26 @@ export function SettingsPage() {
     <form onSubmit={handleSubmit} className="space-y-6">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-sm font-medium text-brand">Settings</p>
+          <p className="text-sm font-medium text-brand">{t('Settings')}</p>
           <h1 className="mt-1 text-balance text-3xl font-semibold tracking-tight text-ink">
-            Your rules, in one place.
+            {t('Your rules, in one place.')}
           </h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-muted">
-            These values drive the finance engine, the gamified calendar and the rewards store.
-            Change them whenever your reality changes.
+            {t(
+              'These values drive the finance engine, the gamified calendar and the rewards store. Change them whenever your reality changes.',
+            )}
           </p>
         </div>
       </header>
 
       <Section
-        title="Money & income"
-        description="The baseline LifeOS uses to read your cash flow."
+        title={t('Money & income')}
+        description={t('The baseline LifeOS uses to read your cash flow.')}
       >
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
           <div>
             <label htmlFor="occupation" className={labelClass}>
-              Occupation
+              {t('Occupation')}
             </label>
             <input
               id="occupation"
@@ -132,14 +135,14 @@ export function SettingsPage() {
               value={form.occupation ?? ''}
               onChange={(event) => update('occupation', event.target.value)}
               className={inputClass}
-              placeholder="Software engineer"
+              placeholder={t('Software engineer')}
             />
-            <p className={helperClass}>What you do for a living.</p>
+            <p className={helperClass}>{t('What you do for a living.')}</p>
           </div>
 
           <div>
             <label htmlFor="currency" className={labelClass}>
-              Currency
+              {t('Currency')}
             </label>
             <input
               id="currency"
@@ -150,12 +153,12 @@ export function SettingsPage() {
               onChange={(event) => update('currency', event.target.value.toUpperCase())}
               className={inputClass}
             />
-            <p className={helperClass}>Three-letter ISO code.</p>
+            <p className={helperClass}>{t('Three-letter ISO code.')}</p>
           </div>
 
           <div>
             <label htmlFor="income_cycle" className={labelClass}>
-              Income cycle
+              {t('Income cycle')}
             </label>
             <select
               id="income_cycle"
@@ -163,16 +166,16 @@ export function SettingsPage() {
               onChange={(event) => update('income_cycle', event.target.value as IncomeCycle)}
               className={inputClass}
             >
-              <option value="monthly">Monthly</option>
-              <option value="biweekly">Biweekly</option>
-              <option value="weekly">Weekly</option>
+              <option value="monthly">{t('Monthly')}</option>
+              <option value="biweekly">{t('Biweekly')}</option>
+              <option value="weekly">{t('Weekly')}</option>
             </select>
-            <p className={helperClass}>How often income lands.</p>
+            <p className={helperClass}>{t('How often income lands.')}</p>
           </div>
 
           <div>
             <label htmlFor="pocket_budget" className={labelClass}>
-              Pocket budget / month
+              {t('Pocket budget / month')}
             </label>
             <input
               id="pocket_budget"
@@ -183,19 +186,21 @@ export function SettingsPage() {
               onChange={(event) => update('pocket_budget', numberFrom(event))}
               className={inputClass}
             />
-            <p className={helperClass}>Personal spending cap.</p>
+            <p className={helperClass}>{t('Personal spending cap.')}</p>
           </div>
         </div>
       </Section>
 
       <Section
-        title="Debt payoff"
-        description="The active method, how windfalls are split and the parameters behind the consolidation engine."
+        title={t('Debt payoff')}
+        description={t(
+          'The active method, how windfalls are split and the parameters behind the consolidation engine.',
+        )}
       >
         <div className="grid gap-5 sm:grid-cols-3">
           <div>
             <label htmlFor="debt_strategy" className={labelClass}>
-              Strategy
+              {t('Strategy')}
             </label>
             <select
               id="debt_strategy"
@@ -214,7 +219,7 @@ export function SettingsPage() {
 
           <div>
             <label htmlFor="extra_debt" className={labelClass}>
-              Extra income to debt (%)
+              {t('Extra income to debt (%)')}
             </label>
             <input
               id="extra_debt"
@@ -230,12 +235,12 @@ export function SettingsPage() {
               }
               className={inputClass}
             />
-            <p className={helperClass}>Share of windfalls to debt.</p>
+            <p className={helperClass}>{t('Share of windfalls to debt.')}</p>
           </div>
 
           <div>
             <label htmlFor="extra_leisure" className={labelClass}>
-              Extra income to leisure (%)
+              {t('Extra income to leisure (%)')}
             </label>
             <input
               id="extra_leisure"
@@ -251,20 +256,21 @@ export function SettingsPage() {
               }
               className={inputClass}
             />
-            <p className={helperClass}>Share of windfalls to leisure.</p>
+            <p className={helperClass}>{t('Share of windfalls to leisure.')}</p>
           </div>
         </div>
 
         <div className="mt-7 border-t border-line pt-6">
-          <h3 className="text-sm font-semibold text-ink">Consolidation engine</h3>
+          <h3 className="text-sm font-semibold text-ink">{t('Consolidation engine')}</h3>
           <p className="mt-1 text-xs leading-5 text-muted">
-            Strategic consolidation only merges debts above the threshold. With a single expensive debt
-            it falls back to avalanche ordering.
+            {t(
+              'Strategic consolidation only merges debts above the threshold. With a single expensive debt it falls back to avalanche ordering.',
+            )}
           </p>
           <div className="mt-4 grid gap-5 sm:grid-cols-3">
             <div>
               <label htmlFor="consolidation_threshold" className={labelClass}>
-                Threshold rate EA (%)
+                {t('Threshold rate EA (%)')}
               </label>
               <input
                 id="consolidation_threshold"
@@ -281,11 +287,11 @@ export function SettingsPage() {
                 }
                 className={inputClass}
               />
-              <p className={helperClass}>Debts above this rate are grouped.</p>
+              <p className={helperClass}>{t('Debts above this rate are grouped.')}</p>
             </div>
             <div>
               <label htmlFor="consolidation_rate" className={labelClass}>
-                Consolidated rate EA (%)
+                {t('Consolidated rate EA (%)')}
               </label>
               <input
                 id="consolidation_rate"
@@ -302,11 +308,11 @@ export function SettingsPage() {
                 }
                 className={inputClass}
               />
-              <p className={helperClass}>Rate applied to the merged balance.</p>
+              <p className={helperClass}>{t('Rate applied to the merged balance.')}</p>
             </div>
             <div>
               <label htmlFor="max_projection_months" className={labelClass}>
-                Projection horizon (months)
+                {t('Projection horizon (months)')}
               </label>
               <input
                 id="max_projection_months"
@@ -322,21 +328,21 @@ export function SettingsPage() {
                 }
                 className={inputClass}
               />
-              <p className={helperClass}>Cap for every simulation.</p>
+              <p className={helperClass}>{t('Cap for every simulation.')}</p>
             </div>
           </div>
         </div>
       </Section>
 
       <Section
-        title="Points by difficulty"
-        description="Points awarded for each task level. Keep the ladder meaningful."
+        title={t('Points by difficulty')}
+        description={t('Points awarded for each task level. Keep the ladder meaningful.')}
       >
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
           {levelLabels.map((label, index) => (
             <div key={label}>
               <label htmlFor={`level-${index}`} className={labelClass}>
-                {label}
+                {t(label)}
               </label>
               <input
                 id={`level-${index}`}
@@ -357,18 +363,18 @@ export function SettingsPage() {
       </Section>
 
       <Section
-        title="Discipline"
-        description="The check-in window and the streak rules that protect your progress."
+        title={t('Discipline')}
+        description={t('The check-in window and the streak rules that protect your progress.')}
       >
         <div className="grid gap-8 lg:grid-cols-2">
           <div>
-            <h3 className="text-sm font-semibold text-ink">Grace window</h3>
+            <h3 className="text-sm font-semibold text-ink">{t('Grace window')}</h3>
             <p className="mt-1 text-xs leading-5 text-muted">
-              Allow checking off yesterday&apos;s tasks until a configurable time.
+              {t("Allow checking off yesterday's tasks until a configurable time.")}
             </p>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <div>
-                <span className={labelClass}>Late check-in</span>
+                <span className={labelClass}>{t('Late check-in')}</span>
                 <label className="flex items-center gap-2.5 rounded-lg border border-line bg-surface px-3.5 py-2.5 text-sm text-ink-soft">
                   <input
                     type="checkbox"
@@ -381,13 +387,13 @@ export function SettingsPage() {
                     }
                     className="h-4 w-4 rounded border-line-strong accent-brand"
                   />
-                  Enabled
+                  {t('Enabled')}
                 </label>
               </div>
 
               <div>
                 <label htmlFor="grace_until" className={labelClass}>
-                  Until
+                  {t('Until')}
                 </label>
                 <input
                   id="grace_until"
@@ -403,14 +409,14 @@ export function SettingsPage() {
           </div>
 
           <div className="lg:border-l lg:border-line lg:pl-8">
-            <h3 className="text-sm font-semibold text-ink">Streaks</h3>
+            <h3 className="text-sm font-semibold text-ink">{t('Streaks')}</h3>
             <p className="mt-1 text-xs leading-5 text-muted">
-              Minimum daily completion keeps the streak alive and unlocks the multiplier.
+              {t('Minimum daily completion keeps the streak alive and unlocks the multiplier.')}
             </p>
             <div className="mt-4 grid gap-5 sm:grid-cols-3">
               <div>
                 <label htmlFor="streak_days" className={labelClass}>
-                  Days
+                  {t('Days')}
                 </label>
                 <input
                   id="streak_days"
@@ -427,7 +433,7 @@ export function SettingsPage() {
 
               <div>
                 <label htmlFor="streak_pct" className={labelClass}>
-                  Min completion (%)
+                  {t('Min completion (%)')}
                 </label>
                 <input
                   id="streak_pct"
@@ -447,7 +453,7 @@ export function SettingsPage() {
 
               <div>
                 <label htmlFor="streak_multiplier" className={labelClass}>
-                  Multiplier
+                  {t('Multiplier')}
                 </label>
                 <input
                   id="streak_multiplier"
@@ -475,17 +481,17 @@ export function SettingsPage() {
 
       {mutation.isSuccess && (
         <p role="status" aria-live="polite" className={successClass}>
-          Settings saved.
+          {t('Settings saved.')}
         </p>
       )}
 
       <div className="sticky bottom-0 z-10 -mx-4 border-t border-line bg-paper/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-xs leading-5 text-muted">
-            Changes apply the next time your plan is recalculated.
+            {t('Changes apply the next time your plan is recalculated.')}
           </p>
           <button type="submit" disabled={mutation.isPending} className={primaryButtonClass}>
-            {mutation.isPending ? 'Saving…' : 'Save settings'}
+            {mutation.isPending ? t('Saving…') : t('Save settings')}
           </button>
         </div>
       </div>

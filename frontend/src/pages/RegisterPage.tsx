@@ -3,11 +3,13 @@ import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
 import { AuthShell } from '../components/AuthShell'
+import { useI18n } from '../i18n'
 import { getErrorMessage } from '../lib/api'
 import { errorClass, helperClass, inputClass, labelClass, primaryButtonClass } from '../lib/styles'
 
 export function RegisterPage() {
   const { user, register } = useAuth()
+  const { t } = useI18n()
   const navigate = useNavigate()
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
@@ -36,16 +38,16 @@ export function RegisterPage() {
 
   return (
     <AuthShell
-      title="Create your account"
-      subtitle="Set up your LifeOS in under a minute."
+      title={t('Create your account')}
+      subtitle={t('Set up your LifeOS in under a minute.')}
       footer={
         <>
-          Already have an account?{' '}
+          {t('Already have an account?')}{' '}
           <Link
             to="/login"
             className="font-medium text-brand transition-colors hover:text-brand-strong focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/15"
           >
-            Sign in
+            {t('Sign in')}
           </Link>
         </>
       }
@@ -53,7 +55,7 @@ export function RegisterPage() {
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label htmlFor="name" className={labelClass}>
-            Name
+            {t('Name')}
           </label>
           <input
             id="name"
@@ -70,7 +72,7 @@ export function RegisterPage() {
 
         <div>
           <label htmlFor="email" className={labelClass}>
-            Email
+            {t('Email')}
           </label>
           <input
             id="email"
@@ -88,7 +90,7 @@ export function RegisterPage() {
 
         <div>
           <label htmlFor="password" className={labelClass}>
-            Password
+            {t('Password')}
           </label>
           <input
             id="password"
@@ -100,14 +102,14 @@ export function RegisterPage() {
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             className={inputClass}
-            placeholder="At least 8 characters"
+            placeholder={t('At least 8 characters')}
           />
-          <p className={helperClass}>Use at least 8 characters.</p>
+          <p className={helperClass}>{t('Use at least 8 characters.')}</p>
         </div>
 
         <div>
           <label htmlFor="password_confirmation" className={labelClass}>
-            Confirm password
+            {t('Confirm password')}
           </label>
           <input
             id="password_confirmation"
@@ -119,7 +121,7 @@ export function RegisterPage() {
             value={passwordConfirmation}
             onChange={(event) => setPasswordConfirmation(event.target.value)}
             className={inputClass}
-            placeholder="Repeat your password"
+            placeholder={t('Repeat your password')}
           />
         </div>
 
@@ -130,7 +132,7 @@ export function RegisterPage() {
         )}
 
         <button type="submit" disabled={mutation.isPending} className={`${primaryButtonClass} w-full`}>
-          {mutation.isPending ? 'Creating account...' : 'Create account'}
+          {mutation.isPending ? t('Creating account...') : t('Create account')}
         </button>
       </form>
     </AuthShell>

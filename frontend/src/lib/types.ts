@@ -21,7 +21,10 @@ export interface DebtEngineSettings {
   max_projection_months: number
 }
 
+export type Language = 'en' | 'es' | 'pt'
+
 export interface UserSettings {
+  language: Language
   currency: string
   income_cycle: IncomeCycle
   debt_strategy: DebtStrategy

@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { translate } from '../i18n'
 
 export const api = axios.create({
   baseURL: '/api/v1',
@@ -28,9 +29,9 @@ export function getErrorMessage(error: unknown): string {
     if (firstValidationError) return firstValidationError
     if (payload?.message) return payload.message
     if (error.response?.status === 401) {
-      return 'Your session expired. Please sign in again.'
+      return translate('Your session expired. Please sign in again.')
     }
   }
 
-  return 'Something went wrong. Please try again.'
+  return translate('Something went wrong. Please try again.')
 }

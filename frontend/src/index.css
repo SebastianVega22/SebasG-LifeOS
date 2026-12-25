@@ -1,33 +1,107 @@
 @import "tailwindcss";
 
-@theme {
+@theme inline {
   --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
 
-  --color-paper: #f4f5f1;
-  --color-surface: #ffffff;
-  --color-ink: #18231d;
-  --color-ink-soft: #34423b;
-  --color-muted: #66736c;
-  --color-line: #d9dfd8;
-  --color-line-strong: #c4ccc5;
+  --color-paper: var(--paper);
+  --color-surface: var(--surface);
+  --color-surface-raised: var(--surface-raised);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
 
-  --color-brand: #1f5a49;
-  --color-brand-strong: #174639;
-  --color-brand-soft: #e5ede8;
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-contrast: var(--brand-contrast);
 
-  --color-accent: #9a5f19;
-  --color-accent-soft: #f5ecdf;
+  --color-hero: var(--hero);
+  --color-on-hero: var(--on-hero);
 
-  --color-danger: #a33a32;
-  --color-danger-soft: #f9e9e7;
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
 
-  --color-success: #2f6b4f;
-  --color-success-soft: #e7f1eb;
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+}
+
+/* Palette extracted from the mountain reference image:
+   #091d36 · #3a4e7a · #5e83ba · #c2d2e9 · #f1f1f0 */
+:root {
+  color-scheme: light;
+  --paper: #f1f1f0;
+  --surface: #ffffff;
+  --surface-raised: #f7f9fc;
+  --ink: #091d36;
+  --ink-soft: #1d3352;
+  --muted: #4d607f;
+  --line: #d5deeb;
+  --line-strong: #b3c5dc;
+
+  --brand: #3a4e7a;
+  --brand-strong: #2c3e63;
+  --brand-soft: #e3eaf4;
+  --brand-contrast: #ffffff;
+
+  --hero: #3a4e7a;
+  --on-hero: #f1f1f0;
+
+  --accent: #345d93;
+  --accent-soft: #e4edf8;
+
+  --danger: #a33a32;
+  --danger-soft: #f9e9e7;
+
+  --success: #2f6b4f;
+  --success-soft: #e7f1eb;
+
+  --selection-bg: #c2d2e9;
+  --selection-fg: #091d36;
+  --focus-ring: #3a4e7a;
+  --input-shadow: 0 1px 0 rgba(9, 29, 54, 0.04);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #091d36;
+  --surface: #102744;
+  --surface-raised: #142e4f;
+  --ink: #f1f1f0;
+  --ink-soft: #d8e3f1;
+  --muted: #a7bad4;
+  --line: #22395b;
+  --line-strong: #3a4e7a;
+
+  --brand: #8fb2e0;
+  --brand-strong: #bdd5f0;
+  --brand-soft: #193353;
+  --brand-contrast: #07172c;
+
+  --hero: #132c4d;
+  --on-hero: #f1f1f0;
+
+  --accent: #c2d2e9;
+  --accent-soft: #1a3352;
+
+  --danger: #ffa69e;
+  --danger-soft: #3b2229;
+
+  --success: #93d9c6;
+  --success-soft: #103632;
+
+  --selection-bg: #3a4e7a;
+  --selection-fg: #f1f1f0;
+  --focus-ring: #8fb2e0;
+  --input-shadow: 0 1px 0 rgba(0, 0, 0, 0.25);
 }
 
 @layer base {
   html {
-    color-scheme: light;
     scroll-behavior: smooth;
   }
 
@@ -35,15 +109,18 @@
     @apply bg-paper text-ink antialiased;
     min-width: 320px;
     text-rendering: optimizeLegibility;
+    transition:
+      background-color 200ms ease,
+      color 200ms ease;
   }
 
   ::selection {
-    background: #cfe0d7;
-    color: #18231d;
+    background: var(--selection-bg);
+    color: var(--selection-fg);
   }
 
   :focus-visible {
-    outline: 2px solid #1f5a49;
+    outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
   }
 

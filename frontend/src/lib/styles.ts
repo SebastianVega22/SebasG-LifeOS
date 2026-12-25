@@ -1,17 +1,17 @@
 export const inputClass =
-  'w-full rounded-lg border border-line bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-muted/70 shadow-[0_1px_0_rgba(24,35,29,0.03)] transition-colors duration-150 focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/10'
+  'w-full rounded-lg border border-line bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-muted/70 shadow-[var(--input-shadow)] transition-colors duration-150 focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/10'
 
 export const labelClass = 'mb-1.5 block text-sm font-medium text-ink-soft'
 
 export const helperClass = 'mt-1.5 text-xs leading-5 text-muted'
 
 export const primaryButtonClass =
-  'inline-flex items-center justify-center gap-2 rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors duration-150 hover:bg-brand-strong focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/20 disabled:cursor-not-allowed disabled:opacity-60'
+  'inline-flex items-center justify-center gap-2 rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-brand-contrast shadow-sm transition-colors duration-150 hover:bg-brand-strong focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/20 disabled:cursor-not-allowed disabled:opacity-60'
 
 export const secondaryButtonClass =
   'inline-flex items-center justify-center gap-2 rounded-lg border border-line-strong bg-surface px-4 py-2.5 text-sm font-semibold text-ink transition-colors duration-150 hover:border-brand/40 hover:bg-brand-soft/60 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/15 disabled:cursor-not-allowed disabled:opacity-60'
 
-export const cardClass = 'rounded-xl border border-line bg-surface p-5 sm:p-6'
+export const cardClass = 'rounded-xl border border-line bg-surface p-5 shadow-[var(--input-shadow)] sm:p-6'
 
 export const panelClass = 'rounded-xl border border-line bg-surface'
 

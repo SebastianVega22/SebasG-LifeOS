@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { useI18n } from '../i18n'
 import { errorClass, sectionCopyClass } from '../lib/styles'
 
 export function PageHeader({
@@ -105,6 +106,7 @@ export function Progress({
   tone?: 'brand' | 'accent' | 'danger'
   label?: string
 }) {
+  const { t } = useI18n()
   const clamped = Math.max(0, Math.min(100, pct))
   const bar = tone === 'danger' ? 'bg-danger' : tone === 'accent' ? 'bg-accent' : 'bg-brand'
 
@@ -115,7 +117,7 @@ export function Progress({
       aria-valuenow={Math.round(clamped)}
       aria-valuemin={0}
       aria-valuemax={100}
-      aria-label={label ?? 'Progress'}
+      aria-label={label ?? t('Progress')}
     >
       <div className={`h-full rounded-full ${bar}`} style={{ width: `${clamped}%` }} />
     </div>

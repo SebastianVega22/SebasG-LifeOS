@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, type FormEvent } from 'react'
 import { api, getErrorMessage } from '../lib/api'
+import { useI18n } from '../i18n'
 import {
   formatDate,
   formatPoints,
@@ -45,6 +46,7 @@ interface DraftBlock {
 }
 
 export function SchedulePage() {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const [date, setDate] = useState(() => isoDate(new Date()))
   const [draft, setDraft] = useState<DraftBlock[] | null>(null)
@@ -81,7 +83,10 @@ export function SchedulePage() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['schedule'] })
-      setMessage({ tone: 'success', text: 'Week template saved. Today’s pending tasks will follow the new blocks.' })
+      setMessage({
+        tone: 'success',
+        text: t('Week template saved. Today’s pending tasks will follow the new blocks.'),
+      })
     },
     onError: (error) => setMessage({ tone: 'error', text: getErrorMessage(error) }),
   })
@@ -127,6 +132,10 @@ export function SchedulePage() {
 
   const pillars = pillarsQuery.data ?? []
   const day = dayQuery.data
+  const difficultyLabel = (level: number) => {
+    const label = difficultyLabels[level - 1]
+    return label ? t(label) : t('Level {level}', { level })
+  }
 
   const pillarForm = (
     <PillarForm
@@ -139,9 +148,11 @@ export function SchedulePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Schedule"
-        title="Build the week. Check off the day."
-        description="Your ideal week is a template. Each morning LifeOS instantiates today’s tasks from it, so check-ins earn points and keep the streak alive."
+        eyebrow={t('Schedule')}
+        title={t('Build the week. Check off the day.')}
+        description={t(
+          'Your ideal week is a template. Each morning LifeOS instantiates today’s tasks from it, so check-ins earn points and keep the streak alive.',
+        )}
       />
 
       {message && (
@@ -156,7 +167,7 @@ export function SchedulePage() {
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
         <Section
-          title="Today"
+          title={t('Today')}
           description={formatDate(date)}
           action={
             <div className="flex items-center gap-2">
@@ -165,14 +176,14 @@ export function SchedulePage() {
                 onClick={() => setDate((current) => shiftDate(current, -1))}
                 className={`${secondaryButtonClass} px-3 py-1.5`}
               >
-                ← Prev
+                {t('← Prev')}
               </button>
               <button
                 type="button"
                 onClick={() => setDate(() => isoDate(new Date()))}
                 className={`${secondaryButtonClass} px-3 py-1.5`}
               >
-                Today
+                {t('Today')}
               </button>
               <button
                 type="button"
@@ -180,20 +191,20 @@ export function SchedulePage() {
                 disabled={date >= isoDate(new Date())}
                 className={`${secondaryButtonClass} px-3 py-1.5`}
               >
-                Next →
+                {t('Next →')}
               </button>
             </div>
           }
         >
           {dayQuery.isLoading ? (
-            <p className="text-sm text-muted">Loading the day…</p>
+            <p className="text-sm text-muted">{t('Loading the day…')}</p>
           ) : dayQuery.isError ? (
             <ErrorNote message={getErrorMessage(dayQuery.error)} />
           ) : day ? (
             <>
               <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-paper px-4 py-3">
                 <div>
-                  <p className="text-xs font-medium text-muted">Daily completion</p>
+                  <p className="text-xs font-medium text-muted">{t('Daily completion')}</p>
                   <p className="mt-0.5 text-2xl font-semibold tabular-nums text-ink">
                     {day.completed} / {day.total}
                     <span className="ml-2 text-sm font-normal text-muted">
@@ -202,7 +213,7 @@ export function SchedulePage() {
                   </p>
                 </div>
                 <div className="text-right">
-                  <p className="text-xs font-medium text-muted">Points today</p>
+                  <p className="text-xs font-medium text-muted">{t('Points today')}</p>
                   <p className="mt-0.5 text-2xl font-semibold tabular-nums text-ink">
                     {formatPoints(day.points_earned)}
                   </p>
@@ -210,22 +221,27 @@ export function SchedulePage() {
               </div>
 
               <div className="mt-4">
-                <Progress pct={day.completion_pct} label="Daily completion" />
+                <Progress pct={day.completion_pct} label={t('Daily completion')} />
               </div>
 
               <p className="mt-3 text-xs leading-5 text-muted">
                 {day.can_check_in
                   ? day.grace_window.enabled
-                    ? `Check-in open today, and yesterday is still open until ${day.grace_window.until}.`
-                    : 'Check-in is open for today only.'
-                  : 'This day is outside the check-in window.'}
+                    ? t('Check-in open today, and yesterday is still open until {time}.', {
+                        time: day.grace_window.until,
+                      })
+                    : t('Check-in is open for today only.')
+                  : t('This day is outside the check-in window.')}
               </p>
 
               {day.tasks.length === 0 ? (
                 <div className="mt-4">
                   <EmptyState
-                    title="Nothing scheduled for this day"
-                    description={`Add blocks to ${weekdayLabel(new Date(`${date}T12:00:00`).getDay())} in the week template and they will appear here automatically.`}
+                    title={t('Nothing scheduled for this day')}
+                    description={t(
+                      'Add blocks to {day} in the week template and they will appear here automatically.',
+                      { day: weekdayLabel(new Date(`${date}T12:00:00`).getDay()) },
+                    )}
                   />
                 </div>
               ) : (
@@ -269,8 +285,8 @@ export function SchedulePage() {
                                 {task.pillar.name}
                               </span>
                             ) : null}
-                            <span>{difficultyLabels[task.difficulty_level - 1] ?? `Level ${task.difficulty_level}`}</span>
-                            {task.is_frog ? <Badge tone="accent">Frog</Badge> : null}
+                            <span>{difficultyLabel(task.difficulty_level)}</span>
+                            {task.is_frog ? <Badge tone="accent">{t('Frog')}</Badge> : null}
                           </span>
                         </label>
                         <span className="shrink-0 text-sm font-semibold tabular-nums text-ink">
@@ -284,15 +300,24 @@ export function SchedulePage() {
 
               <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-line pt-4 text-xs text-muted">
                 <span>
-                  Streak: <strong className="text-ink">{day.streak.current} days</strong> · best{' '}
-                  {day.streak.longest}
+                  {t('Streak:')}{' '}
+                  <strong className="text-ink">
+                    {t('{days} days', { days: day.streak.current })}
+                  </strong>{' '}
+                  · {t('best {days}', { days: day.streak.longest })}
                 </span>
                 <span>
-                  Target {day.streak.target_days} days for {day.streak.multiplier}x points
+                  {t('Target {days} days for {multiplier}x points', {
+                    days: day.streak.target_days,
+                    multiplier: day.streak.multiplier,
+                  })}
                 </span>
                 {day.wallet_points !== undefined ? (
                   <span>
-                    Wallet: <strong className="text-ink">{formatPoints(day.wallet_points)} pts</strong>
+                    {t('Wallet:')}{' '}
+                    <strong className="text-ink">
+                      {t('{points} pts', { points: formatPoints(day.wallet_points) })}
+                    </strong>
                   </span>
                 ) : null}
               </div>
@@ -301,8 +326,8 @@ export function SchedulePage() {
         </Section>
 
         <Section
-          title="Week template"
-          description="Blocks are copied into daily tasks when a day starts."
+          title={t('Week template')}
+          description={t('Blocks are copied into daily tasks when a day starts.')}
           action={
             <button
               type="button"
@@ -310,12 +335,12 @@ export function SchedulePage() {
               disabled={saveWeek.isPending || draft === null}
               className={primaryButtonClass}
             >
-              {saveWeek.isPending ? 'Saving…' : 'Save template'}
+              {saveWeek.isPending ? t('Saving…') : t('Save template')}
             </button>
           }
         >
           {weekQuery.isLoading ? (
-            <p className="text-sm text-muted">Loading template…</p>
+            <p className="text-sm text-muted">{t('Loading template…')}</p>
           ) : weekQuery.isError ? (
             <ErrorNote message={getErrorMessage(weekQuery.error)} />
           ) : (
@@ -326,9 +351,14 @@ export function SchedulePage() {
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
         <div>{pillarForm}</div>
-        <Section title="Pillars" description="Life areas that group your tasks and color the calendar.">
+        <Section
+          title={t('Pillars')}
+          description={t('Life areas that group your tasks and color the calendar.')}
+        >
           {pillars.length === 0 ? (
-            <p className="text-sm text-muted">No pillars yet. Create one to start scheduling.</p>
+            <p className="text-sm text-muted">
+              {t('No pillars yet. Create one to start scheduling.')}
+            </p>
           ) : (
             <ul className="grid gap-2 sm:grid-cols-2">
               {pillars.map((pillar) => (
@@ -344,7 +374,8 @@ export function SchedulePage() {
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium text-ink">{pillar.name}</p>
                     <p className="text-xs text-muted">
-                      {pillar.icon} · {pillar.weekly_target_minutes} min / week
+                      {pillar.icon} ·{' '}
+                      {t('{minutes} min / week', { minutes: pillar.weekly_target_minutes })}
                     </p>
                   </div>
                 </li>
@@ -366,6 +397,7 @@ function WeekEditor({
   setDraft: (updater: (current: DraftBlock[] | null) => DraftBlock[] | null) => void
   pillars: Pillar[]
 }) {
+  const { t } = useI18n()
   const [day, setDay] = useState(1)
   const [pillarId, setPillarId] = useState('')
   const [title, setTitle] = useState('')
@@ -420,7 +452,7 @@ function WeekEditor({
             <div key={weekday} className="rounded-lg border border-line p-3">
               <p className="text-xs font-semibold text-ink-soft">{shortWeekday(weekday)}</p>
               {blocks.length === 0 ? (
-                <p className="mt-1.5 text-xs text-muted">Rest day</p>
+                <p className="mt-1.5 text-xs text-muted">{t('Rest day')}</p>
               ) : (
                 <ul className="mt-2 space-y-1.5">
                   {blocks.map((block) => {
@@ -430,22 +462,22 @@ function WeekEditor({
                         <span
                           aria-hidden="true"
                           className="mt-1 inline-block h-2 w-2 shrink-0 rounded-full"
-                          style={{ backgroundColor: pillar?.color_hex ?? '#66736c' }}
+                          style={{ backgroundColor: pillar?.color_hex ?? '#5E83BA' }}
                         />
                         <span className="min-w-0 flex-1">
                           <span className="block truncate font-medium text-ink">
                             {block.title}
-                            {block.is_frog ? ' · frog' : ''}
+                            {block.is_frog ? ` · ${t('frog')}` : ''}
                           </span>
                           <span className="block text-muted tabular-nums">
                             {formatTime(block.start_time)}–{formatTime(block.end_time)} ·{' '}
-                            {pillar?.name ?? 'Pillar'}
+                            {pillar?.name ?? t('Pillar')}
                           </span>
                         </span>
                         <button
                           type="button"
                           onClick={() => removeBlock(block.key)}
-                          aria-label={`Remove ${block.title}`}
+                          aria-label={t('Remove {title}', { title: block.title })}
                           className="text-muted transition-colors hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/20"
                         >
                           ×
@@ -461,11 +493,11 @@ function WeekEditor({
       </div>
 
       <form onSubmit={addBlock} className="mt-5 border-t border-line pt-5">
-        <p className="text-sm font-medium text-ink">Add a block</p>
+        <p className="text-sm font-medium text-ink">{t('Add a block')}</p>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <div>
             <label htmlFor="block-title" className={labelClass}>
-              Title
+              {t('Title')}
             </label>
             <input
               id="block-title"
@@ -473,12 +505,12 @@ function WeekEditor({
               value={title}
               onChange={(event) => setTitle(event.target.value)}
               className={inputClass}
-              placeholder="Gym, deep work, English…"
+              placeholder={t('Gym, deep work, English…')}
             />
           </div>
           <div>
             <label htmlFor="block-pillar" className={labelClass}>
-              Pillar
+              {t('Pillar')}
             </label>
             <select
               id="block-pillar"
@@ -494,13 +526,13 @@ function WeekEditor({
                   </option>
                 ))
               ) : (
-                <option value="">Create a pillar first</option>
+                <option value="">{t('Create a pillar first')}</option>
               )}
             </select>
           </div>
           <div>
             <label htmlFor="block-day" className={labelClass}>
-              Day
+              {t('Day')}
             </label>
             <select
               id="block-day"
@@ -517,7 +549,7 @@ function WeekEditor({
           </div>
           <div>
             <label htmlFor="block-difficulty" className={labelClass}>
-              Difficulty
+              {t('Difficulty')}
             </label>
             <select
               id="block-difficulty"
@@ -527,7 +559,10 @@ function WeekEditor({
             >
               {difficultyLabels.map((label, index) => (
                 <option key={label} value={index + 1}>
-                  Level {index + 1} · {label}
+                  {t('Level {level} · {difficulty}', {
+                    level: index + 1,
+                    difficulty: t(label),
+                  })}
                 </option>
               ))}
             </select>
@@ -535,7 +570,7 @@ function WeekEditor({
           <div className="grid grid-cols-2 gap-3 sm:col-span-2">
             <div>
               <label htmlFor="block-start" className={labelClass}>
-                Start
+                {t('Start')}
               </label>
               <input
                 id="block-start"
@@ -548,7 +583,7 @@ function WeekEditor({
             </div>
             <div>
               <label htmlFor="block-end" className={labelClass}>
-                End
+                {t('End')}
               </label>
               <input
                 id="block-end"
@@ -567,18 +602,18 @@ function WeekEditor({
               onChange={(event) => setFrog(event.target.checked)}
               className="h-4 w-4 rounded border-line-strong accent-brand"
             />
-            Mark as the frog (most important block of the day)
+            {t('Mark as the frog (most important block of the day)')}
           </label>
         </div>
         <p className={helperClass}>
-          Points come from your settings ladder unless the task is created with custom points.
+          {t('Points come from your settings ladder unless the task is created with custom points.')}
         </p>
         <button
           type="submit"
           disabled={!hasPillars}
           className={`${secondaryButtonClass} mt-4`}
         >
-          Add block
+          {t('Add block')}
         </button>
       </form>
     </div>
@@ -586,8 +621,9 @@ function WeekEditor({
 }
 
 function PillarForm({ onCreated }: { onCreated: () => void }) {
+  const { t } = useI18n()
   const [name, setName] = useState('')
-  const [color, setColor] = useState('#1F5A49')
+  const [color, setColor] = useState('#3A4E7A')
   const [icon, setIcon] = useState('star')
   const [target, setTarget] = useState('120')
   const [error, setError] = useState<string | null>(null)
@@ -610,7 +646,7 @@ function PillarForm({ onCreated }: { onCreated: () => void }) {
   })
 
   return (
-    <Section title="New pillar" description="Every block belongs to a life pillar.">
+    <Section title={t('New pillar')} description={t('Every block belongs to a life pillar.')}>
       <form
         className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto] sm:items-end"
         onSubmit={(event) => {
@@ -620,7 +656,7 @@ function PillarForm({ onCreated }: { onCreated: () => void }) {
       >
         <div>
           <label htmlFor="pillar-name" className={labelClass}>
-            Name
+            {t('Name')}
           </label>
           <input
             id="pillar-name"
@@ -628,12 +664,12 @@ function PillarForm({ onCreated }: { onCreated: () => void }) {
             value={name}
             onChange={(event) => setName(event.target.value)}
             className={inputClass}
-            placeholder="Health"
+            placeholder={t('Health')}
           />
         </div>
         <div>
           <label htmlFor="pillar-color" className={labelClass}>
-            Color
+            {t('Color')}
           </label>
           <input
             id="pillar-color"
@@ -645,7 +681,7 @@ function PillarForm({ onCreated }: { onCreated: () => void }) {
         </div>
         <div>
           <label htmlFor="pillar-icon" className={labelClass}>
-            Icon
+            {t('Icon')}
           </label>
           <input
             id="pillar-icon"
@@ -653,12 +689,12 @@ function PillarForm({ onCreated }: { onCreated: () => void }) {
             value={icon}
             onChange={(event) => setIcon(event.target.value)}
             className={`${inputClass} w-28`}
-            placeholder="heart"
+            placeholder={t('heart')}
           />
         </div>
         <div>
           <label htmlFor="pillar-target" className={labelClass}>
-            Min / week
+            {t('Min / week')}
           </label>
           <input
             id="pillar-target"
@@ -672,7 +708,7 @@ function PillarForm({ onCreated }: { onCreated: () => void }) {
         </div>
         <div className="sm:col-span-4 flex items-center gap-3">
           <button type="submit" disabled={mutation.isPending} className={secondaryButtonClass}>
-            {mutation.isPending ? 'Adding…' : 'Add pillar'}
+            {mutation.isPending ? t('Adding…') : t('Add pillar')}
           </button>
           {error ? <span className="text-sm text-danger">{error}</span> : null}
         </div>

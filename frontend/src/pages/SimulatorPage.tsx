@@ -1,5 +1,6 @@
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
+import { useI18n } from '../i18n'
 import { api, getErrorMessage } from '../lib/api'
 import {
   formatMoney,
@@ -27,6 +28,7 @@ async function fetchSummary(): Promise<FinanceSummary> {
 }
 
 export function SimulatorPage() {
+  const { t } = useI18n()
   const [attackPower, setAttackPower] = useState<string | null>(null)
   const [selected, setSelected] = useState<DebtStrategy | null>(null)
 
@@ -63,9 +65,11 @@ export function SimulatorPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Simulator"
-        title="Compare the five payoff methods."
-        description="Projection uses your active debts, minimum payments and the attack power you set below. Interest compounds monthly from each debt's EA rate."
+        eyebrow={t('Simulator')}
+        title={t('Compare the five payoff methods.')}
+        description={t(
+          "Projection uses your active debts, minimum payments and the attack power you set below. Interest compounds monthly from each debt's EA rate.",
+        )}
       />
 
       {summaryQuery.isError ? <ErrorNote message={getErrorMessage(summaryQuery.error)} /> : null}
@@ -75,7 +79,7 @@ export function SimulatorPage() {
         <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
           <div>
             <label htmlFor="attack-power" className={labelClass}>
-              Extra monthly attack power
+              {t('Extra monthly attack power')}
             </label>
             <input
               id="attack-power"
@@ -87,16 +91,18 @@ export function SimulatorPage() {
               className={inputClass}
             />
             <p className="mt-1.5 text-xs leading-5 text-muted">
-              Detected from your dashboard: {formatMoney(summaryQuery.data?.attack_power ?? '0', currency)}.
-              Change it to simulate a raise, a second income or a tighter month.
+              {t(
+                'Detected from your dashboard: {amount}. Change it to simulate a raise, a second income or a tighter month.',
+                { amount: formatMoney(summaryQuery.data?.attack_power ?? '0', currency) },
+              )}
             </p>
           </div>
           <div className="text-right">
-            <p className="text-xs font-medium text-muted">Simulating</p>
+            <p className="text-xs font-medium text-muted">{t('Simulating')}</p>
             <p className="mt-1 text-lg font-semibold tabular-nums text-ink">
               {attackPower === null ? '—' : formatMoney(attackPower, currency)}
             </p>
-            <p className="text-xs text-muted">per month toward debt</p>
+            <p className="text-xs text-muted">{t('per month toward debt')}</p>
           </div>
         </div>
       </section>
@@ -125,15 +131,19 @@ export function SimulatorPage() {
                     {formatMonths(data.months)}
                   </span>
                   <span className="mt-1 block text-xs text-muted">
-                    {formatMoney(data.total_interest, currency)} interest
+                    {t('{amount} interest', {
+                      amount: formatMoney(data.total_interest, currency),
+                    })}
                   </span>
                   <span className="mt-0.5 block text-xs text-muted">
-                    {formatMoney(data.total_paid, currency)} total paid
+                    {t('{amount} total paid', {
+                      amount: formatMoney(data.total_paid, currency),
+                    })}
                   </span>
                 </>
               ) : (
                 <span className="mt-2 block text-sm text-muted">
-                  {loading ? 'Calculating…' : 'No data'}
+                  {loading ? t('Calculating…') : t('No data')}
                 </span>
               )}
               <span className="mt-2 block text-xs leading-5 text-muted">
@@ -147,16 +157,18 @@ export function SimulatorPage() {
       {active ? (
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
           <Section
-            title={`Payoff order · ${strategyLabels[active.strategy]}`}
-            description="Order recomputed monthly as balances and freed minimums change."
+            title={t('Payoff order · {strategy}', { strategy: strategyLabels[active.strategy] })}
+            description={t('Order recomputed monthly as balances and freed minimums change.')}
             action={
               <Badge tone={active.paid_off ? 'success' : 'danger'}>
-                {active.paid_off ? 'Paid off in the horizon' : 'Not paid off in horizon'}
+                {active.paid_off
+                  ? t('Paid off in the horizon')
+                  : t('Not paid off in horizon')}
               </Badge>
             }
           >
             {active.order.length === 0 ? (
-              <p className="text-sm text-muted">No active debts to project.</p>
+              <p className="text-sm text-muted">{t('No active debts to project.')}</p>
             ) : (
               <ol className="space-y-3">
                 {active.order.map((item, index) => {
@@ -178,18 +190,34 @@ export function SimulatorPage() {
                             <span className="truncate text-sm font-medium text-ink">
                               {item.name}
                             </span>
-                            {item.is_informal ? <Badge tone="accent">Informal</Badge> : null}
+                            {item.is_informal ? (
+                              <Badge tone="accent">{t('Informal')}</Badge>
+                            ) : null}
                             {item.is_consolidated ? (
-                              <Badge tone="brand">Consolidated</Badge>
+                              <Badge tone="brand">{t('Consolidated')}</Badge>
                             ) : null}
                           </div>
                           <p className="mt-1 text-xs text-muted">
-                            {formatMoney(item.balance, currency)} at {item.interest_rate_ea}% EA · min{' '}
-                            {formatMoney(item.min_payment, currency)} · stress{' '}
-                            {item.emotional_stress_level}/5
                             {item.cash_flow_index !== null
-                              ? ` · CFI ${item.cash_flow_index}`
-                              : ''}
+                              ? t(
+                                  '{balance} at {rate}% EA · min {min} · stress {stress}/5 · CFI {cfi}',
+                                  {
+                                    balance: formatMoney(item.balance, currency),
+                                    rate: item.interest_rate_ea,
+                                    min: formatMoney(item.min_payment, currency),
+                                    stress: item.emotional_stress_level,
+                                    cfi: item.cash_flow_index,
+                                  },
+                                )
+                              : t(
+                                  '{balance} at {rate}% EA · min {min} · stress {stress}/5',
+                                  {
+                                    balance: formatMoney(item.balance, currency),
+                                    rate: item.interest_rate_ea,
+                                    min: formatMoney(item.min_payment, currency),
+                                    stress: item.emotional_stress_level,
+                                  },
+                                )}
                           </p>
                         </div>
                         <div className="shrink-0 text-right">
@@ -197,18 +225,23 @@ export function SimulatorPage() {
                             {payoff?.payoff_month
                               ? formatMonths(payoff.payoff_month)
                               : active.paid_off
-                                ? 'Done'
+                                ? t('Done')
                                 : '—'}
                           </p>
                           {payoff ? (
                             <p className="text-xs text-muted">
-                              {formatMoney(payoff.interest_paid, currency)} interest
+                              {t('{amount} interest', {
+                                amount: formatMoney(payoff.interest_paid, currency),
+                              })}
                             </p>
                           ) : null}
                         </div>
                       </div>
                       <div className="mt-2">
-                        <Progress pct={pct} label={`${item.name} share of balance`} />
+                        <Progress
+                          pct={pct}
+                          label={t('{name} share of balance', { name: item.name })}
+                        />
                       </div>
                     </li>
                   )
@@ -218,28 +251,28 @@ export function SimulatorPage() {
           </Section>
 
           <div className="space-y-6">
-            <Section title="Headline" description="Numbers for the selected method.">
+            <Section title={t('Headline')} description={t('Numbers for the selected method.')}>
               <dl className="grid grid-cols-2 gap-x-6 gap-y-4">
                 <div>
-                  <dt className="text-xs font-medium text-muted">Time to freedom</dt>
+                  <dt className="text-xs font-medium text-muted">{t('Time to freedom')}</dt>
                   <dd className="mt-1 text-xl font-semibold tabular-nums text-ink">
                     {formatMonths(active.months)}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs font-medium text-muted">Total interest</dt>
+                  <dt className="text-xs font-medium text-muted">{t('Total interest')}</dt>
                   <dd className="mt-1 text-xl font-semibold tabular-nums text-ink">
                     {formatMoney(active.total_interest, currency)}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs font-medium text-muted">Total paid</dt>
+                  <dt className="text-xs font-medium text-muted">{t('Total paid')}</dt>
                   <dd className="mt-1 text-xl font-semibold tabular-nums text-ink">
                     {formatMoney(active.total_paid, currency)}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs font-medium text-muted">Remaining at horizon</dt>
+                  <dt className="text-xs font-medium text-muted">{t('Remaining at horizon')}</dt>
                   <dd className="mt-1 text-xl font-semibold tabular-nums text-ink">
                     {formatMoney(active.remaining_balance, currency)}
                   </dd>
@@ -248,11 +281,11 @@ export function SimulatorPage() {
             </Section>
 
             <Section
-              title="Balance timeline"
-              description="Debt balance after each simulated month."
+              title={t('Balance timeline')}
+              description={t('Debt balance after each simulated month.')}
             >
               {active.timeline.length === 0 ? (
-                <p className="text-sm text-muted">No timeline to show.</p>
+                <p className="text-sm text-muted">{t('No timeline to show.')}</p>
               ) : (
                 <BalanceChart timeline={active.timeline} currency={currency} />
               )}
@@ -262,8 +295,9 @@ export function SimulatorPage() {
       ) : null}
 
       <p className="text-xs leading-5 text-muted">
-        Every projection is computed in decimal arithmetic on the server; the browser only formats the
-        strings it receives.
+        {t(
+          'Every projection is computed in decimal arithmetic on the server; the browser only formats the strings it receives.',
+        )}
       </p>
     </div>
   )
@@ -276,12 +310,18 @@ function BalanceChart({
   timeline: DebtProjection['timeline']
   currency: string
 }) {
+  const { t } = useI18n()
   const sampled = sampleTimeline(timeline, 36)
   const max = Math.max(...sampled.map((point) => Number(point.total_balance)), 1)
+  const lastMonth = timeline[timeline.length - 1]?.month
 
   return (
     <div>
-      <div className="flex h-36 items-end gap-0.5" role="img" aria-label="Debt balance over time">
+      <div
+        className="flex h-36 items-end gap-0.5"
+        role="img"
+        aria-label={t('Debt balance over time')}
+      >
         {sampled.map((point) => {
           const height = Math.max(2, (Number(point.total_balance) / max) * 100)
           return (
@@ -289,15 +329,24 @@ function BalanceChart({
               key={point.month}
               className="flex-1 rounded-t-sm bg-brand/80"
               style={{ height: `${height}%` }}
-              title={`Month ${point.month}: ${formatMoney(point.total_balance, currency)}`}
+              title={t('Month {month}: {amount}', {
+                month: point.month,
+                amount: formatMoney(point.total_balance, currency),
+              })}
             />
           )
         })}
       </div>
       <div className="mt-2 flex justify-between text-xs text-muted tabular-nums">
-        <span>Month 1</span>
-        <span>{formatPercent(100 - Number((Number(sampled[sampled.length - 1]?.total_balance ?? 0) / max) * 100))} cleared</span>
-        <span>Month {timeline[timeline.length - 1]?.month}</span>
+        <span>{t('Month {month}', { month: 1 })}</span>
+        <span>
+          {t('{percent} cleared', {
+            percent: formatPercent(
+              100 - Number((Number(sampled[sampled.length - 1]?.total_balance ?? 0) / max) * 100),
+            ),
+          })}
+        </span>
+        <span>{lastMonth !== undefined ? t('Month {month}', { month: lastMonth }) : null}</span>
       </div>
     </div>
   )
