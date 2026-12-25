@@ -39,6 +39,7 @@ return [
         'key' => env('NVIDIA_API_KEY'),
         'base_url' => env('NVIDIA_BASE_URL', 'https://integrate.api.nvidia.com/v1'),
         'model' => env('NVIDIA_MODEL', 'nvidia/nemotron-3.5-lightning-30b-a3b'),
+        'enable_thinking' => (bool) env('NVIDIA_ENABLE_THINKING', false),
         'timeout' => (int) env('NVIDIA_TIMEOUT', 60),
     ],
 

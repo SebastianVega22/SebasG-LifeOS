@@ -451,8 +451,11 @@ PROMPT;
             ->post("{$baseUrl}/chat/completions", [
                 'model' => (string) config('services.nvidia.model'),
                 'temperature' => 0.2,
-                'max_tokens' => 2200,
+                'max_tokens' => 3000,
                 'response_format' => ['type' => 'json_object'],
+                'chat_template_kwargs' => [
+                    'enable_thinking' => (bool) config('services.nvidia.enable_thinking', false),
+                ],
                 'messages' => $messages,
             ]);
 
