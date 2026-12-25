@@ -53,7 +53,7 @@ export function DashboardPage() {
   }
 
   if (user.needs_onboarding) {
-    return <Navigate to="/guia" replace />
+    return <Navigate to={user.role === 'super_admin' ? '/admin/users' : '/guia'} replace />
   }
 
   const firstName = user.name.trim().split(/\s+/)[0] || user.name

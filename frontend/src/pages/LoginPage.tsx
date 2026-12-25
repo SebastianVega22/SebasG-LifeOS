@@ -18,7 +18,14 @@ export function LoginPage() {
   const mutation = useMutation({
     mutationFn: login,
     onSuccess: (logged) =>
-      navigate(logged.needs_onboarding ? '/guia' : '/', { replace: true }),
+      navigate(
+        logged.needs_onboarding
+          ? logged.role === 'super_admin'
+            ? '/admin/users'
+            : '/guia'
+          : '/',
+        { replace: true },
+      ),
   })
 
   if (user) {

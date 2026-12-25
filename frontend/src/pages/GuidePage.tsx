@@ -842,6 +842,11 @@ export function GuidePage() {
                 {t('Back to dashboard')}
               </Link>
             ) : null}
+            {user?.role === 'super_admin' ? (
+              <Link to="/admin/users" className={`${secondaryButtonClass} px-3 py-1.5 text-xs`}>
+                {t('Users')}
+              </Link>
+            ) : null}
             <button
               type="button"
               onClick={handleLogout}
