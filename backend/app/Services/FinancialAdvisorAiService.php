@@ -122,6 +122,64 @@ final class FinancialAdvisorAiService
     }
 
     /**
+     * Answers a dashboard chat turn with actions that the local executor can apply.
+     *
+     * @param  array<int, array{role: string, content: string}>  $history
+     * @param  array<int, array<string, mixed>>  $memories
+     * @param  array<string, mixed>  $snapshot
+     * @return array{reply: string, actions: list<array{type: string, target: ?string, data: array<string, mixed>}>}
+     *
+     * @throws AiNotConfiguredException
+     */
+    public function dashboardAssistant(
+        User $user,
+        string $message,
+        array $history = [],
+        array $memories = [],
+        array $snapshot = [],
+        string $language = 'es',
+    ): array {
+        $messages = [[
+            'role' => 'system',
+            'content' => $this->dashboardAssistantPrompt($user, $memories, $snapshot, $language),
+        ]];
+
+        foreach ($history as $item) {
+            if (! in_array($item['role'] ?? '', ['user', 'assistant'], true) || trim((string) ($item['content'] ?? '')) === '') {
+                continue;
+            }
+
+            $messages[] = [
+                'role' => $item['role'],
+                'content' => trim((string) $item['content']),
+            ];
+        }
+
+        $messages[] = ['role' => 'user', 'content' => $message];
+
+        $payload = $this->complete($messages);
+
+        $actions = collect($payload['actions'] ?? [])
+            ->filter(fn (mixed $action): bool => is_array($action) && is_string($action['type'] ?? null))
+            ->map(fn (array $action): array => [
+                'type' => (string) $action['type'],
+                'target' => isset($action['target']) && trim((string) $action['target']) !== ''
+                    ? trim((string) $action['target'])
+                    : null,
+                'data' => is_array($action['data'] ?? null) ? $action['data'] : [],
+            ])
+            ->values()
+            ->all();
+
+        $reply = trim((string) ($payload['reply'] ?? ''));
+
+        return [
+            'reply' => $reply !== '' ? $reply : 'Listo. Revisé tu solicitud y actualicé lo que pude.',
+            'actions' => $actions,
+        ];
+    }
+
+    /**
      * Extracts only the fields of one Guide section from a free-text answer.
      *
      * @param  array<string, mixed>  $context
@@ -717,6 +775,85 @@ Eres el asesor financiero de LifeOS. Analiza la historia del usuario y devuelve 
   }
 }
 Reglas: moneda {$currency}; montos como números con dos decimales; no inventes cifras que no aparezcan en la historia, usa 0 cuando falten; emotional_stress_level entre 1 y 5; define keep_after_payoff en true salvo que el usuario diga que quiere cancelar el producto; responde en español neutro.
+PROMPT;
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $memories
+     * @param  array<string, mixed>  $snapshot
+     */
+    private function dashboardAssistantPrompt(User $user, array $memories, array $snapshot, string $language): string
+    {
+        $languageName = match ($language) {
+            'en' => 'English',
+            'pt' => 'Portuguese (Brazil)',
+            default => 'Spanish (neutral Latin American)',
+        };
+
+        $snapshotJson = json_encode($snapshot, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '{}';
+        $memoryLines = collect($memories)
+            ->filter(fn (mixed $item): bool => is_array($item) && trim((string) ($item['content'] ?? '')) !== '')
+            ->map(function (array $item): string {
+                $date = (string) ($item['created_at'] ?? '');
+                $role = ($item['role'] ?? '') === 'user' ? 'Usuario' : 'Asistente';
+                $content = trim((string) $item['content']);
+                $actions = trim((string) ($item['actions_summary'] ?? ''));
+
+                return "- [{$date}] {$role}: {$content}".($actions !== '' ? " | acciones: {$actions}" : '');
+            })
+            ->implode("\n");
+
+        if ($memoryLines === '') {
+            $memoryLines = '(Sin memoria vectorial previa todavía.)';
+        }
+
+        $today = now()->toDateString();
+        $month = now()->format('Y-m');
+
+        return <<<PROMPT
+Eres el asistente financiero operativo de LifeOS. Puedes consultar el estado real del usuario y ejecutar actualizaciones concretas en su cuenta.
+
+FECHA ACTUAL: {$today}. MES ACTUAL: {$month}.
+IDIOMA: responde en {$languageName}; si el usuario escribe en otro idioma, respeta el idioma de su mensaje.
+MONEDA: {$snapshot['currency']} (usa montos numéricos sin separadores ni símbolos en las acciones).
+
+ESTADO ACTUAL DEL USUARIO (fuente de verdad; JSON):
+{$snapshotJson}
+
+MEMORIA VECTORIAL RELEVANTE (fragmentos recuperados de conversaciones anteriores; puede estar desactualizada, prevalece el estado actual si hay conflicto):
+{$memoryLines}
+
+Puedes ejecutar acciones reales. Devuelve SOLO un objeto JSON válido, sin texto extra ni bloques de código, con esta forma exacta:
+{
+  "reply": "respuesta breve y clara para el usuario explicando qué hiciste o qué dato falta",
+  "actions": [
+    {"type": "record_transaction", "data": {"type": "income|expense|debt_payment", "amount": 0, "description": "", "transaction_date": "YYYY-MM-DD", "account": "nombre exacto", "card": "nombre exacto", "debt": "nombre exacto", "category": "nombre exacto", "installments": 1, "is_extraordinary": false}},
+    {"type": "update_account", "target": "nombre exacto", "data": {"name": "", "type": "checking|savings|cash", "balance": 0, "is_active": true}},
+    {"type": "create_account", "data": {"name": "", "type": "checking|savings|cash", "balance": 0}},
+    {"type": "update_budget", "target": "nombre exacto", "data": {"name": "", "type": "fixed_expense|variable_expense|leisure_rewards", "monthly_limit": 0, "alert_pct": 80}},
+    {"type": "create_budget", "data": {"name": "", "type": "fixed_expense|variable_expense|leisure_rewards", "monthly_limit": 0, "alert_pct": 80}},
+    {"type": "update_debt", "target": "nombre exacto", "data": {"name": "", "creditor_type": "bank|neobank|cooperative|family|informal", "is_credit_card": true, "credit_limit": 0, "current_balance": 0, "interest_rate_ea": 0, "min_payment": 0, "due_day": 1, "emotional_stress_level": 3, "is_flexible": false, "keep_after_payoff": true, "status": "active|paid_off|closed"}},
+    {"type": "create_debt", "data": {"name": "", "creditor_type": "bank|neobank|cooperative|family|informal", "is_credit_card": false, "credit_limit": null, "current_balance": 0, "interest_rate_ea": 0, "min_payment": 0, "emotional_stress_level": 3, "keep_after_payoff": true, "is_flexible": false}},
+    {"type": "update_settings", "data": {"occupation": "", "currency": "COP", "income_cycle": "monthly|biweekly|weekly", "debt_strategy": "snowball|avalanche|tsunami|cash_flow_index|consolidation", "pocket_budget": 0, "extra_income_rule": {"debt_pct": 80, "leisure_pct": 20}, "points_by_level": [10, 25, 50, 100], "grace_window": {"enabled": true, "until": "10:00"}, "streak": {"days": 7, "min_completion_pct": 80, "multiplier": 1.2}, "debt_engine": {"consolidation_threshold_ea": 22, "consolidation_rate_ea": 18, "max_projection_months": 600}}},
+    {"type": "create_recurring_payment", "data": {"name": "", "type": "expense|debt_payment", "amount": 0, "day_of_month": 1, "payment_method": "account|credit_card", "account": "nombre exacto", "card": "nombre exacto", "debt": "nombre exacto", "installments": 1}},
+    {"type": "update_recurring_payment", "target": "nombre exacto", "data": {"name": "", "amount": 0, "day_of_month": 1, "payment_method": "account|credit_card", "account": "nombre exacto", "card": "nombre exacto", "debt": "nombre exacto", "installments": 1, "is_active": true}},
+    {"type": "delete_recurring_payment", "target": "nombre exacto"},
+    {"type": "pay_recurring", "target": "nombre exacto", "data": {"month": "YYYY-MM", "amount": 0, "installments": 1, "account": "nombre exacto"}},
+    {"type": "pay_installment", "target": "descripción exacta o id", "data": {"month": "YYYY-MM", "account": "nombre exacto"}}
+  ]
+}
+
+REGLAS:
+1. Usa nombres exactos del estado actual (o IDs) en target/account/card/debt/category. No inventes cuentas, deudas, presupuestos ni pagos.
+2. Solo incluye en data los campos que el usuario quiere cambiar o crear; no rellenes campos no mencionados en actualizaciones.
+3. Si el usuario no dice de qué cuenta sale un gasto o pago, elige la primera cuenta activa del estado actual. Si menciona tarjeta, usa el nombre exacto de una tarjeta activa.
+4. Si falta un monto indispensable, una fecha ambigua o el destino es ambiguo, pide aclaración en reply y devuelve actions vacío. No inventes cifras.
+5. Para "pagar el recibo de X", "marcar X como pagado" o "pagar la cuota de X": si X existe en recurring_payments usa pay_recurring con el mes actual si no se indica otro. Para cuotas de compras con tarjeta usa pay_installment con la descripción del plan. Para pagar una deuda directamente (abono) usa record_transaction con type debt_payment, debt y amount; si no hay monto, pregunta.
+6. Para "actualiza el saldo de X a Y" usa update_account o update_debt según corresponda. Para cambiar presupuestos, límites o el bolsillo usa update_budget/update_settings.
+7. No borres pagos recurrentes salvo que el usuario lo pida explícitamente con palabras como eliminar, quitar o borrar.
+8. Un usuario puede pedir varias cosas en un mensaje: devuelve todas las acciones necesarias en orden.
+9. reply debe ser breve (máximo 90 palabras), en el idioma indicado, sin JSON ni tecnicismos.
+10. Devuelve SIEMPRE JSON válido con reply y actions (actions puede ser []). No incluyas markdown.
 PROMPT;
     }
 

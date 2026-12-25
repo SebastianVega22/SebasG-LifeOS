@@ -834,7 +834,7 @@ export function GuidePage() {
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
             <LanguageSwitcher />
             <ThemeToggle />
             {user && !user.needs_onboarding ? (
@@ -862,7 +862,7 @@ export function GuidePage() {
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="text-sm font-medium text-brand">{t('Guide')}</p>
-            <h1 className="mt-1 text-balance text-3xl font-semibold tracking-tight text-ink">
+            <h1 className="mt-1 text-balance text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
               {t('Your financial profile, step by step.')}
             </h1>
             <p className="mt-2 max-w-3xl text-sm leading-6 text-muted">
@@ -923,7 +923,7 @@ export function GuidePage() {
           </div>
         ) : null}
 
-        <section className="mt-6 rounded-xl border border-line bg-surface p-5 sm:p-7">
+        <section className="mt-6 rounded-xl border border-line bg-surface p-4 sm:p-7">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <div>
               <p className="text-xs font-medium text-brand">
@@ -1426,7 +1426,7 @@ export function GuidePage() {
                             </label>
 
                             {debt.is_credit_card ? (
-                              <div className="flex items-center gap-2">
+                              <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
                                 <label htmlFor={`credit-limit-${index}`} className="text-xs text-muted">
                                   {t('Total credit limit ({currency})', { currency })}
                                 </label>
@@ -1446,7 +1446,7 @@ export function GuidePage() {
                                       ),
                                     }))
                                   }
-                                  className={`${inputClass} w-36`}
+                                  className={`${inputClass} w-full sm:w-36`}
                                   placeholder={t('Optional')}
                                 />
                               </div>
@@ -1938,7 +1938,7 @@ export function GuidePage() {
                       <div className="mt-3 flex flex-wrap items-end justify-between gap-3">
                         <div className="flex flex-wrap items-end gap-3">
                           {payment.type === 'debt_payment' || payment.payment_method === 'account' ? (
-                            <div>
+                            <div className="w-full sm:w-56">
                               <label className={`${labelClass} text-xs`}>{t('Payment account')}</label>
                               <select
                                 value={payment.account_name}
@@ -1952,7 +1952,7 @@ export function GuidePage() {
                                     ),
                                   }))
                                 }
-                                className={`${inputClass} w-56`}
+                                className={inputClass}
                               >
                                 <option value="">{t('Select')}</option>
                                 {accountNames.map((name) => (
@@ -1963,7 +1963,7 @@ export function GuidePage() {
                               </select>
                             </div>
                           ) : null}
-                          <div>
+                          <div className="w-full sm:w-28">
                             <label className={`${labelClass} text-xs`}>{t('Day of month (optional)')}</label>
                             <input
                               type="number"
@@ -1978,7 +1978,7 @@ export function GuidePage() {
                                   ),
                                 }))
                               }
-                              className={`${inputClass} w-28`}
+                              className={inputClass}
                               placeholder="1–31"
                             />
                           </div>
@@ -2228,40 +2228,40 @@ export function GuidePage() {
                         </div>
                       </div>
 
-                      <dl className="grid grid-cols-2 gap-x-6 gap-y-4 rounded-lg bg-paper px-4 py-4 text-sm">
-                        <div>
+                      <dl className="grid grid-cols-1 gap-x-4 gap-y-4 rounded-lg bg-paper px-4 py-4 text-sm min-[380px]:grid-cols-2 sm:gap-x-6">
+                        <div className="min-w-0">
                           <dt className="text-xs text-muted">{t('Fixed expenses')}</dt>
-                          <dd className="mt-1 text-lg font-semibold tabular-nums text-ink">
+                          <dd className="mt-1 break-words text-base font-semibold tabular-nums text-ink sm:text-lg">
                             {formatMoney(draft.recommendation.metrics?.fixed_expenses ?? '0', currency)}
                           </dd>
                         </div>
-                        <div>
+                        <div className="min-w-0">
                           <dt className="text-xs text-muted">{t('Minimum payments')}</dt>
-                          <dd className="mt-1 text-lg font-semibold tabular-nums text-ink">
+                          <dd className="mt-1 break-words text-base font-semibold tabular-nums text-ink sm:text-lg">
                             {formatMoney(draft.recommendation.metrics?.minimum_payments ?? '0', currency)}
                           </dd>
                         </div>
-                        <div>
+                        <div className="min-w-0">
                           <dt className="text-xs text-muted">{t('Total debt')}</dt>
-                          <dd className="mt-1 text-lg font-semibold tabular-nums text-ink">
+                          <dd className="mt-1 break-words text-base font-semibold tabular-nums text-ink sm:text-lg">
                             {formatMoney(draft.recommendation.metrics?.total_debt ?? '0', currency)}
                           </dd>
                         </div>
-                        <div>
+                        <div className="min-w-0">
                           <dt className="text-xs text-muted">{t('Free cash flow')}</dt>
-                          <dd className="mt-1 text-lg font-semibold tabular-nums text-ink">
+                          <dd className="mt-1 break-words text-base font-semibold tabular-nums text-ink sm:text-lg">
                             {formatMoney(draft.recommendation.metrics?.free_cash_flow ?? '0', currency)}
                           </dd>
                         </div>
-                        <div>
+                        <div className="min-w-0">
                           <dt className="text-xs text-muted">{t('Attack power')}</dt>
-                          <dd className="mt-1 text-lg font-semibold tabular-nums text-ink">
+                          <dd className="mt-1 break-words text-base font-semibold tabular-nums text-ink sm:text-lg">
                             {formatMoney(draft.recommendation.metrics?.attack_power ?? '0', currency)}
                           </dd>
                         </div>
-                        <div>
+                        <div className="min-w-0">
                           <dt className="text-xs text-muted">{t('Monthly payments')}</dt>
-                          <dd className="mt-1 text-lg font-semibold tabular-nums text-ink">
+                          <dd className="mt-1 break-words text-base font-semibold tabular-nums text-ink sm:text-lg">
                             {formatMoney(paymentsTotal, currency)}
                           </dd>
                         </div>

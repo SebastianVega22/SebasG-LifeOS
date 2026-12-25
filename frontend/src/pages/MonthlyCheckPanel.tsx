@@ -179,36 +179,38 @@ export function MonthlyCheckPanel({ currency }: { currency: string }) {
 
   return (
     <section className="rounded-xl border border-line bg-surface">
-      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-line px-5 py-4 sm:px-6">
-        <div>
+      <div className="flex flex-col gap-4 border-b border-line px-4 py-4 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between sm:px-6">
+        <div className="min-w-0">
           <h2 className="text-lg font-semibold tracking-tight text-ink">{t('Monthly check')}</h2>
           <p className="mt-1 max-w-2xl text-sm leading-6 text-muted">
             {t('Tick off this month’s bills, subscriptions and installments. Paying from an account updates its balance; paying with a credit card updates the card debt and only asks for the number of installments.')}
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setMonth((current) => shiftMonth(current, -1))}
-            className={`${secondaryButtonClass} px-3 py-1.5`}
-          >
-            {t('← Prev')}
-          </button>
-          <span className="min-w-32 text-center text-sm font-semibold capitalize text-ink">
-            {monthLabel(month, locale)}
-          </span>
-          <button
-            type="button"
-            onClick={() => setMonth((current) => shiftMonth(current, 1))}
-            className={`${secondaryButtonClass} px-3 py-1.5`}
-          >
-            {t('Next →')}
-          </button>
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          <div className="flex min-w-0 flex-1 items-center gap-1 sm:flex-none sm:gap-2">
+            <button
+              type="button"
+              onClick={() => setMonth((current) => shiftMonth(current, -1))}
+              className={`${secondaryButtonClass} px-2.5 py-1.5 text-xs sm:px-3`}
+            >
+              {t('← Prev')}
+            </button>
+            <span className="min-w-0 flex-1 text-center text-sm font-semibold capitalize text-ink sm:min-w-32">
+              {monthLabel(month, locale)}
+            </span>
+            <button
+              type="button"
+              onClick={() => setMonth((current) => shiftMonth(current, 1))}
+              className={`${secondaryButtonClass} px-2.5 py-1.5 text-xs sm:px-3`}
+            >
+              {t('Next →')}
+            </button>
+          </div>
           {month !== monthString(new Date()) ? (
             <button
               type="button"
               onClick={() => setMonth(monthString(new Date()))}
-              className={`${secondaryButtonClass} px-3 py-1.5`}
+              className={`${secondaryButtonClass} w-full px-3 py-1.5 text-xs sm:w-auto`}
             >
               {t('This month')}
             </button>
@@ -216,7 +218,7 @@ export function MonthlyCheckPanel({ currency }: { currency: string }) {
         </div>
       </div>
 
-      <div className="space-y-6 px-5 py-5 sm:px-6">
+      <div className="space-y-6 px-4 py-4 sm:px-6 sm:py-5">
         {message ? (
           <p
             role={message.tone === 'error' ? 'alert' : 'status'}
@@ -250,7 +252,7 @@ export function MonthlyCheckPanel({ currency }: { currency: string }) {
                       {t('Each card purchase in installments appears here until the last installment.')}
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
                     <label htmlFor="plan-account" className="text-xs text-muted">
                       {t('Pay from')}
                     </label>
@@ -258,7 +260,7 @@ export function MonthlyCheckPanel({ currency }: { currency: string }) {
                       id="plan-account"
                       value={planAccountId}
                       onChange={(event) => setPlanAccountId(event.target.value)}
-                      className={`${inputClass} w-44 py-1.5 text-xs`}
+                      className={`${inputClass} w-full py-1.5 text-base sm:w-44 sm:text-xs`}
                     >
                       {accounts.length === 0 ? <option value="">{t('No accounts')}</option> : null}
                       {accounts.map((account) => (
@@ -273,13 +275,13 @@ export function MonthlyCheckPanel({ currency }: { currency: string }) {
                   {check.installment_plans.map((plan) => (
                     <li
                       key={plan.id}
-                      className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border px-3.5 py-3 ${
+                      className={`flex flex-col gap-3 rounded-lg border px-3.5 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between ${
                         plan.paid_this_month
                           ? 'border-brand/25 bg-brand-soft/40'
                           : 'border-line bg-surface'
                       }`}
                     >
-                      <div className="min-w-50">
+                      <div className="min-w-0 flex-1">
                         <p className="text-sm font-medium text-ink">{plan.description}</p>
                         <p className="mt-0.5 text-xs text-muted">
                           {t('{card} · installment {current} of {total} · {nextAmount} left: {remaining}', {
@@ -291,7 +293,7 @@ export function MonthlyCheckPanel({ currency }: { currency: string }) {
                           })}
                         </p>
                       </div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex w-full items-center gap-2 sm:w-auto">
                         {plan.paid_this_month ? (
                           <Badge tone="success">{t('Paid')}</Badge>
                         ) : (
@@ -299,7 +301,7 @@ export function MonthlyCheckPanel({ currency }: { currency: string }) {
                             type="button"
                             onClick={() => payInstallment.mutate(plan)}
                             disabled={payInstallment.isPending || planAccountId === ''}
-                            className={`${primaryButtonClass} px-3 py-1.5 text-xs`}
+                            className={`${primaryButtonClass} w-full px-3 py-1.5 text-xs sm:w-auto`}
                           >
                             {t('Pay installment')}
                           </button>
@@ -340,8 +342,8 @@ export function MonthlyCheckPanel({ currency }: { currency: string }) {
                             : 'border-line bg-surface'
                         }`}
                       >
-                        <div className="flex flex-wrap items-center justify-between gap-3">
-                          <div className="min-w-48">
+                        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+                          <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-2">
                               <span className="text-sm font-medium text-ink">{template.name}</span>
                               {template.type === 'debt_payment' ? (
@@ -382,10 +384,10 @@ export function MonthlyCheckPanel({ currency }: { currency: string }) {
                             </p>
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-2">
+                          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
                             {!template.is_paid ? (
                               <>
-                                <div>
+                                <div className="w-full sm:w-auto">
                                   <label
                                     htmlFor={`amount-${template.id}`}
                                     className="sr-only"
@@ -404,7 +406,7 @@ export function MonthlyCheckPanel({ currency }: { currency: string }) {
                                         [template.id]: event.target.value,
                                       }))
                                     }
-                                    className={`${inputClass} w-32 py-1.5 text-xs`}
+                                    className={`${inputClass} w-full py-1.5 text-base sm:w-32 sm:text-xs`}
                                     title={t('Amount for this month')}
                                   />
                                 </div>
@@ -428,7 +430,7 @@ export function MonthlyCheckPanel({ currency }: { currency: string }) {
                                           [template.id]: Math.max(1, Number(event.target.value) || 1),
                                         }))
                                       }
-                                      className={`${inputClass} w-20 py-1.5 text-xs`}
+                                      className={`${inputClass} w-24 py-1.5 text-base sm:w-20 sm:text-xs`}
                                     />
                                   </div>
                                 ) : null}
@@ -445,7 +447,7 @@ export function MonthlyCheckPanel({ currency }: { currency: string }) {
                                     payTemplate.isPending &&
                                     payTemplate.variables?.template.id === template.id
                                   }
-                                  className={`${primaryButtonClass} px-3 py-1.5 text-xs`}
+                                  className={`${primaryButtonClass} flex-1 px-3 py-1.5 text-xs sm:flex-none`}
                                 >
                                   {payTemplate.isPending &&
                                   payTemplate.variables?.template.id === template.id
@@ -458,7 +460,7 @@ export function MonthlyCheckPanel({ currency }: { currency: string }) {
                               type="button"
                               onClick={() => deleteTemplate.mutate(template.id)}
                               aria-label={t('Remove {name}', { name: template.name })}
-                              className="rounded-lg px-2 py-1.5 text-xs text-muted transition-colors hover:bg-paper hover:text-danger focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/15"
+                              className="min-h-11 rounded-lg px-2 py-1.5 text-xs text-muted transition-colors hover:bg-paper hover:text-danger focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/15"
                             >
                               {t('Remove')}
                             </button>
@@ -749,7 +751,7 @@ function RecurringPaymentForm({
           </>
         )}
 
-        <div className="flex items-end lg:col-span-4">
+        <div className="flex items-end sm:col-span-2 lg:col-span-4">
           <button
             type="submit"
             disabled={
@@ -758,12 +760,12 @@ function RecurringPaymentForm({
               (type === 'expense' && method === 'credit_card' && noCards) ||
               (type === 'debt_payment' && noDebts)
             }
-            className={primaryButtonClass}
+            className={`${primaryButtonClass} w-full sm:w-auto`}
           >
             {mutation.isPending ? t('Adding…') : t('Add to monthly check')}
           </button>
         </div>
-        <p className={`${helperClass} lg:col-span-4`}>
+        <p className={`${helperClass} sm:col-span-2 lg:col-span-4`}>
           {t('A credit-card subscription only asks for the number of installments when you mark it paid; the charge is added to that card’s linked debt.')}
         </p>
       </form>

@@ -69,16 +69,16 @@ export function RewardsPage() {
       )}
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <div className="rounded-xl bg-hero p-6 text-on-hero">
+        <div className="rounded-xl bg-hero p-5 text-on-hero sm:p-6">
           <p className="text-sm text-white/65">{t('Wallet points')}</p>
-          <p className="mt-2 text-4xl font-semibold tabular-nums">
+          <p className="mt-2 text-3xl font-semibold tabular-nums sm:text-4xl">
             {formatPoints(catalog.wallet_points)}
           </p>
           <p className="mt-2 text-xs text-white/55">{t('Earned from completed check-ins.')}</p>
         </div>
-        <div className="rounded-xl border border-line bg-surface p-6">
+        <div className="rounded-xl border border-line bg-surface p-5 sm:p-6">
           <p className="text-sm text-muted">{t('Leisure budget left this month')}</p>
-          <p className="mt-2 text-4xl font-semibold tabular-nums text-ink">
+          <p className="mt-2 break-words text-3xl font-semibold tabular-nums text-ink sm:text-4xl">
             {formatMoney(catalog.leisure_available, catalog.currency)}
           </p>
           <p className="mt-2 text-xs text-muted">
@@ -100,10 +100,10 @@ export function RewardsPage() {
             {catalog.rewards.map((reward) => (
               <li
                 key={reward.id}
-                className="flex flex-col rounded-xl border border-line bg-surface p-5"
+                className="flex flex-col rounded-xl border border-line bg-surface p-4 sm:p-5"
               >
                 <div className="flex items-start justify-between gap-3">
-                  <h3 className="text-base font-semibold tracking-tight text-ink">
+                  <h3 className="min-w-0 break-words text-base font-semibold tracking-tight text-ink">
                     {reward.title}
                   </h3>
                   <Badge tone={reward.tier === 'major' ? 'accent' : reward.tier === 'medium' ? 'brand' : 'neutral'}>
@@ -115,15 +115,15 @@ export function RewardsPage() {
                 ) : null}
 
                 <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
-                  <div>
+                  <div className="min-w-0">
                     <dt className="text-xs text-muted">{t('Points')}</dt>
-                    <dd className="mt-0.5 font-semibold tabular-nums text-ink">
+                    <dd className="mt-0.5 break-words font-semibold tabular-nums text-ink">
                       {formatPoints(reward.points_cost)}
                     </dd>
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <dt className="text-xs text-muted">{t('Cash cost')}</dt>
-                    <dd className="mt-0.5 font-semibold tabular-nums text-ink">
+                    <dd className="mt-0.5 break-words font-semibold tabular-nums text-ink">
                       {formatMoney(reward.financial_cost, catalog.currency)}
                     </dd>
                   </div>

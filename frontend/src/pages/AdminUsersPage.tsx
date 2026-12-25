@@ -218,7 +218,7 @@ export function AdminUsersPage() {
         actions={
           <button
             type="button"
-            className={primaryButtonClass}
+            className={`${primaryButtonClass} w-full sm:w-auto`}
             onClick={() => {
               clearFeedback()
               setCreateForm(emptyCreateForm)
@@ -243,7 +243,7 @@ export function AdminUsersPage() {
         </div>
       ) : null}
 
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
         <input
           type="search"
           value={search}
@@ -253,7 +253,7 @@ export function AdminUsersPage() {
           }}
           placeholder={t('Search by name or email')}
           aria-label={t('Search users')}
-          className={`${inputClass} max-w-sm`}
+          className={`${inputClass} w-full sm:max-w-sm`}
         />
         <span className="text-sm text-muted">
           {meta
@@ -276,8 +276,84 @@ export function AdminUsersPage() {
           description={t('Try a different search or create a new user.')}
         />
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-line bg-surface">
-          <table className="w-full min-w-[760px] text-left text-sm">
+        <>
+          <ul className="space-y-3 md:hidden">
+            {users.map((user) => {
+              const accountsLabel =
+                user.accounts_count === 1
+                  ? t('{count} account', { count: user.accounts_count })
+                  : t('{count} accounts', { count: user.accounts_count })
+              const debtsLabel =
+                user.debts_count === 1
+                  ? t('{count} debt', { count: user.debts_count })
+                  : t('{count} debts', { count: user.debts_count })
+
+              return (
+                <li key={user.id} className="rounded-xl border border-line bg-surface p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="break-words font-medium text-ink">{user.name}</p>
+                      <p className="break-all text-xs text-muted">{user.email}</p>
+                    </div>
+                    <Badge tone={user.is_active ? 'success' : 'danger'}>
+                      {user.is_active ? t('Active') : t('Inactive')}
+                    </Badge>
+                  </div>
+
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <Badge tone={user.role === 'super_admin' ? 'brand' : 'neutral'}>
+                      {user.role === 'super_admin' ? t('Super admin') : t('User')}
+                    </Badge>
+                  </div>
+
+                  <p className="mt-2 text-xs leading-5 text-muted">
+                    <span className="font-medium text-ink">{user.wallet_points}</span>{' '}
+                    {user.current_streak === 1
+                      ? t('pts · {days} day streak', { days: user.current_streak })
+                      : t('pts · {days} days streak', { days: user.current_streak })}
+                    <br />
+                    {accountsLabel} · {debtsLabel}
+                  </p>
+
+                  <div className="mt-3 grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      className={`${secondaryButtonClass} px-3 text-xs`}
+                      onClick={() => openEdit(user)}
+                    >
+                      {t('Edit')}
+                    </button>
+                    <button
+                      type="button"
+                      className={`${secondaryButtonClass} px-3 text-xs`}
+                      onClick={() => openReset(user)}
+                    >
+                      {t('Reset password')}
+                    </button>
+                    <button
+                      type="button"
+                      className={`${secondaryButtonClass} px-3 text-xs`}
+                      onClick={() => toggleMutation.mutate(user)}
+                      disabled={toggleMutation.isPending}
+                    >
+                      {user.is_active ? t('Deactivate') : t('Activate')}
+                    </button>
+                    <button
+                      type="button"
+                      className="inline-flex min-h-11 items-center justify-center rounded-lg border border-danger/30 bg-surface px-3 py-2.5 text-xs font-semibold text-danger transition-colors hover:bg-danger-soft disabled:opacity-60"
+                      onClick={() => handleDelete(user)}
+                      disabled={deleteMutation.isPending}
+                    >
+                      {t('Delete')}
+                    </button>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+
+          <div className="hidden overflow-x-auto rounded-xl border border-line bg-surface md:block">
+            <table className="w-full min-w-[760px] text-left text-sm">
             <thead className="border-b border-line bg-paper text-xs uppercase tracking-wide text-muted">
               <tr>
                 <th className="px-4 py-3 font-medium">{t('User')}</th>
@@ -353,11 +429,12 @@ export function AdminUsersPage() {
               })}
             </tbody>
           </table>
-        </div>
+          </div>
+        </>
       )}
 
       {meta && meta.last_page > 1 ? (
-        <div className="flex items-center justify-between gap-3 text-sm text-muted">
+        <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted">
           <button
             type="button"
             className={secondaryButtonClass}
@@ -384,8 +461,8 @@ export function AdminUsersPage() {
       ) : null}
 
       {showCreate ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4">
-          <div className="w-full max-w-md rounded-xl border border-line bg-surface p-6 shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-ink/40 p-4 sm:items-center">
+          <div className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-xl border border-line bg-surface p-5 shadow-xl sm:p-6">
             <h2 className="text-lg font-semibold text-ink">{t('New user')}</h2>
             <form onSubmit={handleCreate} className="mt-4 space-y-4">
               <div>
@@ -444,7 +521,7 @@ export function AdminUsersPage() {
                   <option value="super_admin">{t('Super admin')}</option>
                 </select>
               </div>
-              <div className="flex justify-end gap-2">
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                 <button type="button" className={secondaryButtonClass} onClick={() => setShowCreate(false)}>
                   {t('Cancel')}
                 </button>
@@ -458,8 +535,8 @@ export function AdminUsersPage() {
       ) : null}
 
       {editing ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4">
-          <div className="w-full max-w-md rounded-xl border border-line bg-surface p-6 shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-ink/40 p-4 sm:items-center">
+          <div className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-xl border border-line bg-surface p-5 shadow-xl sm:p-6">
             <h2 className="text-lg font-semibold text-ink">{t('Edit user')}</h2>
             <form onSubmit={handleEdit} className="mt-4 space-y-4">
               <div>
@@ -503,7 +580,7 @@ export function AdminUsersPage() {
                   <option value="super_admin">{t('Super admin')}</option>
                 </select>
               </div>
-              <div className="flex justify-end gap-2">
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                 <button type="button" className={secondaryButtonClass} onClick={() => setEditing(null)}>
                   {t('Cancel')}
                 </button>
@@ -517,8 +594,8 @@ export function AdminUsersPage() {
       ) : null}
 
       {resetting ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4">
-          <div className="w-full max-w-md rounded-xl border border-line bg-surface p-6 shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-ink/40 p-4 sm:items-center">
+          <div className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-xl border border-line bg-surface p-5 shadow-xl sm:p-6">
             <h2 className="text-lg font-semibold text-ink">{t('Reset password')}</h2>
             <p className="mt-1 text-sm text-muted">
               {t('Set a new password for {email}. Leave it empty to generate a random one.', {
@@ -544,7 +621,7 @@ export function AdminUsersPage() {
                   {t('Minimum 8 characters. Existing sessions will be revoked.')}
                 </p>
               </div>
-              <div className="flex justify-end gap-2">
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                 <button type="button" className={secondaryButtonClass} onClick={() => setResetting(null)}>
                   {t('Cancel')}
                 </button>

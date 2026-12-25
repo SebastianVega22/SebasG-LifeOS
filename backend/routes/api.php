@@ -56,6 +56,8 @@ Route::prefix('v1')->group(function (): void {
             Route::post('/onboarding/commit', [AiController::class, 'commit']);
             Route::post('/guide/extract', [AiController::class, 'guideExtract']);
             Route::post('/guide/recommend', [AiController::class, 'guideRecommend']);
+            Route::post('/assistant', [AiController::class, 'assistant']);
+            Route::get('/assistant/history', [AiController::class, 'assistantHistory']);
             Route::get('/history', [AiController::class, 'history']);
         });
 

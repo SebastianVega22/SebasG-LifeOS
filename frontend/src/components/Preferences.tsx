@@ -12,7 +12,7 @@ export function ThemeToggle({ className = '' }: { className?: string }) {
       onClick={toggleTheme}
       aria-label={label}
       title={label}
-      className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-line bg-surface text-muted transition-colors duration-150 hover:border-brand/40 hover:bg-brand-soft hover:text-brand focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/15 ${className}`}
+      className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-line bg-surface text-muted transition-colors duration-150 hover:border-brand/40 hover:bg-brand-soft hover:text-brand focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/15 sm:h-9 sm:w-9 ${className}`}
     >
       {theme === 'dark' ? (
         <svg
@@ -71,7 +71,7 @@ export function LanguageSwitcher({ className = '' }: { className?: string }) {
         strokeWidth="1.8"
         strokeLinecap="round"
         strokeLinejoin="round"
-        className="pointer-events-none absolute left-2.5 h-4 w-4 text-muted"
+        className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
         aria-hidden="true"
       >
         <circle cx="12" cy="12" r="9" />
@@ -84,7 +84,7 @@ export function LanguageSwitcher({ className = '' }: { className?: string }) {
         title={t('Language')}
         value={language}
         onChange={(event) => setLanguage(event.target.value as Language)}
-        className="h-9 w-[7.4rem] cursor-pointer appearance-none rounded-lg border border-line bg-surface pl-8 pr-2 text-xs font-medium text-ink-soft transition-colors duration-150 hover:border-brand/40 focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/10"
+        className="h-11 w-[7.6rem] cursor-pointer appearance-none rounded-lg border border-line bg-surface pl-8 pr-2 text-base font-medium text-ink-soft transition-colors duration-150 hover:border-brand/40 focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/10 sm:h-9 sm:w-[7.4rem] sm:text-xs"
       >
         {languageOptions.map((option) => (
           <option key={option.value} value={option.value}>

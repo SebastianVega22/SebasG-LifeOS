@@ -1,0 +1,32 @@
+const assistant = {
+  es: {
+    'AI assistant': 'Asistente IA',
+    'Your assistant can register expenses and income, pay recurring bills and installments, and update accounts, budgets, debts and settings. It remembers relevant past conversations.': 'Tu asistente puede registrar gastos e ingresos, pagar recibos y cuotas, y actualizar cuentas, presupuestos, deudas y configuración. Recuerda conversaciones anteriores relevantes.',
+    'Loading conversation…': 'Cargando conversación…',
+    'How are my finances this month?': '¿Cómo van mis finanzas este mes?',
+    'Register an expense of 50000 in transport': 'Registra un gasto de 50000 en transporte',
+    'Pay the water bill': 'Paga el recibo del agua',
+    'Update my main account balance': 'Actualiza el saldo de mi cuenta principal',
+    'Ask me to register a payment or update a value…': 'Pídeme registrar un pago o actualizar un valor…',
+    'Ask the assistant…': 'Pregúntale al asistente…',
+    'Thinking…': 'Pensando…',
+    Send: 'Enviar',
+    'Applied changes': 'Cambios aplicados',
+  },
+  pt: {
+    'AI assistant': 'Assistente de IA',
+    'Your assistant can register expenses and income, pay recurring bills and installments, and update accounts, budgets, debts and settings. It remembers relevant past conversations.': 'Seu assistente pode registrar despesas e receitas, pagar contas e parcelas recorrentes e atualizar contas, orçamentos, dívidas e configurações. Ele lembra de conversas anteriores relevantes.',
+    'Loading conversation…': 'Carregando conversa…',
+    'How are my finances this month?': 'Como estão minhas finanças este mês?',
+    'Register an expense of 50000 in transport': 'Registre uma despesa de 50000 em transporte',
+    'Pay the water bill': 'Pague a conta de água',
+    'Update my main account balance': 'Atualize o saldo da minha conta principal',
+    'Ask me to register a payment or update a value…': 'Peça para registrar um pagamento ou atualizar um valor…',
+    'Ask the assistant…': 'Pergunte ao assistente…',
+    'Thinking…': 'Pensando…',
+    Send: 'Enviar',
+    'Applied changes': 'Alterações aplicadas',
+  },
+}
+
+export default assistant

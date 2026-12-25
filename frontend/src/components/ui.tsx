@@ -15,12 +15,16 @@ export function PageHeader({
 }) {
   return (
     <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-      <div>
+      <div className="min-w-0">
         <p className="text-sm font-medium text-brand">{eyebrow}</p>
-        <h1 className="mt-1 text-balance text-3xl font-semibold tracking-tight text-ink">{title}</h1>
+        <h1 className="mt-1 text-balance text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
+          {title}
+        </h1>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-muted">{description}</p>
       </div>
-      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+      {actions ? (
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">{actions}</div>
+      ) : null}
     </header>
   )
 }
@@ -39,15 +43,15 @@ export function Section({
   className?: string
 }) {
   return (
-    <section className={`rounded-xl border border-line bg-surface ${className}`}>
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-5 py-4 sm:px-6">
-        <div>
-          <h2 className="text-lg font-semibold tracking-tight text-ink">{title}</h2>
+    <section className={`min-w-0 rounded-xl border border-line bg-surface ${className}`}>
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-4 py-4 sm:px-6">
+        <div className="min-w-0">
+          <h2 className="text-base font-semibold tracking-tight text-ink sm:text-lg">{title}</h2>
           {description ? <p className={sectionCopyClass}>{description}</p> : null}
         </div>
         {action}
       </div>
-      <div className="px-5 py-5 sm:px-6">{children}</div>
+      <div className="px-4 py-4 sm:px-6 sm:py-5">{children}</div>
     </section>
   )
 }
@@ -77,22 +81,24 @@ export function Stat({
   value,
   hint,
   tone = 'neutral',
+  className = '',
 }: {
   label: string
   value: string
   hint?: string
   tone?: Tone
+  className?: string
 }) {
   const valueTone =
     tone === 'danger' ? 'text-danger' : tone === 'accent' ? 'text-accent' : 'text-ink'
 
   return (
-    <div className="rounded-xl border border-line bg-surface px-5 py-4">
-      <p className="text-xs font-medium text-muted">{label}</p>
-      <p className={`mt-2 text-2xl font-semibold tracking-tight tabular-nums ${valueTone}`}>
+    <div className={`min-w-0 rounded-xl border border-line bg-surface px-4 py-3.5 sm:px-5 sm:py-4 ${className}`}>
+      <p className="text-[11px] font-medium leading-4 text-muted sm:text-xs">{label}</p>
+      <p className={`mt-1.5 break-words text-lg font-semibold leading-tight tracking-tight tabular-nums sm:mt-2 sm:text-2xl ${valueTone}`}>
         {value}
       </p>
-      {hint ? <p className="mt-1 text-xs leading-5 text-muted">{hint}</p> : null}
+      {hint ? <p className="mt-1 text-[11px] leading-4 text-muted sm:text-xs sm:leading-5">{hint}</p> : null}
     </div>
   )
 }
@@ -134,7 +140,7 @@ export function EmptyState({
   action?: ReactNode
 }) {
   return (
-    <div className="rounded-lg border border-dashed border-line-strong px-5 py-8 text-center">
+    <div className="rounded-lg border border-dashed border-line-strong px-4 py-7 text-center sm:px-5 sm:py-8">
       <p className="text-sm font-medium text-ink">{title}</p>
       <p className="mx-auto mt-1 max-w-md text-sm leading-6 text-muted">{description}</p>
       {action ? <div className="mt-4 flex justify-center">{action}</div> : null}

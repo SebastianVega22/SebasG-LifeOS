@@ -21,7 +21,7 @@ export function AuthShell({ title, subtitle, children, footer }: AuthShellProps)
 
   return (
     <main className="relative min-h-screen bg-paper lg:grid lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-      <div className="absolute right-4 top-4 z-10 flex items-center gap-2">
+      <div className="absolute right-3 top-3 z-10 flex items-center gap-2 sm:right-4 sm:top-4">
         <LanguageSwitcher />
         <ThemeToggle />
       </div>
@@ -93,11 +93,13 @@ export function AuthShell({ title, subtitle, children, footer }: AuthShellProps)
           </div>
 
           <header>
-            <h1 className="text-balance text-3xl font-semibold tracking-tight text-ink">{title}</h1>
+            <h1 className="text-balance text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
+              {title}
+            </h1>
             <p className="mt-2 text-sm leading-6 text-muted">{subtitle}</p>
           </header>
 
-          <div className="mt-8 rounded-xl border border-line bg-surface p-5 shadow-sm sm:p-6">
+          <div className="mt-8 rounded-xl border border-line bg-surface p-4 shadow-sm sm:p-6">
             {children}
           </div>
 

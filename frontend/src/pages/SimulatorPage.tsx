@@ -75,9 +75,9 @@ export function SimulatorPage() {
       {summaryQuery.isError ? <ErrorNote message={getErrorMessage(summaryQuery.error)} /> : null}
       {anyError ? <ErrorNote message={getErrorMessage(anyError)} /> : null}
 
-      <section className="rounded-xl border border-line bg-surface p-5 sm:p-6">
+      <section className="rounded-xl border border-line bg-surface p-4 sm:p-6">
         <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
-          <div>
+          <div className="min-w-0">
             <label htmlFor="attack-power" className={labelClass}>
               {t('Extra monthly attack power')}
             </label>
@@ -97,7 +97,7 @@ export function SimulatorPage() {
               )}
             </p>
           </div>
-          <div className="text-right">
+          <div className="text-left sm:text-right">
             <p className="text-xs font-medium text-muted">{t('Simulating')}</p>
             <p className="mt-1 text-lg font-semibold tabular-nums text-ink">
               {attackPower === null ? '—' : formatMoney(attackPower, currency)}
@@ -107,7 +107,7 @@ export function SimulatorPage() {
         </div>
       </section>
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="grid gap-3 min-[420px]:grid-cols-2 xl:grid-cols-5">
         {projections.map(({ strategy, data, loading }) => {
           const isSelected = strategy === selected
           return (
@@ -252,28 +252,28 @@ export function SimulatorPage() {
 
           <div className="space-y-6">
             <Section title={t('Headline')} description={t('Numbers for the selected method.')}>
-              <dl className="grid grid-cols-2 gap-x-6 gap-y-4">
-                <div>
+              <dl className="grid grid-cols-1 gap-x-4 gap-y-4 min-[380px]:grid-cols-2 sm:gap-x-6">
+                <div className="min-w-0">
                   <dt className="text-xs font-medium text-muted">{t('Time to freedom')}</dt>
-                  <dd className="mt-1 text-xl font-semibold tabular-nums text-ink">
+                  <dd className="mt-1 break-words text-lg font-semibold tabular-nums text-ink sm:text-xl">
                     {formatMonths(active.months)}
                   </dd>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <dt className="text-xs font-medium text-muted">{t('Total interest')}</dt>
-                  <dd className="mt-1 text-xl font-semibold tabular-nums text-ink">
+                  <dd className="mt-1 break-words text-lg font-semibold tabular-nums text-ink sm:text-xl">
                     {formatMoney(active.total_interest, currency)}
                   </dd>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <dt className="text-xs font-medium text-muted">{t('Total paid')}</dt>
-                  <dd className="mt-1 text-xl font-semibold tabular-nums text-ink">
+                  <dd className="mt-1 break-words text-lg font-semibold tabular-nums text-ink sm:text-xl">
                     {formatMoney(active.total_paid, currency)}
                   </dd>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <dt className="text-xs font-medium text-muted">{t('Remaining at horizon')}</dt>
-                  <dd className="mt-1 text-xl font-semibold tabular-nums text-ink">
+                  <dd className="mt-1 break-words text-lg font-semibold tabular-nums text-ink sm:text-xl">
                     {formatMoney(active.remaining_balance, currency)}
                   </dd>
                 </div>

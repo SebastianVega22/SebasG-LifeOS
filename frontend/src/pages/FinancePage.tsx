@@ -119,7 +119,7 @@ export function FinancePage() {
         </p>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <Stat
           label={t('Liquidity')}
           value={formatMoney(summary.liquidity, currency)}
@@ -165,6 +165,7 @@ export function FinancePage() {
           hint={t('Extra money above your {amount} pocket budget', {
             amount: formatMoney(summary.pocket_budget, currency),
           })}
+          className="col-span-2 sm:col-span-1"
         />
       </div>
 
@@ -264,7 +265,76 @@ export function FinancePage() {
             description={t('Add a debt below or run the AI onboarding to extract them from your story.')}
           />
         ) : (
-          <div className="overflow-x-auto">
+          <>
+            <ul className="space-y-3 md:hidden">
+              {debtsQuery.data?.debts.map((debt) => (
+                <li key={debt.id} className="rounded-lg border border-line p-3.5">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="break-words font-medium text-ink">{debt.name}</span>
+                        {debt.projection_rank ? (
+                          <Badge tone="neutral">#{debt.projection_rank}</Badge>
+                        ) : null}
+                      </div>
+                      <p className="mt-0.5 text-xs text-muted">
+                        {creditorLabels[debt.creditor_type]}
+                      </p>
+                      {debt.is_credit_card || debt.keep_after_payoff ? (
+                        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+                          {debt.is_credit_card ? (
+                            <span className="font-medium text-brand">
+                              {t('Credit card')}
+                              {debt.credit_limit
+                                ? ` · ${t('limit {amount}', {
+                                    amount: formatMoney(debt.credit_limit, currency),
+                                  })}`
+                                : ''}
+                            </span>
+                          ) : null}
+                          {debt.keep_after_payoff ? <span>{t('Keep product open')}</span> : null}
+                        </div>
+                      ) : null}
+                    </div>
+                    <Badge tone={debt.status === 'active' ? 'brand' : 'success'}>
+                      {debt.status === 'active'
+                        ? t('Active')
+                        : debt.status === 'paid_off'
+                          ? t('Paid off')
+                          : t('Closed')}
+                    </Badge>
+                  </div>
+                  <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+                    <div className="min-w-0">
+                      <dt className="text-xs text-muted">{t('Balance')}</dt>
+                      <dd className="break-words font-semibold tabular-nums text-ink">
+                        {formatMoney(debt.current_balance, currency)}
+                      </dd>
+                    </div>
+                    <div className="min-w-0">
+                      <dt className="text-xs text-muted">{t('Rate EA')}</dt>
+                      <dd className="break-words font-semibold tabular-nums text-ink-soft">
+                        {debt.interest_rate_ea}%
+                      </dd>
+                    </div>
+                    <div className="min-w-0">
+                      <dt className="text-xs text-muted">{t('Min payment')}</dt>
+                      <dd className="break-words font-semibold tabular-nums text-ink-soft">
+                        {formatMoney(debt.min_payment, currency)}
+                      </dd>
+                    </div>
+                    <div className="min-w-0">
+                      <dt className="text-xs text-muted">{t('Stress')}</dt>
+                      <dd className="break-words font-semibold tabular-nums text-ink-soft">
+                        {debt.emotional_stress_level}/5
+                      </dd>
+                    </div>
+                  </dl>
+                </li>
+              ))}
+            </ul>
+
+            <div className="hidden overflow-x-auto md:block">
             <table className="w-full min-w-[720px] text-left text-sm">
               <thead className="text-xs text-muted">
                 <tr className="border-b border-line">
@@ -327,7 +397,8 @@ export function FinancePage() {
                 ))}
               </tbody>
             </table>
-          </div>
+            </div>
+          </>
         )}
       </Section>
 
@@ -365,7 +436,57 @@ export function FinancePage() {
             description={t('Record an income, an expense or a debt payment above and it will show up here.')}
           />
         ) : (
-          <div className="overflow-x-auto">
+          <>
+            <ul className="space-y-3 md:hidden">
+              {transactionsQuery.data?.map((transaction) => (
+                <li key={transaction.id} className="rounded-lg border border-line p-3.5">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="break-words text-sm font-medium text-ink">
+                        {transaction.description}
+                        {transaction.is_extraordinary ? (
+                          <span className="ml-2 text-xs font-normal text-accent">
+                            {t('Extraordinary')}
+                          </span>
+                        ) : null}
+                      </p>
+                      <p className="mt-1 text-xs leading-5 text-muted">
+                        {formatDate(transaction.transaction_date)}
+                        {' · '}
+                        {transaction.account?.name ?? '—'}
+                      </p>
+                    </div>
+                    <p
+                      className={`shrink-0 text-sm font-semibold tabular-nums ${
+                        transaction.type === 'income' ? 'text-success' : 'text-ink'
+                      }`}
+                    >
+                      {transaction.type === 'income' ? '+' : '−'}
+                      {formatMoney(transaction.amount, currency)}
+                    </p>
+                  </div>
+                  <div className="mt-2">
+                    <Badge
+                      tone={
+                        transaction.type === 'income'
+                          ? 'success'
+                          : transaction.type === 'debt_payment'
+                            ? 'accent'
+                            : 'neutral'
+                      }
+                    >
+                      {transaction.type === 'debt_payment'
+                        ? t('Debt payment')
+                        : transaction.type === 'income'
+                          ? t('Income')
+                          : t('Expense')}
+                    </Badge>
+                  </div>
+                </li>
+              ))}
+            </ul>
+
+            <div className="hidden overflow-x-auto md:block">
             <table className="w-full min-w-[680px] text-left text-sm">
               <thead className="text-xs text-muted">
                 <tr className="border-b border-line">
@@ -418,7 +539,8 @@ export function FinancePage() {
                 ))}
               </tbody>
             </table>
-          </div>
+            </div>
+          </>
         )}
       </Section>
     </div>
@@ -791,7 +913,7 @@ function DebtForm({
                 step="0.01"
                 value={creditLimit}
                 onChange={(event) => setCreditLimit(event.target.value)}
-                className={`${inputClass} w-44`}
+                className={`${inputClass} w-full sm:w-44`}
                 placeholder={t('e.g. 6000000')}
               />
             </div>
@@ -807,7 +929,11 @@ function DebtForm({
           </label>
         </div>
         <div className="flex items-end sm:col-span-2">
-          <button type="submit" disabled={mutation.isPending} className={primaryButtonClass}>
+          <button
+            type="submit"
+            disabled={mutation.isPending}
+            className={`${primaryButtonClass} w-full sm:w-auto`}
+          >
             {mutation.isPending ? t('Adding…') : t('Add debt')}
           </button>
         </div>
@@ -1139,7 +1265,11 @@ function TransactionForm({
           </p>
         ) : null}
         <div className="flex items-end sm:col-span-2">
-          <button type="submit" disabled={mutation.isPending} className={primaryButtonClass}>
+          <button
+            type="submit"
+            disabled={mutation.isPending}
+            className={`${primaryButtonClass} w-full sm:w-auto`}
+          >
             {mutation.isPending ? t('Saving…') : t('Record movement')}
           </button>
         </div>

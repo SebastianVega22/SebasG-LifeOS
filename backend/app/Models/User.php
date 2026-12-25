@@ -104,6 +104,11 @@ class User extends Authenticatable
         return $this->hasMany(AiAnalysis::class);
     }
 
+    public function aiAssistantMessages(): HasMany
+    {
+        return $this->hasMany(AiAssistantMessage::class);
+    }
+
     public function installmentPlans(): HasMany
     {
         return $this->hasMany(InstallmentPlan::class);

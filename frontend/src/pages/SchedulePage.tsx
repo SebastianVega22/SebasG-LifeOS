@@ -170,7 +170,7 @@ export function SchedulePage() {
           title={t('Today')}
           description={formatDate(date)}
           action={
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => setDate((current) => shiftDate(current, -1))}
@@ -333,7 +333,7 @@ export function SchedulePage() {
               type="button"
               onClick={() => saveWeek.mutate()}
               disabled={saveWeek.isPending || draft === null}
-              className={primaryButtonClass}
+              className={`${primaryButtonClass} w-full sm:w-auto`}
             >
               {saveWeek.isPending ? t('Saving…') : t('Save template')}
             </button>
@@ -442,7 +442,7 @@ function WeekEditor({
 
   return (
     <div>
-      <div className="grid gap-2 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2">
         {Array.from({ length: 7 }, (_, index) => index).map((weekday) => {
           const blocks = draft
             .filter((block) => block.day_of_week === weekday)
@@ -611,7 +611,7 @@ function WeekEditor({
         <button
           type="submit"
           disabled={!hasPillars}
-          className={`${secondaryButtonClass} mt-4`}
+          className={`${secondaryButtonClass} mt-4 w-full sm:w-auto`}
         >
           {t('Add block')}
         </button>
@@ -676,7 +676,7 @@ function PillarForm({ onCreated }: { onCreated: () => void }) {
             type="color"
             value={color}
             onChange={(event) => setColor(event.target.value.toUpperCase())}
-            className="h-10 w-12 cursor-pointer rounded-lg border border-line bg-surface p-1"
+            className="h-11 w-full max-w-24 cursor-pointer rounded-lg border border-line bg-surface p-1 sm:h-10 sm:w-12"
           />
         </div>
         <div>
@@ -688,7 +688,7 @@ function PillarForm({ onCreated }: { onCreated: () => void }) {
             required
             value={icon}
             onChange={(event) => setIcon(event.target.value)}
-            className={`${inputClass} w-28`}
+            className={`${inputClass} w-full sm:w-28`}
             placeholder={t('heart')}
           />
         </div>
@@ -703,11 +703,15 @@ function PillarForm({ onCreated }: { onCreated: () => void }) {
             max={10080}
             value={target}
             onChange={(event) => setTarget(event.target.value)}
-            className={`${inputClass} w-28`}
+            className={`${inputClass} w-full sm:w-28`}
           />
         </div>
-        <div className="sm:col-span-4 flex items-center gap-3">
-          <button type="submit" disabled={mutation.isPending} className={secondaryButtonClass}>
+        <div className="flex flex-wrap items-center gap-3 sm:col-span-4">
+          <button
+            type="submit"
+            disabled={mutation.isPending}
+            className={`${secondaryButtonClass} w-full sm:w-auto`}
+          >
             {mutation.isPending ? t('Adding…') : t('Add pillar')}
           </button>
           {error ? <span className="text-sm text-danger">{error}</span> : null}

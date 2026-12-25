@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Exceptions\AiNotConfiguredException;
 use App\Http\Controllers\Controller;
 use App\Models\AiAnalysis;
+use App\Services\AiAssistantService;
 use App\Services\FinancialAdvisorAiService;
 use App\Support\CacheKeys;
 use App\Support\Money;
@@ -20,6 +21,7 @@ class AiController extends Controller
 {
     public function __construct(
         private readonly FinancialAdvisorAiService $advisor,
+        private readonly AiAssistantService $assistant,
     ) {}
 
     public function analyze(Request $request): JsonResponse
@@ -107,6 +109,35 @@ class AiController extends Controller
                 'metrics' => $result['metrics'],
                 'analysis' => $analysisPayload,
             ],
+        ]);
+    }
+
+    public function assistant(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        $data = $request->validate([
+            'message' => ['required', 'string', 'min:1', 'max:3000'],
+            'language' => ['sometimes', 'in:en,es,pt'],
+        ]);
+
+        try {
+            $result = $this->assistant->chat(
+                $user,
+                (string) $data['message'],
+                $data['language'] ?? null,
+            );
+        } catch (\Throwable $exception) {
+            return $this->aiFailure($exception);
+        }
+
+        return response()->json(['data' => $result]);
+    }
+
+    public function assistantHistory(Request $request): JsonResponse
+    {
+        return response()->json([
+            'data' => $this->assistant->history($request->user()),
         ]);
     }
 

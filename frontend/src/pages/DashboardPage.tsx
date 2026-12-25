@@ -1,5 +1,6 @@
 import { Link, Navigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
+import { DashboardAssistant } from '../components/DashboardAssistant'
 import { useI18n } from '../i18n'
 import { formatMoney, formatPoints, strategyLabels } from '../lib/format'
 import {
@@ -108,7 +109,7 @@ export function DashboardPage() {
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-sm font-medium text-brand">{t('Overview')}</p>
-          <h1 className="mt-1 text-balance text-3xl font-semibold tracking-tight text-ink">
+          <h1 className="mt-1 text-balance text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
             {t('Good to see you, {name}.', { name: firstName })}
           </h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-muted">
@@ -120,12 +121,14 @@ export function DashboardPage() {
         <p className="text-sm capitalize text-muted">{todayLabel}</p>
       </header>
 
+      <DashboardAssistant />
+
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,0.7fr)]">
-        <section className="rounded-xl bg-hero p-6 text-on-hero shadow-sm sm:p-7">
-          <div className="flex flex-wrap items-start justify-between gap-6">
-            <div>
+        <section className="rounded-xl bg-hero p-5 text-on-hero shadow-sm sm:p-7">
+          <div className="flex flex-wrap items-start justify-between gap-4 sm:gap-6">
+            <div className="min-w-0">
               <p className="text-sm text-white/65">{t('Wallet points')}</p>
-              <p className="mt-2 text-4xl font-semibold tracking-tight tabular-nums">
+              <p className="mt-2 text-3xl font-semibold tracking-tight tabular-nums sm:text-4xl">
                 {formatPoints(user.wallet_points)}
               </p>
               <p className="mt-2 text-xs text-white/55">{t('Earned from completed check-ins.')}</p>
@@ -201,12 +204,12 @@ export function DashboardPage() {
         </section>
       </div>
 
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      <section className="grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-5">
         {quickLinks.map((item) => (
           <Link
             key={item.to}
             to={item.to}
-            className="group rounded-xl border border-line bg-surface p-5 transition-colors hover:border-brand/40 hover:bg-brand-soft/30 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/15"
+            className="group rounded-xl border border-line bg-surface p-4 transition-colors hover:border-brand/40 hover:bg-brand-soft/30 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/15 sm:p-5"
           >
             <p className="text-sm font-semibold text-ink group-hover:text-brand">{t(item.title)}</p>
             <p className="mt-1 text-xs leading-5 text-muted">{t(item.copy)}</p>
@@ -215,17 +218,17 @@ export function DashboardPage() {
       </section>
 
       <section className={panelClass}>
-        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-line px-5 py-4 sm:px-6">
-          <div>
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-4 py-4 sm:px-6">
+          <div className="min-w-0">
             <h2 className={sectionHeadingClass}>{t('Operating rules')}</h2>
             <p className={sectionCopyClass}>{t('A quick read of how LifeOS runs your plan.')}</p>
           </div>
-          <Link to="/settings" className={secondaryButtonClass}>
+          <Link to="/settings" className={`${secondaryButtonClass} w-full sm:w-auto`}>
             {t('Review settings')}
           </Link>
         </div>
 
-        <dl className="grid gap-x-8 gap-y-5 px-5 py-5 sm:grid-cols-2 sm:px-6">
+        <dl className="grid gap-x-8 gap-y-5 px-4 py-4 sm:grid-cols-2 sm:px-6 sm:py-5">
           {rules.map((rule) => (
             <div key={rule.label} className="border-b border-line/70 pb-4">
               <dt className="text-sm font-medium text-ink">{rule.label}</dt>

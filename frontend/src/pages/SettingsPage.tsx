@@ -37,11 +37,11 @@ interface SectionProps {
 function Section({ title, description, children }: SectionProps) {
   return (
     <section className={panelClass}>
-      <div className="border-b border-line px-5 py-4 sm:px-6">
+      <div className="border-b border-line px-4 py-4 sm:px-6">
         <h2 className={sectionHeadingClass}>{title}</h2>
         <p className={sectionCopyClass}>{description}</p>
       </div>
-      <div className="px-5 py-5 sm:px-6">{children}</div>
+      <div className="px-4 py-4 sm:px-6 sm:py-5">{children}</div>
     </section>
   )
 }
@@ -108,7 +108,7 @@ export function SettingsPage() {
       <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-sm font-medium text-brand">{t('Settings')}</p>
-          <h1 className="mt-1 text-balance text-3xl font-semibold tracking-tight text-ink">
+          <h1 className="mt-1 text-balance text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
             {t('Your rules, in one place.')}
           </h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-muted">
@@ -485,12 +485,16 @@ export function SettingsPage() {
         </p>
       )}
 
-      <div className="sticky bottom-0 z-10 -mx-4 border-t border-line bg-paper/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="sticky bottom-0 z-10 -mx-4 border-t border-line bg-paper/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10">
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
           <p className="text-xs leading-5 text-muted">
             {t('Changes apply the next time your plan is recalculated.')}
           </p>
-          <button type="submit" disabled={mutation.isPending} className={primaryButtonClass}>
+          <button
+            type="submit"
+            disabled={mutation.isPending}
+            className={`${primaryButtonClass} w-full sm:w-auto`}
+          >
             {mutation.isPending ? t('Saving…') : t('Save settings')}
           </button>
         </div>

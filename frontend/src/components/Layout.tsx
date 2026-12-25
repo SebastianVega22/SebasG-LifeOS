@@ -169,7 +169,7 @@ export function Layout() {
                 to={item.to}
                 end={item.end}
                 className={({ isActive }) =>
-                  `flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150 ${
+                  `flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-150 ${
                     isActive
                       ? 'bg-brand-soft text-brand'
                       : 'text-muted hover:bg-paper hover:text-ink'
@@ -227,13 +227,13 @@ export function Layout() {
       </aside>
 
       <div className="flex min-h-screen min-w-0 flex-col">
-        <header className="sticky top-0 z-20 border-b border-line bg-paper/95 backdrop-blur lg:hidden">
-          <div className="flex items-center justify-between gap-2 px-4 py-3">
+        <header className="sticky top-0 z-20 border-b border-line bg-paper/95 pt-[env(safe-area-inset-top)] backdrop-blur lg:hidden">
+          <div className="flex items-center justify-between gap-2 px-4 py-2.5">
             <Link
               to="/"
               className="flex w-fit items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/15"
             >
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand text-sm font-semibold text-brand-contrast">
+              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand text-sm font-semibold text-brand-contrast">
                 L
               </span>
               <span className="hidden text-sm font-semibold tracking-tight text-ink sm:inline">
@@ -248,7 +248,7 @@ export function Layout() {
                 type="button"
                 onClick={handleLogout}
                 aria-label={t('Sign out')}
-                className="flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-surface text-muted transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/15"
+                className="flex h-11 w-11 items-center justify-center rounded-lg border border-line bg-surface text-muted transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/15 sm:h-9 sm:w-9"
               >
                 <Icon name="logout" className="h-4 w-4" />
               </button>
@@ -257,7 +257,7 @@ export function Layout() {
 
           <nav
             aria-label={t('Primary')}
-            className="flex gap-1 overflow-x-auto px-3 pb-2"
+            className="no-scrollbar flex gap-1 overflow-x-auto px-3 pb-2"
           >
             {navItems.map((item) => (
               <NavLink
@@ -265,7 +265,7 @@ export function Layout() {
                 to={item.to}
                 end={item.end}
                 className={({ isActive }) =>
-                  `flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150 ${
+                  `flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-150 ${
                     isActive
                       ? 'bg-brand-soft text-brand'
                       : 'text-muted hover:bg-surface hover:text-ink'
@@ -279,7 +279,10 @@ export function Layout() {
           </nav>
         </header>
 
-        <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
+        <main
+          id="main"
+          className="mx-auto w-full max-w-6xl flex-1 px-4 py-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-6 lg:px-10 lg:py-10"
+        >
           <Outlet />
         </main>
       </div>
