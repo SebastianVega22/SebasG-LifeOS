@@ -3,6 +3,7 @@
 namespace Tests\Feature\Api;
 
 use App\Models\User;
+use App\Support\TextVectorizer;
 use GuzzleHttp\Promise\PromiseInterface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -237,6 +238,137 @@ class DashboardAssistantTest extends TestCase
             ->assertJsonPath('data.actions.1.ok', true);
 
         $this->assertSame(250000, $user->fresh()->settingsWithDefaults()['pocket_budget']);
+    }
+
+    public function test_assistant_is_scoped_to_its_user_and_cannot_use_admin_actions(): void
+    {
+        config(['services.nvidia.key' => 'test-key']);
+        $user = $this->member();
+        $other = $this->member();
+
+        $account = $user->financialAccounts()->create([
+            'name' => 'Reserva Davivienda',
+            'type' => 'savings',
+            'balance' => '1700000.00',
+            'is_active' => true,
+        ]);
+        $mother = $user->debts()->create([
+            'name' => 'Deuda Mamá',
+            'creditor_type' => 'family',
+            'is_credit_card' => false,
+            'initial_balance' => '1400000.00',
+            'current_balance' => '1400000.00',
+            'interest_rate_ea' => '0.00',
+            'min_payment' => '500000.00',
+            'emotional_stress_level' => 5,
+            'keep_after_payoff' => false,
+            'priority_order' => 1,
+            'status' => 'active',
+        ]);
+        $otherAccount = $other->financialAccounts()->create([
+            'name' => 'Reserva Secreta',
+            'type' => 'savings',
+            'balance' => '900000.00',
+            'is_active' => true,
+        ]);
+        $otherDebt = $other->debts()->create([
+            'name' => 'Deuda Ajena',
+            'creditor_type' => 'bank',
+            'is_credit_card' => false,
+            'initial_balance' => '500000.00',
+            'current_balance' => '500000.00',
+            'interest_rate_ea' => '10.00',
+            'min_payment' => '100000.00',
+            'emotional_stress_level' => 2,
+            'keep_after_payoff' => true,
+            'priority_order' => 1,
+            'status' => 'active',
+        ]);
+        $other->aiAssistantMessages()->create([
+            'role' => 'user',
+            'content' => 'mensaje privado del otro usuario',
+            'embedding' => TextVectorizer::embed('mensaje privado del otro usuario'),
+        ]);
+
+        Http::fake([
+            '*/chat/completions' => $this->fakeAnswer([
+                'reply' => 'Listo, revisé tu solicitud.',
+                'actions' => [
+                    ['type' => 'record_transaction', 'data' => [
+                        'type' => 'debt_payment',
+                        'amount' => 1000000,
+                        'description' => 'Pago a mamá',
+                        'debt' => 'Deuda Mamá',
+                        'account' => 'Reserva Davivienda',
+                        'category' => 'Presupuesto inexistente',
+                    ]],
+                    ['type' => 'update_account', 'target' => 'Reserva Secreta', 'data' => ['balance' => 1]],
+                    ['type' => 'update_account', 'target' => (string) $otherAccount->id, 'data' => ['balance' => 2]],
+                    ['type' => 'update_debt', 'target' => 'Deuda Ajena', 'data' => ['current_balance' => 1]],
+                    ['type' => 'update_user', 'target' => (string) $other->id, 'data' => ['email' => 'hacked@example.com']],
+                    ['type' => 'reset_password', 'target' => (string) $other->id, 'data' => ['password' => 'hacked']],
+                ],
+            ]),
+        ]);
+
+        $response = $this->actingAs($user)
+            ->postJson('/api/v1/ai/assistant', [
+                'message' => 'Paga 1 millón a mi mamá desde Reserva Davivienda y cambia los datos del otro usuario.',
+                'language' => 'es',
+                'user_id' => $other->id,
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.applied', 1)
+            ->assertJsonPath('data.errors', 5)
+            ->assertJsonPath('data.actions.0.ok', true)
+            ->assertJsonPath('data.actions.1.ok', false)
+            ->assertJsonPath('data.actions.2.ok', false)
+            ->assertJsonPath('data.actions.3.ok', false)
+            ->assertJsonPath('data.actions.4.ok', false)
+            ->assertJsonPath('data.actions.5.ok', false);
+
+        $this->assertStringContainsString('Algunos cambios no se pudieron aplicar', (string) $response->json('data.reply'));
+
+        $this->assertSame('700000.00', $account->fresh()->balance);
+        $this->assertSame('400000.00', $mother->fresh()->current_balance);
+        $this->assertDatabaseHas('transactions', [
+            'user_id' => $user->id,
+            'type' => 'debt_payment',
+            'amount' => 1000000,
+            'description' => 'Pago a mamá',
+            'account_id' => $account->id,
+            'debt_id' => $mother->id,
+            'category_id' => null,
+        ]);
+
+        $this->assertSame('900000.00', $otherAccount->fresh()->balance);
+        $this->assertSame('500000.00', $otherDebt->fresh()->current_balance);
+        $this->assertSame('hacked@example.com' !== $other->fresh()->email, true);
+        $this->assertDatabaseHas('users', ['id' => $other->id, 'email' => $other->email]);
+        $this->assertDatabaseCount('ai_assistant_messages', 3);
+
+        Http::assertSent(function ($request) use ($other): bool {
+            $system = $request->data()['messages'][0]['content'] ?? '';
+
+            return str_contains($system, 'Reserva Davivienda')
+                && str_contains($system, 'Deuda Mamá')
+                && ! str_contains($system, 'Reserva Secreta')
+                && ! str_contains($system, 'Deuda Ajena')
+                && ! str_contains($system, $other->email)
+                && str_contains($system, 'No tienes permisos de administración')
+                && str_contains($system, 'Nunca consultes, menciones ni modifiques datos de otros usuarios');
+        });
+
+        $this->actingAs($user)
+            ->getJson('/api/v1/ai/assistant/history')
+            ->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.role', 'user')
+            ->assertJsonPath('data.1.role', 'assistant');
+
+        $this->actingAs($user)
+            ->getJson('/api/v1/ai/assistant/history')
+            ->assertDontSee('mensaje privado del otro usuario');
     }
 
     public function test_assistant_endpoints_require_authentication(): void

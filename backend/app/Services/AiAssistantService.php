@@ -93,6 +93,18 @@ final class AiAssistantService
             CacheKeys::forgetFinance($user->id);
         }
 
+        $failedActions = array_filter($actionResults, fn (array $item): bool => ! ($item['ok'] ?? false));
+
+        $reply = $result['reply'];
+        if ($failedActions !== []) {
+            $warning = match ($language) {
+                'en' => 'Some changes could not be applied; review the details below.',
+                'pt' => 'Algumas alterações não puderam ser aplicadas; veja os detalhes abaixo.',
+                default => 'Algunos cambios no se pudieron aplicar; revisa el detalle abajo.',
+            };
+            $reply = trim($reply."\n\n".$warning);
+        }
+
         $actionSummary = collect($actionResults)
             ->map(fn (array $item): string => ($item['ok'] ?? false)
                 ? (string) ($item['summary'] ?? $item['type'])
@@ -107,16 +119,16 @@ final class AiAssistantService
 
         $user->aiAssistantMessages()->create([
             'role' => 'assistant',
-            'content' => $result['reply'],
+            'content' => $reply,
             'actions' => $actionResults,
-            'embedding' => TextVectorizer::embed($result['reply'].' '.$actionSummary),
+            'embedding' => TextVectorizer::embed($reply.' '.$actionSummary),
         ]);
 
         return [
-            'reply' => $result['reply'],
+            'reply' => $reply,
             'actions' => $actionResults,
             'applied' => count(array_filter($actionResults, fn (array $item): bool => (bool) ($item['ok'] ?? false))),
-            'errors' => count(array_filter($actionResults, fn (array $item): bool => ! ($item['ok'] ?? false))),
+            'errors' => count($failedActions),
         ];
     }
 
@@ -371,10 +383,9 @@ final class AiAssistantService
 
         if (! empty($data['category'])) {
             $category = $this->findBudget($user, $data['category']);
-            if ($category === null) {
-                throw ValidationException::withMessages(['category' => 'No encontré ese presupuesto.']);
+            if ($category !== null) {
+                $payload['category_id'] = $category->id;
             }
-            $payload['category_id'] = $category->id;
         }
 
         if ($type === 'income') {
