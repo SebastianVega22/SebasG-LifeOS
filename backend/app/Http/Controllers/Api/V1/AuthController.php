@@ -40,7 +40,11 @@ class AuthController extends Controller
         ]);
 
         if (! Auth::guard('web')->attempt(
-            ['email' => $credentials['email'], 'password' => $credentials['password']],
+            [
+                'email' => $credentials['email'],
+                'password' => $credentials['password'],
+                'is_active' => true,
+            ],
             (bool) ($credentials['remember'] ?? false),
         )) {
             throw ValidationException::withMessages([

@@ -20,6 +20,8 @@ class UserResource extends JsonResource
             'id' => $this->id,
             'name' => $this->name,
             'email' => $this->email,
+            'role' => $this->role?->value ?? 'user',
+            'is_active' => $this->isActive(),
             'wallet_points' => (int) $this->wallet_points,
             'current_streak' => (int) $this->current_streak,
             'longest_streak' => (int) $this->longest_streak,

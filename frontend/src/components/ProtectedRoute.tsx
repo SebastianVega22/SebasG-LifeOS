@@ -15,3 +15,13 @@ export function ProtectedRoute() {
 
   return <Outlet />
 }
+
+export function SuperAdminRoute() {
+  const { user } = useAuth()
+
+  if (user?.role !== 'super_admin') {
+    return <Navigate to="/" replace />
+  }
+
+  return <Outlet />
+}

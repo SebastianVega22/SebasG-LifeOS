@@ -1,7 +1,7 @@
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
 
-const navigation = [
+const navigation: { to: string; label: string; end: boolean; icon: IconName }[] = [
   { to: '/', label: 'Overview', end: true, icon: 'overview' as const },
   { to: '/finance', label: 'Finance', end: false, icon: 'finance' as const },
   { to: '/simulator', label: 'Simulator', end: false, icon: 'simulator' as const },
@@ -19,6 +19,7 @@ type IconName =
   | 'rewards'
   | 'advisor'
   | 'settings'
+  | 'users'
   | 'logout'
 
 function Icon({ name, className }: { name: IconName; className?: string }) {
@@ -85,6 +86,14 @@ function Icon({ name, className }: { name: IconName; className?: string }) {
           <circle cx="9" cy="17" r="2" />
         </>
       )}
+      {name === 'users' && (
+        <>
+          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+          <circle cx="9" cy="7" r="4" />
+          <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+          <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+        </>
+      )}
       {name === 'logout' && (
         <>
           <path d="M9 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4" />
@@ -110,6 +119,10 @@ function initials(name: string | undefined): string {
 export function Layout() {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
+  const navItems =
+    user?.role === 'super_admin'
+      ? [...navigation, { to: '/admin/users', label: 'Users', end: false, icon: 'users' as const }]
+      : navigation
 
   async function handleLogout() {
     await logout()
@@ -144,7 +157,7 @@ export function Layout() {
         <nav aria-label="Primary" className="px-3">
           <p className="px-3 pb-2 text-xs font-medium text-muted">Workspace</p>
           <div className="space-y-1">
-            {navigation.map((item) => (
+            {navItems.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
@@ -226,7 +239,7 @@ export function Layout() {
           </div>
 
           <nav aria-label="Primary" className="flex gap-1 overflow-x-auto px-3 pb-2">
-            {navigation.map((item) => (
+            {navItems.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}

@@ -1,7 +1,8 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider } from './auth/AuthProvider'
 import { Layout } from './components/Layout'
-import { ProtectedRoute } from './components/ProtectedRoute'
+import { ProtectedRoute, SuperAdminRoute } from './components/ProtectedRoute'
+import { AdminUsersPage } from './pages/AdminUsersPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { FinancePage } from './pages/FinancePage'
 import { LoginPage } from './pages/LoginPage'
@@ -30,6 +31,9 @@ export default function App() {
             <Route path="rewards" element={<RewardsPage />} />
             <Route path="advisor" element={<Navigate to="/guia" replace />} />
             <Route path="settings" element={<SettingsPage />} />
+            <Route element={<SuperAdminRoute />}>
+              <Route path="admin/users" element={<AdminUsersPage />} />
+            </Route>
           </Route>
         </Route>
 

@@ -44,10 +44,14 @@ export interface UserSettings {
   }
 }
 
+export type UserRole = 'user' | 'super_admin'
+
 export interface User {
   id: number
   name: string
   email: string
+  role: UserRole
+  is_active: boolean
   wallet_points: number
   current_streak: number
   longest_streak: number

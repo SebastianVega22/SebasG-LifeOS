@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Enums\UserRole;
 use App\Models\BudgetCategory;
 use App\Models\Debt;
 use App\Models\FinancialAccount;
@@ -41,7 +42,7 @@ class PersonalDataSeeder extends Seeder
 
     private function seedUser(): User
     {
-        return User::firstOrCreate(
+        $user = User::firstOrCreate(
             ['email' => self::EMAIL],
             [
                 'name' => self::NAME,
@@ -49,6 +50,8 @@ class PersonalDataSeeder extends Seeder
                 'wallet_points' => 0,
                 'current_streak' => 0,
                 'longest_streak' => 0,
+                'role' => UserRole::SuperAdmin->value,
+                'is_active' => true,
                 'settings' => [
                     'currency' => 'COP',
                     'income_cycle' => 'monthly',
@@ -71,6 +74,15 @@ class PersonalDataSeeder extends Seeder
                 ],
             ],
         );
+
+        if (! $user->isSuperAdmin() || ! $user->is_active) {
+            $user->forceFill([
+                'role' => UserRole::SuperAdmin->value,
+                'is_active' => true,
+            ])->save();
+        }
+
+        return $user;
     }
 
     /**

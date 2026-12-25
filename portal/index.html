@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Central de micro apps de VeyraDev." />
+    <title>VeyraDev · Central de Apps</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="glow glow-one" aria-hidden="true"></div>
+    <div class="glow glow-two" aria-hidden="true"></div>
+
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="VeyraDev home">
+        <span class="brand-mark">V</span>
+        <span>
+          <span class="brand-name">VeyraDev</span>
+          <span class="brand-sub">Central de micro apps</span>
+        </span>
+      </a>
+      <span class="pill">Hub privado</span>
+    </header>
+
+    <main class="shell">
+      <section class="hero">
+        <p class="eyebrow">Workspace</p>
+        <h1>Tus aplicaciones,<br />en un solo lugar.</h1>
+        <p class="lead">
+          Accede a cada micro app con un clic. Cada proyecto corre aislado en su propio contenedor
+          sobre el mismo servidor.
+        </p>
+      </section>
+
+      <section aria-labelledby="apps-title">
+        <div class="section-head">
+          <h2 id="apps-title">Aplicaciones</h2>
+          <span class="count" id="app-count"></span>
+        </div>
+        <div class="app-grid" id="app-grid"></div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span>veyradev.uk</span>
+      <span id="year"></span>
+    </footer>
+
+    <script src="/apps.js"></script>
+    <script src="/main.js"></script>
+  </body>
+</html>

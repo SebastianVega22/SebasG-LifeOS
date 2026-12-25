@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\V1\AdminUserController;
 use App\Http\Controllers\Api\V1\AiController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\FinanceController;
@@ -71,5 +72,17 @@ Route::prefix('v1')->group(function (): void {
             Route::get('/catalog', [RewardsController::class, 'catalog']);
             Route::post('/redeem/{rewardId}', [RewardsController::class, 'redeem']);
         });
+
+        Route::prefix('admin')
+            ->middleware('super_admin')
+            ->group(function (): void {
+                Route::get('/users', [AdminUserController::class, 'index']);
+                Route::post('/users', [AdminUserController::class, 'store']);
+                Route::get('/users/{user}', [AdminUserController::class, 'show']);
+                Route::patch('/users/{user}', [AdminUserController::class, 'update']);
+                Route::post('/users/{user}/reset-password', [AdminUserController::class, 'resetPassword']);
+                Route::post('/users/{user}/toggle-active', [AdminUserController::class, 'toggleActive']);
+                Route::delete('/users/{user}', [AdminUserController::class, 'destroy']);
+            });
     });
 });
