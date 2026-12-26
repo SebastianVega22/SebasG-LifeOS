@@ -19,6 +19,7 @@ class AdminUsersTest extends TestCase
     private function superAdmin(): User
     {
         return User::factory()->superAdmin()->create([
+            'name' => 'Root Admin',
             'email' => 'admin@example.com',
             'password' => 'password123',
         ]);

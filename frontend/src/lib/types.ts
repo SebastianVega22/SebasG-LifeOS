@@ -142,6 +142,8 @@ export interface ProjectionTimelinePoint {
   total_balance: string
   interest: string
   paid: string
+  freed_minimums: string
+  attack_pool: string
 }
 
 export interface ProjectionDebt {

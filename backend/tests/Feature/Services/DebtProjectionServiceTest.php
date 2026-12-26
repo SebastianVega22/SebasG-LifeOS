@@ -143,6 +143,46 @@ class DebtProjectionServiceTest extends TestCase
         $this->assertSame('1000.00', $withAttack['total_paid']);
     }
 
+    public function test_freed_minimums_roll_into_the_attack_pool_after_a_debt_is_paid_off(): void
+    {
+        $debts = $this->debts([
+            ['name' => 'Pequeña', 'current_balance' => '300.00', 'min_payment' => '100.00', 'interest_rate_ea' => '0.00'],
+            ['name' => 'Grande', 'current_balance' => '1000.00', 'min_payment' => '100.00', 'interest_rate_ea' => '0.00'],
+        ]);
+
+        $projection = $this->engine->project($debts, '0', DebtStrategy::Snowball);
+
+        $this->assertTrue($projection['paid_off']);
+        $this->assertSame(7, $projection['months']);
+        $this->assertSame('1300.00', $projection['total_paid']);
+        $this->assertSame('0.00', $projection['timeline'][0]['freed_minimums']);
+        $this->assertSame('0.00', $projection['timeline'][0]['attack_pool']);
+        $this->assertSame('100.00', $projection['timeline'][3]['freed_minimums']);
+        $this->assertSame('100.00', $projection['timeline'][3]['attack_pool']);
+        $this->assertSame('200.00', $projection['timeline'][3]['paid']);
+
+        $payoffs = collect($projection['debts'])->keyBy('name');
+        $this->assertSame(3, $payoffs['Pequeña']['payoff_month']);
+        $this->assertSame(7, $payoffs['Grande']['payoff_month']);
+    }
+
+    public function test_projection_methods_diverge_and_attack_pool_grows_when_minimums_are_freed(): void
+    {
+        $debts = $this->debts([
+            ['name' => 'Pequeña', 'current_balance' => '500.00', 'min_payment' => '50.00', 'interest_rate_ea' => '10.00'],
+            ['name' => 'Grande', 'current_balance' => '2000.00', 'min_payment' => '100.00', 'interest_rate_ea' => '30.00'],
+        ]);
+
+        $snowball = $this->engine->project($debts, '100.00', DebtStrategy::Snowball);
+        $avalanche = $this->engine->project($debts, '100.00', DebtStrategy::Avalanche);
+
+        $this->assertTrue($snowball['paid_off']);
+        $this->assertTrue($avalanche['paid_off']);
+        $this->assertNotSame($snowball['total_interest'], $avalanche['total_interest']);
+        $this->assertGreaterThan(100, (float) $snowball['timeline'][count($snowball['timeline']) - 1]['attack_pool']);
+        $this->assertGreaterThan(100, (float) $avalanche['timeline'][count($avalanche['timeline']) - 1]['attack_pool']);
+    }
+
     public function test_interest_accrues_monthly_and_total_paid_matches_balance_plus_interest(): void
     {
         $debts = $this->debts([

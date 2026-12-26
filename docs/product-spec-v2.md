@@ -73,6 +73,7 @@ El motor matemático y la IA evalúan el contexto del usuario para recomendar e 
   $$\text{Flujo Libre} = \sum \text{Ingresos Fijos} - \left( \sum \text{Gastos Fijos} + \sum \text{Cuotas Mínimas Activas} \right)$$
 * **Poder de Ataque a Deudas (`AttackPower`):**
   $$\text{Poder de Ataque} = \max\left(0,\ \text{Flujo Libre} - \text{Presupuesto Bolsillo}\right)$$
+  En la proyección mensual, el fondo de ataque de cada mes es $\text{AttackPower} + \text{cuotas mínimas liberadas}$: al pagar una deuda, su cuota mínima completa se suma al poder de ataque de los meses siguientes. El timeline expone `freed_minimums` y `attack_pool` y el simulador muestra la liquidez liberada.
 * **Protocolo de Cierre de Productos (`keep_after_payoff = false`):**
   Cuando una tarjeta o crédito marcado para cancelación llega a `$0`, el sistema activa automáticamente una tarea prioritaria en el calendario del usuario: *"Solicitar paz y salvo, cancelar producto y verificar ausencia de intereses residuales al siguiente corte"*.
 

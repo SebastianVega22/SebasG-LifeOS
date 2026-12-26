@@ -68,7 +68,7 @@ export function SimulatorPage() {
         eyebrow={t('Simulator')}
         title={t('Compare the five payoff methods.')}
         description={t(
-          "Projection uses your active debts, minimum payments and the attack power you set below. Interest compounds monthly from each debt's EA rate.",
+          "Projection uses your active debts, minimum payments, the attack power you set and the minimum payments freed as debts are paid off. Interest compounds monthly from each debt's EA rate.",
         )}
       />
 
@@ -94,6 +94,11 @@ export function SimulatorPage() {
               {t(
                 'Detected from your dashboard: {amount}. Change it to simulate a raise, a second income or a tighter month.',
                 { amount: formatMoney(summaryQuery.data?.attack_power ?? '0', currency) },
+              )}
+            </p>
+            <p className="mt-1 text-xs leading-5 text-muted">
+              {t(
+                'This is the extra amount you add on top of minimum payments. As debts are paid off, their minimum payments are automatically added to your attack pool each month.',
               )}
             </p>
           </div>
@@ -290,6 +295,19 @@ export function SimulatorPage() {
                 <BalanceChart timeline={active.timeline} currency={currency} />
               )}
             </Section>
+
+            <Section
+              title={t('Liquidity released')}
+              description={t(
+                'Monthly attack power available as minimum payments are freed when debts are paid off.',
+              )}
+            >
+              {active.timeline.length === 0 ? (
+                <p className="text-sm text-muted">{t('No timeline to show.')}</p>
+              ) : (
+                <AttackPoolChart timeline={active.timeline} currency={currency} />
+              )}
+            </Section>
           </div>
         </div>
       ) : null}
@@ -348,6 +366,75 @@ function BalanceChart({
         </span>
         <span>{lastMonth !== undefined ? t('Month {month}', { month: lastMonth }) : null}</span>
       </div>
+    </div>
+  )
+}
+
+function AttackPoolChart({
+  timeline,
+  currency,
+}: {
+  timeline: DebtProjection['timeline']
+  currency: string
+}) {
+  const { t } = useI18n()
+  const sampled = sampleTimeline(timeline, 36)
+  const hasPool = sampled.some((point) => Number(point.attack_pool) > 0)
+
+  if (!hasPool) {
+    return (
+      <p className="text-sm text-muted">
+        {t('No liquidity has been released yet. Add an attack amount or debts with minimum payments.')}
+      </p>
+    )
+  }
+
+  const max = Math.max(...sampled.map((point) => Number(point.attack_pool)), 1)
+  const first = sampled[0]
+  const last = sampled[sampled.length - 1]
+
+  return (
+    <div>
+      <div
+        className="flex h-36 items-end gap-0.5"
+        role="img"
+        aria-label={t('Attack power available over time')}
+      >
+        {sampled.map((point) => {
+          const height = Math.max(2, (Number(point.attack_pool) / max) * 100)
+          return (
+            <div
+              key={point.month}
+              className="flex-1 rounded-t-sm bg-success/70"
+              style={{ height: `${height}%` }}
+              title={t('Month {month}: {pool} available · {freed} freed minimums', {
+                month: point.month,
+                pool: formatMoney(point.attack_pool, currency),
+                freed: formatMoney(point.freed_minimums, currency),
+              })}
+            />
+          )
+        })}
+      </div>
+      <div className="mt-2 flex flex-wrap justify-between gap-2 text-xs text-muted tabular-nums">
+        <span>
+          {t('Month {month}: {amount}', {
+            month: first?.month ?? 1,
+            amount: formatMoney(first?.attack_pool ?? '0', currency),
+          })}
+        </span>
+        <span>
+          {t('Month {month}: {amount}', {
+            month: last?.month ?? 1,
+            amount: formatMoney(last?.attack_pool ?? '0', currency),
+          })}
+        </span>
+      </div>
+      <p className="mt-2 text-xs leading-5 text-muted">
+        {t('Freed minimums at the end: {amount}', {
+          amount: formatMoney(last?.freed_minimums ?? '0', currency),
+        })}
+      </p>
     </div>
   )
 }

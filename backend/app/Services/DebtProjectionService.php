@@ -78,15 +78,18 @@ final class DebtProjectionService
                 $totalInterest = bcadd($totalInterest, $interest, 2);
             }
 
-            // 2. Pay the contractual minimum on each debt.
+            // 2. Pay the contractual minimum on each debt. Minimum payments
+            // from debts that are already paid off are freed for the attack pool.
             foreach (array_keys($items) as $key) {
                 $balance = $items[$key]['balance'];
+                $minimum = $items[$key]['min_payment'];
 
                 if (bccomp($balance, '0', 2) <= 0) {
+                    $freed = bcadd($freed, $minimum, 2);
+
                     continue;
                 }
 
-                $minimum = $items[$key]['min_payment'];
                 $payment = bccomp($balance, $minimum, 2) < 0 ? $balance : $minimum;
 
                 $items[$key]['balance'] = bcsub($balance, $payment, 2);
@@ -95,12 +98,13 @@ final class DebtProjectionService
                 $monthPaid = bcadd($monthPaid, $payment, 2);
                 $totalPaid = bcadd($totalPaid, $payment, 2);
 
-                // A paid-off debt frees its unused minimum for the attack pool.
+                // The unused part of this month's minimum joins the attack pool.
                 $freed = bcadd($freed, bcsub($minimum, $payment, 2), 2);
             }
 
-            // 3. Throw the attack power at the first debt in priority order.
+            // 3. Throw the attack power plus freed minimums at the first debt in priority order.
             $pool = bcadd($attack, $freed, 2);
+            $availablePool = $pool;
 
             foreach ($this->orderedKeys($items, $strategy) as $key) {
                 if (bccomp($pool, '0', 2) <= 0) {
@@ -134,6 +138,8 @@ final class DebtProjectionService
                 'total_balance' => $this->totalBalance($items),
                 'interest' => $monthInterest,
                 'paid' => $monthPaid,
+                'freed_minimums' => $freed,
+                'attack_pool' => $availablePool,
             ];
 
             if ($this->allPaidOff($items)) {

@@ -14,7 +14,7 @@ La especificación de producto está en [`docs/product-spec-v2.md`](docs/product
 | Super admin | Listo | Crear usuarios, cambiar rol, activar/desactivar, restablecer contraseña y eliminar cuentas desde `/admin/users`. |
 | Parametrización (`users.settings`) | Listo | Moneda, ciclo de ingresos, días de pago (`paydays`), estrategia de deuda, presupuesto de bolsillo, puntos, rachas, ventana de gracia, idioma y motor de deuda. |
 | Motor financiero | Listo | Cuentas, presupuestos, deudas, transacciones, pagos recurrentes, compras con tarjeta en cuotas, chequeo mensual y protocolo de cierre de deuda. Si el pago es quincenal, cada pago recurrente se asigna obligatoriamente a la primera o segunda quincena y el chequeo se agrupa por quincena. |
-| Deudas V2 | Listo | Proyección con 5 métodos: bola de nieve, avalancha, tsunami, índice de flujo de caja y consolidación estratégica. |
+| Deudas V2 | Listo | Proyección con 5 métodos: bola de nieve, avalancha, tsunami, índice de flujo de caja y consolidación estratégica. Las cuotas mínimas de deudas pagadas se liberan y se suman automáticamente al poder de ataque mensual; el simulador muestra la liquidez liberada en el tiempo. |
 | Asistente IA en Resumen | Listo | Chat con acciones reales: registrar ingresos/gastos/pagos, pagar recibos y cuotas, crear/actualizar cuentas, deudas, presupuestos y configuración. |
 | Memoria vectorial IA | Listo | Historial del chat con vectores locales para recuperar contexto relevante; cada consulta incluye el estado financiero actual del usuario. |
 | Guía con IA | Listo | Onboarding por pasos con extracción de ingresos, gastos, deudas, cuentas y pagos; captura si el pago es mensual o quincenal y los días de pago editables, asigna cada pago a una quincena, guarda contexto e historial por sección, pregunta campos faltantes (incluidas primas/bonos) y recomienda método de deuda. Al cargar el perfil, la Guía queda bloqueada automáticamente. |
@@ -107,7 +107,7 @@ backend/
 | GET/POST | `/finance/accounts`, `/finance/budgets` | Sí | Alta de cuentas y categorías de presupuesto. |
 | GET/POST | `/finance/debts` | Sí | Lista de deudas y alta de deuda. |
 | PATCH/DELETE | `/finance/debts/{id}` | Sí | Actualizar o eliminar deuda. |
-| GET | `/finance/debts/projection` | Sí | Proyección con los 5 métodos de deuda. |
+| GET | `/finance/debts/projection` | Sí | Proyección con los 5 métodos de deuda; incluye `freed_minimums` y `attack_pool` por mes. |
 | PATCH | `/finance/debts/{id}/close-protocol` | Sí | Cerrar producto pagado y agendar tarea. |
 | GET/POST | `/finance/transactions` | Sí | Historial y registro atómico de ingresos, gastos y pagos. |
 | GET | `/finance/payment-methods` | Sí | Cuentas activas y tarjetas con crédito disponible. |
