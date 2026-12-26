@@ -147,63 +147,62 @@ El motor matemático y la IA evalúan el contexto del usuario para recomendar e 
 2. **Sprint 2 — Motor Financiero & Los 5 Métodos:** Implementación de `DebtProjectionService` soportando los 5 algoritmos de ordenamiento, CRUD de deudas/transacciones y dashboard financiero en React.
 3. **Sprint 3 — Integración IA (NVIDIA Build):** Implementación de `FinancialAdvisorAiService`, flujo conversacional *"Cuéntame de ti"*, pantalla de revisión editable y persistencia atómica.
 4. **Sprint 4 — Calendario Semanal RPG & Tienda de Bonos:** Constructor de semana ideal, vista diaria con *Optimistic UI*, motor de rachas en Valkey y tienda de recompensas conectada al presupuesto de ocio.
-
 ---
 
-## 8. Actualizaci?n implementada (diciembre 2026)
+## 8. Actualización implementada (diciembre 2026)
 
 ### 8.1 Asistente IA operativo en el Dashboard
 
-* **Ubicaci?n:** tarjeta de chat en la vista principal (`/`) con historial persistente y memoria vectorial por usuario (`ai_assistant_messages`).
-* **Acciones reales:** registrar ingresos, gastos y pagos de deuda; pagar recibos recurrentes y cuotas; crear, actualizar y eliminar pagos recurrentes; crear y actualizar cuentas, presupuestos, deudas y configuraci?n.
-* **Cuenta obligatoria:** si el usuario no indica de qu? cuenta debita un movimiento o pago, la IA pregunta **"?De qu? cuenta debita?"** y lista ?nicamente las cuentas activas registradas con su saldo. El backend rechaza cualquier movimiento sin cuenta expl?cita; nunca usa una cuenta por defecto.
+* **Ubicación:** tarjeta de chat en la vista principal (`/`) con historial persistente y memoria vectorial por usuario (`ai_assistant_messages`).
+* **Acciones reales:** registrar ingresos, gastos y pagos de deuda; pagar recibos recurrentes y cuotas; crear, actualizar y eliminar pagos recurrentes; crear y actualizar cuentas, presupuestos, deudas y configuración.
+* **Cuenta obligatoria:** si el usuario no indica de qué cuenta debita un movimiento o pago, la IA pregunta **"¿De qué cuenta debita?"** y lista únicamente las cuentas activas registradas con su saldo. El backend rechaza cualquier movimiento sin cuenta explícita; nunca usa una cuenta por defecto.
 * **Datos reales en respuestas:** las preguntas sobre cuentas, saldos, deudas o tarjetas devuelven los elementos reales del usuario con sus cifras exactas. No se permiten ejemplos, "por ejemplo", "etc." ni nombres inventados.
 * **Ingresos vs saldo:** los ingresos se registran con `record_transaction` tipo `income` y suman al saldo de la cuenta. "Actualiza mi saldo a X" usa `update_account` como saldo absoluto y no crea un ingreso.
-* **Estado de deudas:** toda deuda con saldo pendiente mayor a 0 queda autom?ticamente en `active`; al llevarla a 0 pasa a `paid_off`.
-* **Seguridad y alcance:** todas las consultas, snapshots y acciones se limitan al `user_id` autenticado. El asistente no puede consultar ni modificar otros usuarios ni ejecutar acciones administrativas (usuarios, roles, contrase?as o configuraci?n global).
-* **Memoria vectorial:** cada mensaje se guarda con un vector normalizado de unigramas y bigramas; las consultas recuperan los fragmentos m?s relevantes por similitud coseno. Cada turno incluye adem?s el estado financiero actual (cuentas, presupuestos, deudas, pagos recurrentes, cuotas y movimientos recientes).
-* **Concisi?n:** el prompt exige respuestas concretas y directas, con m?ximo 40 palabras o una lista corta.
+* **Estado de deudas:** toda deuda con saldo pendiente mayor a 0 queda automáticamente en `active`; al llevarla a 0 pasa a `paid_off`.
+* **Seguridad y alcance:** todas las consultas, snapshots y acciones se limitan al `user_id` autenticado. El asistente no puede consultar ni modificar otros usuarios ni ejecutar acciones administrativas (usuarios, roles, contraseñas o configuración global).
+* **Memoria vectorial:** cada mensaje se guarda con un vector normalizado de unigramas y bigramas; las consultas recuperan los fragmentos más relevantes por similitud coseno. Cada turno incluye además el estado financiero actual (cuentas, presupuestos, deudas, pagos recurrentes, cuotas y movimientos recientes).
+* **Concisión:** el prompt exige respuestas concretas y directas, con máximo 40 palabras o una lista corta.
 * **Proveedor:** NVIDIA Build API; modelo por defecto `nvidia/nemotron-3.5-lightning-30b-a3b`, razonamiento desactivado por defecto (`NVIDIA_ENABLE_THINKING=false`) y timeout configurable.
 
-### 8.2 Recomendaciones din?micas
+### 8.2 Recomendaciones dinámicas
 
-Endpoint `GET /api/v1/finance/recommendations`. El reporte se calcula en vivo con el estado actual y se muestra en **Resumen** y en **Finanzas ? Resumen**. Reglas implementadas:
+Endpoint `GET /api/v1/finance/recommendations`. El reporte se calcula en vivo con el estado actual y se muestra en **Resumen** y en **Finanzas → Resumen**. Reglas implementadas:
 
 * Flujo de caja negativo del mes.
 * Sin ingresos registrados en el mes.
-* Liquidez menor a los pagos m?nimos mensuales.
-* Deuda con mayor tasa de inter?s.
-* Tarjeta de cr?dito con mayor utilizaci?n de cupo.
+* Liquidez menor a los pagos mínimos mensuales.
+* Deuda con mayor tasa de interés.
+* Tarjeta de crédito con mayor utilización de cupo.
 * Presupuestos que alcanzaron su porcentaje de alerta.
 * Ausencia de deudas activas.
-* Excedente disponible para ahorro o inversi?n (poder de ataque).
+* Excedente disponible para ahorro o inversión (poder de ataque).
 * Resumen del portafolio de inversiones y rendimiento anual proyectado.
 
 Las recomendaciones se invalidan/refrescan al registrar movimientos, pagos o cambios hechos por la IA o desde inversiones.
 
-### 8.3 M?dulo de inversiones (submen? de Finanzas)
+### 8.3 Módulo de inversiones (submenú de Finanzas)
 
-**Estructura de navegaci?n:** Finanzas es el m?dulo principal y contiene el submen?: Resumen, Movimientos, Cuentas, Presupuestos, Deudas, Chequeo mensual e **Inversiones** (`/finance/investments`).
+**Estructura de navegación:** Finanzas es el módulo principal y contiene el submenú: Resumen, Movimientos, Cuentas, Presupuestos, Deudas, Chequeo mensual e **Inversiones** (`/finance/investments`).
 
 **Tabla `investments`:** `user_id`, `name`, `type` (`cdt`, `stocks`, `etf`), `principal`, `annual_rate`, `term_months`, `quantity`, `purchase_price`, `current_price`, `annual_dividend`, `expected_growth_rate`, `expected_return_rate`, `expense_ratio`, `target_amount`, `start_date`, `notes`.
 
-C?lculos con capitalizaci?n anual y aritm?tica decimal (`bcmath`):
+Cálculos con capitalización anual y aritmética decimal (`bcmath`):
 
-* **CDT:** `VF = capital ? (1 + tasa)^(meses / 12)`; rendimiento anual = `capital ? tasa`; inter?s total = `VF - capital`; tiempo a la meta = `ln(meta / capital) / ln(1 + tasa)` en meses.
-* **Acciones:** invertido = `cantidad ? precio compra`; valor actual = `cantidad ? precio actual`; ganancia no realizada = `valor actual - invertido`; dividendos anuales = `cantidad ? dividendo`; rendimiento total anual = crecimiento esperado + rendimiento por dividendo; proyecci?n con capitalizaci?n anual.
-* **ETF:** invertido y valor actual por unidades y precios; costo anual = `valor actual ? TER`; rendimiento neto = `esperado - TER`; proyecci?n con capitalizaci?n anual usando el rendimiento neto.
+* **CDT:** `VF = capital × (1 + tasa)^(meses / 12)`; rendimiento anual = `capital × tasa`; interés total = `VF - capital`; tiempo a la meta = `ln(meta / capital) / ln(1 + tasa)` en meses.
+* **Acciones:** invertido = `cantidad × precio compra`; valor actual = `cantidad × precio actual`; ganancia no realizada = `valor actual - invertido`; dividendos anuales = `cantidad × dividendo`; rendimiento total anual = crecimiento esperado + rendimiento por dividendo; proyección con capitalización anual.
+* **ETF:** invertido y valor actual por unidades y precios; costo anual = `valor actual × TER`; rendimiento neto = `esperado - TER`; proyección con capitalización anual usando el rendimiento neto.
 
-Cada inversi?n devuelve rendimiento anual estimado, valor actual, ganancia no realizada, proyecciones a 1, 3 y 5 a?os y tiempo estimado a la meta.
+Cada inversión devuelve rendimiento anual estimado, valor actual, ganancia no realizada, proyecciones a 1, 3 y 5 años y tiempo estimado a la meta.
 
 ### 8.4 Experiencia de usuario
 
 * **Tema claro/oscuro:** variables CSS con paleta `#091d36`, `#3a4e7a`, `#5e83ba`, `#c2d2e9`, `#f1f1f0`; persistencia en el navegador y respeto por la preferencia del sistema.
-* **Idiomas:** ingl?s, espa?ol y portugu?s en toda la interfaz, con persistencia en el navegador y en `users.settings.language`.
-* **M?vil:** tablas convertidas en tarjetas, modales con scroll, objetivos t?ctiles de 44 px, inputs de 16 px para evitar zoom en iOS, safe areas y navegaci?n horizontal deslizable.
-* **Super admin:** panel `/admin/users` para gestionar usuarios, roles, estado y contrase?as.
-* **Finanzas:** secciones separadas y navegables mediante submen?, con formularios de registro de movimientos, deudas, cuentas y presupuestos en sus propias secciones.
+* **Idiomas:** inglés, español y portugués en toda la interfaz, con persistencia en el navegador y en `users.settings.language`.
+* **Móvil:** tablas convertidas en tarjetas, modales con scroll, objetivos táctiles de 44 px, inputs de 16 px para evitar zoom en iOS, safe areas y navegación horizontal deslizable.
+* **Super admin:** panel `/admin/users` para gestionar usuarios, roles, estado y contraseñas.
+* **Finanzas:** secciones separadas y navegables mediante submenú, con formularios de registro de movimientos, deudas, cuentas y presupuestos en sus propias secciones.
 
-### 8.5 Endpoints agregados en esta actualizaci?n
+### 8.5 Endpoints agregados en esta actualización
 
 * `GET /api/v1/finance/recommendations`
 * `GET /api/v1/finance/investments`
@@ -212,8 +211,15 @@ Cada inversi?n devuelve rendimiento anual estimado, valor actual, ganancia no re
 * `DELETE /api/v1/finance/investments/{id}`
 * `POST /api/v1/ai/assistant`
 * `GET /api/v1/ai/assistant/history`
-* `GET /api/v1/admin/users` y CRUD/reinicio/activaci?n de usuarios bajo `/api/v1/admin/users`
+* `GET /api/v1/admin/users` y CRUD/reinicio/activación de usuarios bajo `/api/v1/admin/users`
 
-### 8.6 Pruebas
+### 8.6 Guía financiera: contexto y primas
 
-La suite backend cubre, entre otros: aislamiento del asistente por usuario, bloqueo de acciones administrativas, cuenta obligatoria en movimientos, ingresos vs actualizaci?n de saldo, estado autom?tico de deudas, recomendaciones din?micas, c?lculos CDT/acciones/ETF, privacidad de inversiones y todos los m?dulos financieros, de calendario y recompensas existentes.
+* El borrador de la Guía y el historial de cada sección se guardan en el navegador por usuario (`lifeos:guide:v3:{userId}`) y se envían al backend junto con el contexto actual de la sección.
+* El asistente de la Guía no repite preguntas ya respondidas ni solicita datos que ya están en el contexto o historial.
+* En la sección de ingresos detecta primas, bonificaciones o "mitad del salario en junio y diciembre": calcula la mitad del salario mensual y la registra como ingreso extraordinario/prima.
+* Si ya hay cargo e ingreso mensual pero no se ha mencionado prima o bono, la Guía pregunta obligatoriamente si recibe prima, bonificación o ingreso extraordinario.
+
+### 8.7 Pruebas
+
+La suite backend cubre, entre otros: aislamiento del asistente por usuario, bloqueo de acciones administrativas, cuenta obligatoria en movimientos, ingresos vs actualización de saldo, estado automático de deudas, recomendaciones dinámicas, cálculos CDT/acciones/ETF, privacidad de inversiones, contexto y primas de la Guía y todos los módulos financieros, de calendario y recompensas existentes.

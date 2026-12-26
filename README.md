@@ -1,27 +1,31 @@
 # LifeOS
 
-Sistema operativo personal para **finanzas y disciplina diaria**: motor de flujo de caja y liquidación de deudas, calendario semanal gamificado por pilares de vida, rachas y tienda de recompensas con validación cruzada contra el presupuesto de ocio.
+Sistema operativo personal para **finanzas, inversiones, IA financiera y disciplina diaria**. Monorepo con backend Laravel (API REST en `/api/v1`) y frontend React + TypeScript.
 
-Monorepo con backend Laravel (API) y frontend React. La especificación de la V1 está en [`docs/product-spec.md`](docs/product-spec.md) y la **especificación vigente de la V2** (IA financiera, 5 métodos de deuda, onboarding conversacional) en [`docs/product-spec-v2.md`](docs/product-spec-v2.md); este README describe **cómo está construido el proyecto a día de hoy** (diciembre 2026).
+La especificación de producto está en [`docs/product-spec-v2.md`](docs/product-spec-v2.md) (y la V1 en [`docs/product-spec.md`](docs/product-spec.md)). Este README describe las funciones disponibles y cómo está construido el sistema (diciembre 2026).
 
 ---
 
-## 1. Estado actual
+## 1. Funciones disponibles
 
-| Módulo | Estado | Detalle |
+| Módulo | Estado | Qué puedes hacer |
 | --- | --- | --- |
-| Infraestructura Docker | ✅ Listo | PHP-FPM 8.4, Nginx, PostgreSQL 17, Valkey 8, Node 22 (perfil dev) con presupuesto de < 2 GB de RAM. |
-| Autenticación | ✅ Listo | Registro, login, logout y `me` con Laravel Sanctum (cookies SPA + CSRF). |
-| Parametrización global (`users.settings`) | ✅ Listo | Lectura/actualización validada con defaults; la UI de ajustes está completa. |
-| Esquema de datos | ✅ Listo | 10 tablas de dominio con claves foráneas, índices y modelos Eloquent con relaciones. |
-| Datos personales | ✅ Listo | `PersonalDataSeeder` idempotente con cuentas, presupuestos, deudas, transacciones, pilares, cronograma y recompensas. |
-| Motor de deudas V2 | ✅ Listo | `DebtProjectionService` con los 5 métodos (bola de nieve, avalancha, tsunami, CFI y consolidación) y proyección mes a mes en `decimal`. |
-| Frontend V2 | ✅ Listo | Overview, Finance (con Monthly check), Simulator, Schedule, Rewards, Guía por pasos y Settings; design system propio y responsive. |
-| Motor financiero (API) | ✅ Listo | `/api/v1/finance`: dashboard, deudas rankeadas, proyección por método, cuentas, presupuestos, transacciones con cuenta o tarjeta de crédito, cuotas, pagos recurrentes, check mensual y protocolo de cierre. |
-| IA financiera (NVIDIA Build) | ✅ Listo | `FinancialAdvisorAiService` con extracción por secciones de la Guía, recomendación de método con fallback determinista y validación local del JSON; requiere `NVIDIA_API_KEY` para responder. |
-| Calendario y check-in (API) | ✅ Listo | Plantilla semanal, instanciación diaria desde `schedule_templates`, toggle, ventana de gracia, puntos y rachas con bloqueo idempotente en Valkey. |
-| Recompensas (API) | ✅ Listo | Catálogo, canje con validación cruzada de puntos y presupuesto de ocio, y registro automático del gasto. |
-| Caché Valkey | ✅ Listo | `CacheKeys` implementa `user:{id}:dashboard:summary`, `debt:projection:{strategy}`, `tasks:{date}`, `schedule:week`, `rewards:catalog` y `streak:lock:{date}`, con invalidación al escribir. |
+| Autenticación | Listo | Registro, login, logout y sesión SPA con Laravel Sanctum. |
+| Super admin | Listo | Crear usuarios, cambiar rol, activar/desactivar, restablecer contraseña y eliminar cuentas desde `/admin/users`. |
+| Parametrización (`users.settings`) | Listo | Moneda, ciclo de ingresos, estrategia de deuda, presupuesto de bolsillo, puntos, rachas, ventana de gracia, idioma y motor de deuda. |
+| Motor financiero | Listo | Cuentas, presupuestos, deudas, transacciones, pagos recurrentes, compras con tarjeta en cuotas, chequeo mensual y protocolo de cierre de deuda. |
+| Deudas V2 | Listo | Proyección con 5 métodos: bola de nieve, avalancha, tsunami, índice de flujo de caja y consolidación estratégica. |
+| Asistente IA en Resumen | Listo | Chat con acciones reales: registrar ingresos/gastos/pagos, pagar recibos y cuotas, crear/actualizar cuentas, deudas, presupuestos y configuración. |
+| Memoria vectorial IA | Listo | Historial del chat con vectores locales para recuperar contexto relevante; cada consulta incluye el estado financiero actual del usuario. |
+| Guía con IA | Listo | Onboarding por pasos con extracción de ingresos, gastos, deudas, cuentas y pagos; guarda contexto e historial por sección, pregunta campos faltantes (incluidas primas/bonos) y recomienda método de deuda. |
+| Recomendaciones dinámicas | Listo | Reporte en vivo que cambia con saldos, deudas, presupuestos e inversiones. |
+| Inversiones | Listo | Submenú dentro de Finanzas para CDT, Acciones y ETF con cálculos de rendimiento anual y proyecciones. |
+| Calendario y rachas | Listo | Plantilla semanal por pilares, tareas diarias, check-in, ventana de gracia, puntos y multiplicadores. |
+| Recompensas | Listo | Catálogo por niveles y canje validado contra puntos y presupuesto de ocio. |
+| Tema claro/oscuro | Listo | Paleta `#091d36`, `#3a4e7a`, `#5e83ba`, `#c2d2e9`, `#f1f1f0`, preferencia guardada y respeto por el tema del sistema. |
+| Idiomas | Listo | Selector English / Español / Português en toda la interfaz; preferencia local y en `users.settings.language`. |
+| Diseño móvil | Listo | Navegación y formularios adaptados a celular, tarjetas en lugar de tablas, modales con scroll, botones táctiles y safe areas. |
+| Caché Valkey | Listo | Dashboard, proyecciones, calendario, recompensas y candados anti-duplicado con invalidación al escribir. |
 
 ---
 
@@ -29,31 +33,25 @@ Monorepo con backend Laravel (API) y frontend React. La especificación de la V1
 
 | Capa | Tecnología |
 | --- | --- |
-| Backend | PHP 8.4 · Laravel 13.45 · Laravel Sanctum 4 (auth SPA) · PHPUnit 12 · Pint |
+| Backend | PHP 8.4, Laravel, Laravel Sanctum, PHPUnit, Pint |
 | Base de datos | PostgreSQL 17 (`NUMERIC(15,2)` para dinero, `JSONB` para settings) |
-| Caché / colas / sesiones | Valkey 8 (compatible Redis, cliente `phpredis`) |
-| Frontend | React 19 · TypeScript 7 · Vite 8 · Tailwind CSS 4 |
-| Datos en el cliente | TanStack Query 5 · Axios · React Router 7 · Zod |
+| Caché / colas / sesiones | Valkey 8 (cliente `phpredis`) |
+| Frontend | React 19, TypeScript, Vite, Tailwind CSS 4 |
+| Datos en cliente | TanStack Query 5, Axios, React Router 7, Zod |
+| IA | NVIDIA Build API compatible con OpenAI; modelo configurable con `NVIDIA_MODEL` |
 | Infraestructura | Docker Compose (Alpine), Nginx 1.27, CI con GitHub Actions |
 
 ---
 
-## 3. Arquitectura
+## 3. Arquitectura y entorno
 
 ```text
-Navegador :5174 ──► Vite (dev) ──proxy /api, /sanctum──► Nginx :8001 ──► PHP-FPM (app)
-                                                                          │
-                                          PostgreSQL :5432 ◄──────────────┤
-                                          Valkey :6379 ◄──────────────────┘
-                                          worker (queue:work)
+Navegador :5174 ── Vite (dev) ──proxy /api, /sanctum──► Nginx :8001 ──► PHP-FPM (app)
+                                                              │
+                                                              ├── PostgreSQL :5432
+                                                              ├── Valkey :6379
+                                                              └── worker (queue:work)
 ```
-
-- **Nginx** sirve `backend/public` y pasa PHP a `app:9000`.
-- **Vite** corre en el contenedor `node` (perfil `dev`) y hace proxy de `/api` y `/sanctum`.
-- **worker** ejecuta `php artisan queue:work` con reinicio a los 128 MB.
-- **Valkey** se usa como `CACHE_STORE`, `SESSION_DRIVER` y `QUEUE_CONNECTION`.
-
-### Puertos
 
 | Servicio | Puerto host | Variable |
 | --- | --- | --- |
@@ -62,7 +60,7 @@ Navegador :5174 ──► Vite (dev) ──proxy /api, /sanctum──► Nginx :
 | PostgreSQL | `5432` | `DB_PORT` |
 | Valkey | `6379` | `VALKEY_PORT` |
 
-> `8000` y `5173` están ocupados por otra aplicación del host: no usarlos.
+> `8000` y `5173` están reservados para otra aplicación del host: no usarlos.
 
 ### Presupuesto de memoria (< 2 GB)
 
@@ -75,73 +73,70 @@ Navegador :5174 ──► Vite (dev) ──proxy /api, /sanctum──► Nginx :
 | `valkey` | 128 MiB | `VALKEY_MEM_LIMIT` |
 | `node` (perfil `dev`) | 512 MiB | `NODE_MEM_LIMIT` |
 
-Total por defecto: **1.984 MiB**. Ajustes asociados: PHP-FPM con 5 workers como máximo (`docker/php/www.conf`), PHP `memory_limit = 256M`, PostgreSQL `shared_buffers=128MB` y Valkey `maxmemory 96mb` con `volatile-lru`.
+Total por defecto: **1.984 MiB**. PHP-FPM usa máximo 5 workers (`docker/php/www.conf`), PHP `memory_limit = 256M`, PostgreSQL `shared_buffers=128MB` y Valkey `maxmemory 96mb` con `volatile-lru`.
 
 ---
 
 ## 4. Backend
 
-### Estructura
-
 ```text
 backend/
 ├── app/
-│   ├── Http/Controllers/Api/V1/   # AuthController, SettingsController
-│   ├── Http/Resources/            # UserResource
-│   ├── Models/                    # User + 10 modelos de dominio
-│   └── Support/SettingsDefaults.php
-├── database/
-│   ├── migrations/                # users + 10 tablas de dominio
-│   ├── seeders/                   # DatabaseSeeder, PersonalDataSeeder
-│   └── factories/
-├── routes/api.php                 # API versionada en /api/v1
-└── tests/                         # Feature (API, seeders, modelos) y Unit
+│   ├── Http/Controllers/Api/V1/   # Auth, Settings, Finance, Investment, MonthlyPayment, Schedule, Rewards, Ai, AdminUser
+│   ├── Models/                    # User + modelos de dominio
+│   ├── Services/                  # Finance, DebtProjection, FinancialAdvisorAi, AiAssistant, InvestmentCalculation, FinanceRecommendation, CheckIn
+│   └── Support/                   # Money, CacheKeys, SettingsDefaults, TextVectorizer
+├── database/migrations/          # users + tablas de dominio
+├── database/seeders/             # DatabaseSeeder, PersonalDataSeeder
+├── routes/api.php                # API versionada en /api/v1
+└── tests/                        # Feature + Unit
 ```
 
 ### API (`/api/v1`)
 
 | Método | Ruta | Auth | Descripción |
 | --- | --- | --- | --- |
-| GET | `/api/v1/health` | — | Healthcheck JSON (`status`, `version`). |
-| POST | `/api/v1/auth/register` | — | Crea usuario y devuelve sesión. |
-| POST | `/api/v1/auth/login` | — | Inicia sesión (Sanctum SPA). |
-| POST | `/api/v1/auth/logout` | ✔ | Cierra la sesión actual. |
-| GET | `/api/v1/me` | ✔ | Usuario autenticado + settings resueltos. |
-| GET | `/api/v1/settings` | ✔ | Configuración con defaults aplicados. |
-| PATCH | `/api/v1/settings` | ✔ | Actualización parcial validada (incluye `debt_engine`). |
-| POST | `/api/v1/finance/accounts`, `/api/v1/finance/budgets` | ✔ | Alta de cuentas y categorías de presupuesto. |
-| GET | `/api/v1/finance/dashboard` | ✔ | Liquidez, flujo mensual, attack power, presupuestos y snapshot de deuda (cacheado 300 s). |
-| GET/POST | `/api/v1/finance/debts` | ✔ | Deudas ordenadas con su rank de proyección y alta de deuda. |
-| GET/PATCH/DELETE | `/api/v1/finance/debts/{id}` | ✔ | Edición y borrado de deuda. |
-| GET | `/api/v1/finance/debts/projection` | ✔ | Proyección para `strategy` (5 métodos) y `attack_power` opcionales. |
-| PATCH | `/api/v1/finance/debts/{id}/close-protocol` | ✔ | Cierra un producto pagado y agenda la tarea de cancelación. |
-| GET/POST | `/api/v1/finance/transactions` | ✔ | Últimos 50 movimientos y registro atómico de ingreso/gasto/abono; un gasto puede pagarse con `account_id` o con `card_id` + `installments`. |
-| GET | `/api/v1/finance/payment-methods` | ✔ | Cuentas activas y tarjetas de crédito vinculadas a deudas con su crédito disponible. |
-| GET | `/api/v1/finance/monthly-check` | ✔ | Check mensual: plantillas recurrentes con estado pagado del mes y cuotas de planes activos. |
-| POST/DELETE | `/api/v1/finance/recurring-payments` | ✔ | Alta y baja de pagos recurrentes (recibos, suscripciones, cuotas de deuda). |
-| POST | `/api/v1/finance/monthly-check/{id}/pay` | ✔ | Marca un pago como pagado; con tarjeta recibe `installments` y crea el plan de cuotas. |
-| POST | `/api/v1/finance/installment-plans/{id}/pay` | ✔ | Paga una cuota del plan desde una cuenta y avanza el plan. |
-| POST | `/api/v1/ai/guide/extract` | ✔ | Ayudante opcional por sección (income, expenses, debts, accounts, payments) con JSON estricto y preguntas de aclaración. |
-| POST | `/api/v1/ai/guide/recommend` | ✔ | Genera resumen, método recomendado, justificación y primera acción a partir del perfil estructurado; guarda en `ai_analyses`. |
-| POST | `/api/v1/ai/onboarding/chat` | ✔ | Entrevista conversacional anterior (se conserva por compatibilidad). |
-| POST | `/api/v1/ai/onboarding/analyze` | ✔ | Analiza el relato con NVIDIA Build, normaliza y guarda en `ai_analyses` (503 sin key). |
-| POST | `/api/v1/ai/onboarding/commit` | ✔ | Aplica la previsualización editada a cuentas, presupuestos y deudas (una sola vez). |
-| GET | `/api/v1/ai/history` | ✔ | Últimos 20 análisis con método recomendado y estado. |
-| GET/POST | `/api/v1/schedule/week-template` | ✔ | Consulta y reemplazo de la plantilla semanal. |
-| GET | `/api/v1/schedule/daily/{date}` | ✔ | Día con tareas auto-instanciadas, puntos, racha y ventana de gracia. |
-| POST | `/api/v1/schedule/daily/{taskId}/toggle-check` | ✔ | Marca/desmarca con multiplicador de racha, wallet y refresco de caché. |
-| GET/POST | `/api/v1/schedule/pillars` | ✔ | Pilares de vida del usuario. |
-| GET | `/api/v1/rewards/catalog` | ✔ | Catálogo con puntos, ocio disponible y elegibilidad por recompensa. |
-| POST | `/api/v1/rewards/redeem/{rewardId}` | ✔ | Canje validado por puntos + presupuesto de ocio con gasto automático. |
-| GET | `/sanctum/csrf-cookie` | — | Cookie CSRF para el flujo SPA. |
-| GET | `/up` | — | Healthcheck de Laravel. |
+| GET | `/health` | — | Healthcheck (`status`, `version`). |
+| POST | `/auth/register`, `/auth/login` | — | Crear cuenta o iniciar sesión. |
+| POST | `/auth/logout` | Sí | Cerrar sesión. |
+| GET | `/me` | Sí | Usuario actual, rol, puntos, rachas y settings resueltos. |
+| GET/PATCH | `/settings` | Sí | Leer y actualizar configuración validada. |
+| GET | `/finance/dashboard` | Sí | Liquidez, flujo, deuda, presupuestos y cuentas (cacheado 300 s). |
+| GET | `/finance/recommendations` | Sí | Reporte de recomendaciones calculado en vivo. |
+| GET/POST | `/finance/accounts`, `/finance/budgets` | Sí | Alta de cuentas y categorías de presupuesto. |
+| GET/POST | `/finance/debts` | Sí | Lista de deudas y alta de deuda. |
+| PATCH/DELETE | `/finance/debts/{id}` | Sí | Actualizar o eliminar deuda. |
+| GET | `/finance/debts/projection` | Sí | Proyección con los 5 métodos de deuda. |
+| PATCH | `/finance/debts/{id}/close-protocol` | Sí | Cerrar producto pagado y agendar tarea. |
+| GET/POST | `/finance/transactions` | Sí | Historial y registro atómico de ingresos, gastos y pagos. |
+| GET | `/finance/payment-methods` | Sí | Cuentas activas y tarjetas con crédito disponible. |
+| GET | `/finance/monthly-check` | Sí | Chequeo de pagos recurrentes y cuotas. |
+| POST/DELETE | `/finance/recurring-payments` | Sí | Crear o eliminar pagos recurrentes. |
+| POST | `/finance/monthly-check/{id}/pay` | Sí | Pagar recurrente; con tarjeta crea plan de cuotas. |
+| POST | `/finance/installment-plans/{id}/pay` | Sí | Pagar una cuota del plan. |
+| GET/POST | `/finance/investments` | Sí | Listar o crear inversiones CDT, Acciones y ETF. |
+| PATCH/DELETE | `/finance/investments/{id}` | Sí | Actualizar o eliminar una inversión. |
+| POST | `/ai/onboarding/analyze`, `/ai/onboarding/commit` | Sí | Análisis y carga del perfil de onboarding. |
+| POST | `/ai/guide/extract`, `/ai/guide/recommend` | Sí | Extracción por sección y recomendación de la Guía. |
+| POST | `/ai/assistant` | Sí | Asistente operativo del dashboard: responde y aplica acciones. |
+| GET | `/ai/assistant/history` | Sí | Historial del asistente del usuario. |
+| GET | `/ai/history` | Sí | Últimos análisis de IA. |
+| GET/POST | `/schedule/week-template` | Sí | Plantilla semanal. |
+| GET | `/schedule/daily/{date}` | Sí | Tareas del día, puntos y racha. |
+| POST | `/schedule/daily/{taskId}/toggle-check` | Sí | Check-in con Optimistic UI y candado. |
+| GET/POST | `/schedule/pillars` | Sí | Pilares de vida. |
+| GET | `/rewards/catalog` | Sí | Catálogo y elegibilidad de recompensas. |
+| POST | `/rewards/redeem/{rewardId}` | Sí | Canje validado por puntos y presupuesto de ocio. |
+| GET/POST | `/admin/users` | Super admin | Gestión de usuarios. |
+| GET/PATCH/DELETE | `/admin/users/{user}` | Super admin | Detalle, edición y borrado. |
+| POST | `/admin/users/{user}/reset-password` | Super admin | Restablecer contraseña. |
+| POST | `/admin/users/{user}/toggle-active` | Super admin | Activar o desactivar usuario. |
 
-### Configuración del usuario (`users.settings`, JSONB)
-
-Todas las reglas de negocio son parametrizables; `SettingsDefaults` define el punto de partida y el PATCH valida cada campo.
+### Configuración del usuario (`users.settings`)
 
 ```json
 {
+  "language": "es",
   "currency": "COP",
   "income_cycle": "monthly",
   "debt_strategy": "snowball",
@@ -160,61 +155,104 @@ Todas las reglas de negocio son parametrizables; `SettingsDefaults` define el pu
 
 ### Modelo de datos
 
-| Tabla | Campos principales |
-| --- | --- |
-| `users` | `name`, `email`, `password`, `wallet_points`, `current_streak`, `longest_streak`, `settings` (JSONB). |
-| `ai_analyses` | `raw_story`, `summary_message`, `recommended_method` (una de las 5 estrategias), `method_reason`, `first_action`, `extracted_payload` (JSONB), `is_applied`, `created_at`. |
-| `financial_accounts` | `name`, `type` (checking/savings/cash), `balance NUMERIC(15,2)`, `is_active`. |
-| `budget_categories` | `name`, `type` (fixed_expense/variable_expense/leisure_rewards), `monthly_limit`, `alert_pct`. |
-| `debts` | `name`, `creditor_type` (bank/neobank/cooperative/family/informal), `initial_balance`, `current_balance`, `interest_rate_ea`, `min_payment`, `due_day`, `emotional_stress_level` (1-5), `is_flexible`, `keep_after_payoff`, `priority_order`, `status`. |
-| `transactions` | `account_id`, `category_id`, `debt_id`, `type` (income/expense/debt_payment/transfer), `amount`, `transaction_date`, `description`, `is_extraordinary`. |
-| `life_pillars` | `name` (único por usuario), `color_hex`, `icon`, `weekly_target_minutes`. |
-| `schedule_templates` | `pillar_id`, `title`, `day_of_week` (0-6), `start_time`, `end_time`, `difficulty_level` (1-4), `custom_points`, `is_frog`, `is_active`. |
-| `daily_tasks` | `template_id`, `pillar_id`, `title`, `task_date`, `start_time`, `end_time`, `difficulty_level`, `points_value`, `status` (pending/completed/skipped), `completed_at`. |
-| `rewards` | `title`, `description`, `tier` (small/medium/major), `points_cost`, `financial_cost`, `is_active`. |
-| `reward_redemptions` | `reward_id`, `transaction_id`, `points_spent`, `redeemed_at`, `status` (redeemed/used). |
+Tablas de dominio: `financial_accounts`, `budget_categories`, `debts`, `transactions`, `life_pillars`, `schedule_templates`, `daily_tasks`, `rewards`, `reward_redemptions`, `ai_analyses`, `ai_assistant_messages`, `installment_plans`, `recurring_payments`, `recurring_payment_logs`, `investments`.
 
-Convenciones del esquema: montos en `NUMERIC(15,2)` y casteados a `decimal:2` en los modelos; importes siempre positivos y el signo lo define `type`; borrado en cascada desde el usuario y `restrictOnDelete` en `rewards` para no perder historial de canjes.
+- Montos en `NUMERIC(15,2)` y `decimal:2` en modelos.
+- `ai_assistant_messages` guarda `role`, `content`, `actions` (JSON) y `embedding` (vector JSON local).
+- `investments` guarda tipo (`cdt`, `stocks`, `etf`), monto/tasa/plazo, cantidades y precios, dividendos, TER y meta.
 
 ---
 
-## 5. Frontend
+## 5. Motor de inversiones
+
+Rutas: **Finanzas → Inversiones** (`/finance/investments`). Los cálculos se hacen en backend con decimales (`bcmath`) y capitalización anual.
+
+### CDT
+- Entradas: capital, tasa anual EA (%), plazo en meses y meta opcional.
+- Valor al vencimiento: `capital × (1 + tasa)^(meses / 12)`.
+- Rendimiento anual estimado: `capital × tasa`.
+- Tiempo a la meta: `ln(meta / capital) / ln(1 + tasa)` convertido a meses.
+
+### Acciones
+- Entradas: cantidad, precio de compra, precio actual, dividendo anual por acción y crecimiento anual esperado (%).
+- Valor actual: `cantidad × precio actual`.
+- Ganancia no realizada: `valor actual − invertido`.
+- Dividendos anuales: `cantidad × dividendo`.
+- Rendimiento anual total: crecimiento esperado + rendimiento por dividendo; proyección con capitalización anual.
+
+### ETF
+- Entradas: unidades, precio de compra, precio actual, rendimiento anual esperado (%) y TER (%).
+- Costo anual: `valor actual × TER`.
+- Rendimiento neto anual: `rendimiento esperado − TER`.
+- Proyección: `valor actual × (1 + rendimiento neto)^años`.
+
+Cada inversión devuelve valor actual, rendimiento anual estimado, proyección a 1/3/5 años y tiempo estimado a la meta.
+
+---
+
+## 6. Asistente IA, Guía y recomendaciones
+
+### Asistente del dashboard
+- Ubicado en **Resumen**; guarda historial y memoria vectorial por usuario.
+- Acciones permitidas: `record_transaction`, `update_account`, `create_account`, `update_budget`, `create_budget`, `update_debt`, `create_debt`, `update_settings`, `create_recurring_payment`, `update_recurring_payment`, `delete_recurring_payment`, `pay_recurring`, `pay_installment`.
+- **Cuenta obligatoria:** antes de registrar un movimiento o pago, la IA pregunta “¿De qué cuenta debita?” y lista las cuentas reales con su saldo. No elige una cuenta por defecto.
+- **Datos reales:** cuando pregunta por cuentas, saldos, tarjetas o deudas, responde con los elementos registrados del usuario, sin ejemplos ni nombres inventados.
+- **Ingresos vs saldo:** “me pagaron” crea un movimiento `income` y suma al saldo; “actualiza mi saldo a X” fija el saldo absoluto sin crear movimiento.
+- **Deudas:** una deuda con saldo mayor a 0 siempre queda `active`; con saldo 0 pasa a `paid_off`.
+- **Seguridad:** cada consulta y acción usa el `user_id` autenticado; no puede leer ni modificar datos de otros usuarios ni ejecutar acciones de administración.
+- **Respuestas concretas:** el prompt exige respuestas directas y breves.
+- Requiere `NVIDIA_API_KEY`; por defecto usa `NVIDIA_MODEL=nvidia/nemotron-3.5-lightning-30b-a3b` y desactiva razonamiento con `NVIDIA_ENABLE_THINKING=false`.
+
+### Guía financiera con IA
+- Borrador e historial por sección guardados en el navegador (`lifeos:guide:v3:{userId}`) y enviados como contexto en cada mensaje.
+- No repite preguntas respondidas ni pide datos que ya están en el contexto.
+- En ingresos reconoce primas/bonos y “mitad del salario en junio y diciembre”: calcula la mitad del salario mensual como prima/ingreso extraordinario.
+- Si ya hay cargo e ingreso pero no se ha hablado de primas, pregunta obligatoriamente si recibe prima, bonificación o ingreso extraordinario.
+- Enlaces / secciones: Income, Monthly expenses, Debts, Available money, Monthly payments, Review and method.
+
+### Recomendaciones dinámicas
+- `GET /finance/recommendations` calcula avisos con los saldos actuales: flujo negativo, sin ingresos del mes, liquidez baja vs pagos mínimos, deuda de mayor tasa, uso de cupo de tarjetas, presupuestos en alerta, excedente para ahorrar/invertir y resumen del portafolio.
+- Se muestran en **Resumen** y en **Finanzas → Resumen**, y se recalculan al registrar movimientos o cambios desde la IA.
+
+---
+
+## 7. Frontend
 
 ```text
 frontend/src/
-├── auth/AuthProvider.tsx        # sesión, login, registro, logout
-├── components/                  # Layout, AuthShell, ProtectedRoute, LoadingScreen, ui (PageHeader, Section, Badge, Stat, Progress, EmptyState)
-├── lib/                         # api (axios), styles (design system), types, format (moneda, fechas, etiquetas de estrategia)
-├── pages/                       # Login, Register, GuidePage (Guía de 6 pasos), Dashboard, Finance + MonthlyCheckPanel, Simulator, Schedule, Rewards, Settings
-├── App.tsx                      # rutas y providers
-└── index.css                    # tema Tailwind 4
+├── auth/AuthProvider.tsx          # sesión
+├── components/                    # Layout, AuthShell, Preferences, FinanceSubnav, FinanceRecommendations, DashboardAssistant, ui
+├── i18n/                          # proveedor y diccionarios EN/ES/PT
+├── theme/                         # ThemeProvider
+├── lib/                           # api, styles, types, format
+├── pages/                         # Login, Register, Guide, Dashboard, Finance, FinanceInvestments, MonthlyCheckPanel, Simulator, Schedule, Rewards, Settings, AdminUsers
+├── App.tsx
+└── index.css                      # tokens Tailwind 4 y variables de tema
 ```
 
-**Rutas:** `/login`, `/register` (públicas) y `/guia`, `/`, `/finance`, `/simulator`, `/schedule`, `/rewards`, `/settings` (protegidas por `ProtectedRoute`). Si el usuario aún no tiene cuentas, presupuestos ni deudas, tras el login aterriza en `/guia`; `/onboarding` y `/advisor` redirigen allí.
+**Rutas:** `/login`, `/register` (públicas); `/guia`, `/`, `/finance`, `/finance/investments`, `/simulator`, `/schedule`, `/rewards`, `/settings`, `/admin/users` (protegidas). `/onboarding` y `/advisor` redirigen a `/guia`.
 
-**Design system** (tokens en `index.css`, clases en `lib/styles.ts`):
+**Finanzas como módulo principal:** submenú con Resumen, Movimientos, Cuentas, Presupuestos, Deudas, Chequeo mensual e Inversiones. Las secciones se navegan con `?section=` y las inversiones con `/finance/investments`.
 
-- Tipografía IBM Plex Sans, jerarquía clara y cifras tabulares para dinero/puntos.
-- Paleta sobria: papel `#f4f5f1`, tinta `#18231d`, marca verde `#1f5a49`, acento ámbar `#9a5f19`.
-- Componentes reutilizables: `inputClass`, `primaryButtonClass`, `secondaryButtonClass`, `panelClass`, `cardClass`, mensajes de error/éxito.
-- Accesibilidad: skip link, `focus-visible` global, `aria-live` en errores, `aria-label` en iconos y respeto a `prefers-reduced-motion`.
-- Responsive: sidebar fija en escritorio, header + nav desplazable en móvil.
+**Tema e idioma:** tema claro/oscuro con paleta de la imagen de montaña y selector English / Español / Português persistente. El idioma también se guarda en `users.settings.language`.
+
+**Mobile:** navegación horizontal, tarjetas en lugar de tablas, formularios apilados, botones de mínimo 44 px y modales con scroll.
 
 ---
 
-## 6. Datos personales
+## 8. Datos personales
 
-`database/seeders/PersonalDataSeeder.php` carga el punto de partida real:
+`database/seeders/PersonalDataSeeder.php` carga un punto de partida idempotente para `sebasyolo2005@gmail.com` con cuentas, presupuestos, deudas, transacciones, pilares, 39 bloques semanales y recompensas. Se puede re-ejecutar sin duplicar datos.
 
-- Usuario **`sebasyolo2005@gmail.com`** (contraseña inicial: el mismo correo).
-- 3 cuentas, 5 categorías de presupuesto, 5 deudas priorizadas, 3 transacciones de diciembre.
-- 7 pilares de vida, 39 bloques semanales (7/7/7/7/5/3/3, con una "rana" por día) y 5 recompensas.
+Para crear un super admin:
 
-Es idempotente (`firstOrCreate` con claves naturales): se puede re-ejecutar sin duplicar ni sobrescribir saldos ya ajustados. `DatabaseSeeder` lo invoca, así que `migrate:fresh --seed` levanta todo.
+```bash
+docker compose exec app php artisan lifeos:super-admin admin@example.com --name="Super Admin"
+```
 
 ---
 
-## 7. Puesta en marcha
+## 9. Puesta en marcha
 
 ```bash
 cp .env.example .env
@@ -226,26 +264,27 @@ docker compose exec app php artisan key:generate
 docker compose exec app php artisan migrate
 docker compose exec app php artisan db:seed --class=PersonalDataSeeder
 
-# Frontend dentro de Docker (recomendado para no instalar Node)
+# Configurar IA en backend/.env
+# NVIDIA_API_KEY=...
+# NVIDIA_MODEL=nvidia/nemotron-3.5-lightning-30b-a3b
+# NVIDIA_ENABLE_THINKING=false
+
+# Frontend dentro de Docker
 docker compose --profile dev up -d node
 ```
 
 - API: <http://localhost:8001>
-- Healthcheck: <http://localhost:8001/up>
 - Frontend: <http://localhost:5174>
 - PostgreSQL: `localhost:5432` · Valkey: `localhost:6379`
 
-El frontend también puede correr en el host (`cd frontend && npm install && npm run dev`); en ese caso Vite apunta a `http://127.0.0.1:8001` y dentro de Docker a `http://nginx` (`VITE_API_PROXY_TARGET`).
-
 ---
 
-## 8. Comandos
+## 10. Comandos y tests
 
 ```bash
 # Backend
 docker compose exec app php artisan test
 docker compose exec app php artisan migrate:fresh --seed
-docker compose exec app php artisan db:seed --class=PersonalDataSeeder
 docker compose exec app ./vendor/bin/pint
 
 # Frontend
@@ -253,31 +292,15 @@ docker compose exec node npm run typecheck
 docker compose exec node npm run build
 ```
 
----
-
-## 9. Tests
-
-- **Backend:** 75 tests / 417 aserciones con PHPUnit. Cubren autenticación, settings (incluidas las 5 estrategias y `debt_engine`), el seeder personal, las relaciones de `daily_tasks` / `reward_redemptions`, el motor de proyección con sus 5 métodos, los endpoints de finanzas, compras con tarjeta en cuotas, pagos recurrentes y check mensual, la Guía por secciones (extracción y recomendación con HTTP fakeado y fallback), el onboarding anterior, el calendario/check-in y el canje de recompensas.
-- La suite usa una base separada `lifeos_test` (se crea sola en un volumen nuevo desde `docker/postgres/init.sql`).
-- **CI** (`.github/workflows/ci.yml`): en cada push a `main`/`develop` y en cada PR corre migraciones + tests del backend contra PostgreSQL 17 y Valkey 8, y `npm ci` + `typecheck` + `build` en el frontend.
+La suite backend cubre autenticación, settings, motor financiero, proyecciones de deuda, pagos recurrentes y cuotas, asistente IA con acciones y memoria vectorial, aislamiento por usuario, recomendaciones dinámicas, inversiones, Guía con contexto y primas, calendario, recompensas, administración y seeder personal. La suite usa una base `lifeos_test`.
 
 ---
 
-## 10. Convenciones
+## 11. Convenciones
 
-- **Parametrización total:** ningún valor de negocio quemado; sale de `users.settings` o de tablas de configuración.
-- **Dinero:** `NUMERIC(15,2)` en PostgreSQL y decimales en PHP; nunca `float`.
-- **Código en inglés**, UI en inglés, documentación de producto en español.
+- **Parametrización total:** valores de negocio en `users.settings` o tablas de configuración.
+- **Dinero:** `NUMERIC(15,2)` en PostgreSQL y decimales en PHP; nunca `float` para montos.
+- **Código en inglés**, UI traducida a inglés, español y portugués; documentación de producto en español.
 - **API versionada** en `/api/v1`.
-- **Ramas:** `main` (producción) y `dev` (integración, publicada como `develop` en origin). Cada sprint vive en un worktree con rama `feat/<sprint>` que sale de `dev`.
-- **Commits:** Conventional Commits (`feat:`, `fix:`, `chore:`, `test:`, `docs:`).
+- **Commits:** Conventional Commits.
 - Reglas completas para agentes en [`AGENTS.md`](AGENTS.md).
-
----
-
-## 11. Próximos pasos
-
-1. **IA financiera en producción:** añadir `NVIDIA_API_KEY` real al entorno del backend y probar el onboarding contra el proveedor.
-2. **CRUD completo en UI:** edición/borrado de deudas, cuentas y categorías desde Finance y gestión del catálogo de recompensas (hoy el backend de deudas soporta PATCH/DELETE y el catálogo se crea por seed).
-3. **Optimistic UI en rewards:** confirmación inmediata del saldo de puntos al canjear, como ya ocurre en el check-in diario.
-4. **Producción:** build estático del frontend servido por Nginx, colas con worker dedicado y despliegue del stack en el servidor.

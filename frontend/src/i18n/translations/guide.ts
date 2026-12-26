@@ -169,6 +169,8 @@ const guide = {
     "{name}{card}: {balance} · {rate} · payment {amount}{limit}": "{name}{card}: {balance} · {rate} · pago {amount}{limit}",
     "· Calm": "· Tranquila",
     "· Very stressful": "· Muy estresante",
+    "Bonuses or extraordinary income (optional)": "Primas o ingresos extraordinarios (opcional)",
+    "Semiannual bonuses or income that does not repeat every month (e.g. half your salary in June and December).": "Primas, bonificaciones o ingresos que no se repiten cada mes (ej.: mitad del salario en junio y diciembre).",
   },
   pt: {
     "(card)": "(cartão)",
@@ -340,6 +342,8 @@ const guide = {
     "{name}{card}: {balance} · {rate} · payment {amount}{limit}": "{name}{card}: {balance} · {rate} · pagamento {amount}{limit}",
     "· Calm": "· Tranquila",
     "· Very stressful": "· Muito estressante",
+    "Bonuses or extraordinary income (optional)": "Bônus ou renda extraordinária (opcional)",
+    "Semiannual bonuses or income that does not repeat every month (e.g. half your salary in June and December).": "Bônus, bonificações ou rendas que não se repetem todos os meses (ex.: metade do salário em junho e dezembro).",
   },
 }
 

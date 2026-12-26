@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Support\Money;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 /**
  * Adapter for NVIDIA Build (OpenAI-compatible chat completions).
@@ -246,6 +247,65 @@ final class FinancialAdvisorAiService
             default => [],
         };
 
+        if ($section === 'income') {
+            $contextIncome = Money::normalize($context['monthly_income'] ?? 0);
+            $modelIncome = Money::normalize($data['monthly_income'] ?? 0);
+            $effectiveIncome = bccomp($modelIncome, '0', 2) > 0 ? $modelIncome : $contextIncome;
+
+            if (bccomp($modelIncome, '0', 2) <= 0 && bccomp($contextIncome, '0', 2) > 0) {
+                $data['monthly_income'] = $contextIncome;
+            }
+
+            $contextOccupation = trim((string) ($context['occupation'] ?? ''));
+            if (trim((string) ($data['occupation'] ?? '')) === '' && $contextOccupation !== '') {
+                $data['occupation'] = $contextOccupation;
+            }
+
+            $plainText = mb_strtolower(Str::ascii($text), 'UTF-8');
+            $historyText = collect($history)
+                ->filter(fn (mixed $item): bool => is_array($item)
+                    && in_array($item['role'] ?? '', ['user', 'assistant'], true))
+                ->pluck('content')
+                ->map(fn (mixed $content): string => mb_strtolower(Str::ascii((string) $content), 'UTF-8'))
+                ->implode(' ');
+            $allText = $plainText.' '.$historyText;
+
+            $mentionsBonus = (bool) preg_match(
+                '/\b(prima|primas|bonificacion|bonificaciones|bono|bonos|extraordinari[oa]s?)\b/u',
+                $allText,
+            );
+            $mentionsHalfSalary = (str_contains($plainText, 'mitad')
+                && (str_contains($plainText, 'salario') || str_contains($plainText, 'sueldo')))
+                || ($mentionsBonus && (str_contains($plainText, 'junio') || str_contains($plainText, 'diciembre')));
+
+            if (
+                $mentionsHalfSalary
+                && bccomp(Money::normalize($data['extraordinary_income'] ?? 0), '0', 2) <= 0
+                && bccomp($effectiveIncome, '0', 2) > 0
+            ) {
+                $data['extraordinary_income'] = bcdiv($effectiveIncome, '2', 2);
+            }
+
+            $replyPlain = mb_strtolower(Str::ascii($reply), 'UTF-8');
+            $replyMentionsBonus = (bool) preg_match(
+                '/\b(prima|primas|bonificacion|bonificaciones|bono|bonos|extraordinari[oa]s?)\b/u',
+                $replyPlain,
+            );
+
+            if (
+                bccomp($effectiveIncome, '0', 2) > 0
+                && trim((string) ($data['occupation'] ?? '')) !== ''
+                && ! $mentionsBonus
+                && ! $mentionsHalfSalary
+                && ! $replyMentionsBonus
+            ) {
+                $bonusQuestion = '¿Recibes prima, bonificación o algún ingreso extraordinario? Por ejemplo, la prima de junio y diciembre.';
+                if (! in_array($bonusQuestion, $questions, true)) {
+                    $questions[] = $bonusQuestion;
+                }
+            }
+        }
+
         return [
             'data' => $data,
             'questions' => $questions,
@@ -372,7 +432,9 @@ Reglas:
 - No inventes montos, tasas, cupos ni nombres. Si un monto falta, es ambiguo o no queda claro a qué pertenece, no lo incluyas y agrega en "questions" una pregunta breve y concreta en español para pedir ese dato.
 - Usa números sin separadores ni símbolos (ejemplo: 100000.00). Montos siempre positivos.
 - La moneda SIEMPRE es {$currency}; no preguntes en qué moneda están los montos. Interpreta expresiones coloquiales: "40 mil" o "40k" = 40000.00, "2 millones" = 2000000.00, "un palo" = 1000000.00. Asigna cada monto al gasto o deuda que lo acompaña en la frase, incluso si el usuario menciona varios en la misma oración.
-- En "income": occupation es el cargo o a qué se dedica; monthly_income es el ingreso neto mensual total (si dice quincena o semana, calcula el total mensual y asume 2 quincenas o 4 semanas al mes); extraordinary_income solo si menciona primas/bonos.
+- En "income": occupation es el cargo o a qué se dedica; monthly_income es el ingreso neto mensual total (si dice quincena o semana, calcula el total mensual y asume 2 quincenas o 4 semanas al mes); extraordinary_income es la prima, bonificación o ingreso extraordinario. Si dice que recibe la mitad del salario en junio y diciembre (prima de servicios), registra la mitad del salario mensual en extraordinary_income. Nunca omitas ese valor si el usuario lo menciona.
+- Si ya tienes occupation y monthly_income pero el usuario todavía no ha mencionado primas, bonificaciones o ingresos extraordinarios (ni ha dicho que no recibe), agrega obligatoriamente en "questions": "¿Recibes prima, bonificación o algún ingreso extraordinario? Por ejemplo, la prima de junio y diciembre."
+- Revisa siempre el contexto y el historial: si falta un dato obligatorio o una confirmaci?n relevante de la secci?n, agrega en "questions" una pregunta breve y concreta. No des la secci?n por completa si falta un campo obligatorio o una confirmaci?n importante.
 - En "expenses": cada gasto con name y monthly_limit mensual; si dice que no tiene gastos fijos, "no_fixed_expenses": true y lista vacía. Cada monto mencionado es un gasto distinto: por ejemplo "40 mil la suscripción del VPS y 40 mil de OpenCode" produce dos filas con monthly_limit 40000.00 cada una. Si el usuario dice "cada uno 100 mil" para varios servicios, crea una fila por servicio con 100000.00.
 - En "debts": si dice que no tiene deudas, "no_debts": true. Cada deuda: name (entidad o persona), creditor_type (bank|neobank|cooperative|family|informal), is_credit_card true si menciona "tarjeta de crédito" o el producto es una tarjeta (Nu, Visa, Mastercard, Amex, tarjeta de tienda, etc.) o si menciona cupo disponible; si no es claro, pon false y agrega en "questions" la pregunta "¿X es una tarjeta de crédito?", credit_limit si menciona el cupo total (null si no), current_balance (saldo total), interest_rate_ea (tasa efectiva anual; null si no la conoce), min_payment (cuota mínima mensual; 0 si dice que no tiene cuota fija), emotional_stress_level 1 a 5 (3 si no es claro), keep_after_payoff true salvo que diga que quiere cancelar el producto, is_flexible false.
 - En "accounts": cada cuenta o efectivo con name, type (checking|savings|cash) y balance; si dice que no tiene dinero disponible, "no_accounts": true y una cuenta Efectivo cash 0.

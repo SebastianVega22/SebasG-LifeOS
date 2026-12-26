@@ -1005,7 +1005,7 @@ export function GuidePage() {
                 </div>
                 <div>
                   <label htmlFor="guide-extra-income" className={labelClass}>
-                    {t('Upcoming extraordinary income (optional)')}
+                    {t('Bonuses or extraordinary income (optional)')}
                   </label>
                   <input
                     id="guide-extra-income"
@@ -1023,7 +1023,7 @@ export function GuidePage() {
                     placeholder="0"
                   />
                   <p className={helperClass}>
-                    {t('Bonuses or income that does not repeat every month.')}
+                    {t('Semiannual bonuses or income that does not repeat every month (e.g. half your salary in June and December).')}
                   </p>
                 </div>
               </div>
