@@ -27,7 +27,7 @@ import type {
   CreditorType,
 } from '../lib/types'
 
-const guideStoragePrefix = 'lifeos:guide:v2'
+const guideStoragePrefix = 'lifeos:guide:v3'
 
 const steps = [
   { title: 'Income', short: 'Salary and role' },
@@ -795,7 +795,7 @@ export function GuidePage() {
             ...(history[section] ?? []),
             { role: 'user' as const, content: userText },
             { role: 'assistant' as const, content: assistantText },
-          ],
+          ].slice(-30),
         },
       }
     })
@@ -2391,7 +2391,7 @@ function AiAssistBox({
         section,
         text: submittedText,
         context: context ?? {},
-        history,
+        history: history.slice(-30),
       })
       return response.data.data
     },
