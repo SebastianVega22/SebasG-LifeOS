@@ -102,11 +102,20 @@ final class AiAssistantService
         $missingCard = str_contains($failedErrors, 'Necesito saber con qué tarjeta') || str_contains($failedErrors, 'No encontré la tarjeta');
 
         $reply = $result['reply'];
+        $requestsAccounts = (bool) preg_match('/\b(cuentas?|saldos?|accounts?|balances?|contas?)\b/iu', $message);
+        $requestsCards = (bool) preg_match('/\b(tarjetas?|cards?|cart[oõ]es?)\b/iu', $message);
+        $requestsDebts = (bool) preg_match('/\b(deudas?|debts?|d[ií]vidas?)\b/iu', $message);
 
         if ($successfulActions === [] && ($missingAccount || $asksForAccount)) {
             $reply = $this->accountPromptReply($user, $language);
         } elseif ($successfulActions === [] && ($missingCard || $asksForCard)) {
             $reply = $this->cardPromptReply($user, $language);
+        } elseif ($actionResults === [] && $requestsAccounts) {
+            $reply = $this->accountsSummaryReply($user, $language);
+        } elseif ($actionResults === [] && $requestsCards) {
+            $reply = $this->cardsSummaryReply($user, $language);
+        } elseif ($actionResults === [] && $requestsDebts) {
+            $reply = $this->debtsSummaryReply($user, $language);
         } elseif ($failedActions !== []) {
             $warning = match ($language) {
                 'en' => 'Some changes could not be applied; review the details below.',
@@ -902,6 +911,110 @@ final class AiAssistantService
         }
 
         return $data;
+    }
+
+    private function accountsSummaryReply(User $user, string $language): string
+    {
+        $currency = (string) $user->settingsWithDefaults()['currency'];
+        $accounts = $user->financialAccounts()
+            ->where('is_active', true)
+            ->orderBy('id')
+            ->get();
+
+        if ($accounts->isEmpty()) {
+            return match ($language) {
+                'en' => 'You do not have any registered accounts yet. Use "Register accounts" to add your first one.',
+                'pt' => 'Você ainda não tem contas registradas. Use "Registrar contas" para adicionar a primeira.',
+                default => 'Aún no tienes cuentas registradas. Usa "Registrar cuentas" para agregar la primera.',
+            };
+        }
+
+        $items = $accounts
+            ->map(fn (FinancialAccount $account): string => "{$account->name}: {$this->formatAmount($account->balance, $language, $currency)}")
+            ->implode('; ');
+        $total = $this->formatAmount(Money::sum($accounts->pluck('balance')), $language, $currency);
+
+        return match ($language) {
+            'en' => "Your registered accounts are: {$items}. Total liquidity: {$total}.",
+            'pt' => "Suas contas registradas são: {$items}. Liquidez total: {$total}.",
+            default => "Tus cuentas registradas son: {$items}. Liquidez total: {$total}.",
+        };
+    }
+
+    private function cardsSummaryReply(User $user, string $language): string
+    {
+        $currency = (string) $user->settingsWithDefaults()['currency'];
+        $cards = $user->debts()
+            ->where('status', 'active')
+            ->where('is_credit_card', true)
+            ->orderBy('priority_order')
+            ->orderBy('id')
+            ->get();
+
+        if ($cards->isEmpty()) {
+            return match ($language) {
+                'en' => 'You do not have any registered credit cards yet.',
+                'pt' => 'Você ainda não tem cartões de crédito registrados.',
+                default => 'Aún no tienes tarjetas de crédito registradas.',
+            };
+        }
+
+        $items = $cards
+            ->map(function (Debt $card) use ($language, $currency): string {
+                $parts = ["{$card->name}: saldo {$this->formatAmount($card->current_balance, $language, $currency)}"];
+                if ($card->credit_limit !== null) {
+                    $parts[] = "cupo {$this->formatAmount($card->credit_limit, $language, $currency)}";
+                }
+
+                return implode(', ', $parts);
+            })
+            ->implode('; ');
+
+        return match ($language) {
+            'en' => "Your registered credit cards are: {$items}.",
+            'pt' => "Seus cartões de crédito registrados são: {$items}.",
+            default => "Tus tarjetas de crédito registradas son: {$items}.",
+        };
+    }
+
+    private function debtsSummaryReply(User $user, string $language): string
+    {
+        $currency = (string) $user->settingsWithDefaults()['currency'];
+        $debts = $user->debts()
+            ->where('status', '!=', 'closed')
+            ->orderBy('priority_order')
+            ->orderBy('id')
+            ->get();
+
+        if ($debts->isEmpty()) {
+            return match ($language) {
+                'en' => 'You do not have any registered debts.',
+                'pt' => 'Você não tem dívidas registradas.',
+                default => 'No tienes deudas registradas.',
+            };
+        }
+
+        $items = $debts
+            ->map(function (Debt $debt) use ($language, $currency): string {
+                $parts = [
+                    "{$debt->name}: saldo {$this->formatAmount($debt->current_balance, $language, $currency)}",
+                    "mínimo {$this->formatAmount($debt->min_payment, $language, $currency)}",
+                ];
+                if ($debt->credit_limit !== null) {
+                    $parts[] = "cupo {$this->formatAmount($debt->credit_limit, $language, $currency)}";
+                }
+
+                return implode(' · ', $parts);
+            })
+            ->implode('; ');
+        $totalDebt = $this->formatAmount(Money::sum($debts->pluck('current_balance')), $language, $currency);
+        $totalMinimum = $this->formatAmount(Money::sum($debts->pluck('min_payment')), $language, $currency);
+
+        return match ($language) {
+            'en' => "Your registered debts are: {$items}. Total debt: {$totalDebt}. Total minimum payments: {$totalMinimum}.",
+            'pt' => "Suas dívidas registradas são: {$items}. Dívida total: {$totalDebt}. Total de pagamentos mínimos: {$totalMinimum}.",
+            default => "Tus deudas registradas son: {$items}. Deuda total: {$totalDebt}. Total de pagos mínimos: {$totalMinimum}.",
+        };
     }
 
     private function accountPromptReply(User $user, string $language): string

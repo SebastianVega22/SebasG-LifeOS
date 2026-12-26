@@ -547,6 +547,138 @@ class DashboardAssistantTest extends TestCase
         $this->assertStringNotContainsString('Por ejemplo', $reply);
     }
 
+    public function test_assistant_income_adds_to_balance_and_balance_update_sets_absolute_value(): void
+    {
+        config(['services.nvidia.key' => 'test-key']);
+        $user = $this->member();
+
+        $account = $user->financialAccounts()->create([
+            'name' => 'Cuenta Davivienda',
+            'type' => 'savings',
+            'balance' => '1000000.00',
+            'is_active' => true,
+        ]);
+
+        Http::fake([
+            '*/chat/completions' => Http::sequence()
+                ->push($this->fakePayload([
+                    'reply' => 'Listo, registré tu ingreso.',
+                    'actions' => [
+                        ['type' => 'record_transaction', 'data' => [
+                            'type' => 'income',
+                            'amount' => 500000,
+                            'description' => 'Salario',
+                            'account' => 'Cuenta Davivienda',
+                            'transaction_date' => '2026-12-25',
+                        ]],
+                    ],
+                ]))
+                ->push($this->fakePayload([
+                    'reply' => 'Actualicé el saldo.',
+                    'actions' => [
+                        ['type' => 'update_account', 'target' => 'Cuenta Davivienda', 'data' => [
+                            'balance' => 1700000,
+                        ]],
+                    ],
+                ])),
+        ]);
+
+        $this->actingAs($user)
+            ->postJson('/api/v1/ai/assistant', ['message' => 'Me pagaron 500000 de salario en Cuenta Davivienda'])
+            ->assertOk()
+            ->assertJsonPath('data.applied', 1)
+            ->assertJsonPath('data.errors', 0);
+
+        $this->assertSame('1500000.00', $account->fresh()->balance);
+        $this->assertDatabaseHas('transactions', [
+            'user_id' => $user->id,
+            'type' => 'income',
+            'amount' => 500000,
+            'description' => 'Salario',
+            'account_id' => $account->id,
+        ]);
+
+        $this->actingAs($user)
+            ->postJson('/api/v1/ai/assistant', ['message' => 'Actualiza el saldo de Cuenta Davivienda a 1700000'])
+            ->assertOk()
+            ->assertJsonPath('data.applied', 1)
+            ->assertJsonPath('data.errors', 0);
+
+        $this->assertSame('1700000.00', $account->fresh()->balance);
+        $this->assertDatabaseCount('transactions', 1);
+
+        Http::assertSent(function ($request): bool {
+            $system = $request->data()['messages'][0]['content'] ?? '';
+
+            return str_contains($system, 'INGRESOS VS SALDO')
+                && str_contains($system, 'usa record_transaction con type "income"')
+                && str_contains($system, 'NO uses update_account para ingresos');
+        });
+    }
+
+    public function test_assistant_summary_queries_use_current_registered_data_even_with_stale_history(): void
+    {
+        config(['services.nvidia.key' => 'test-key']);
+        $user = $this->member();
+
+        $user->financialAccounts()->create([
+            'name' => 'Cuenta Davivienda',
+            'type' => 'savings',
+            'balance' => '1700000.00',
+            'is_active' => true,
+        ]);
+        $user->debts()->create([
+            'name' => 'Tarjeta de Crédito Nu',
+            'creditor_type' => 'neobank',
+            'is_credit_card' => true,
+            'credit_limit' => '2000000.00',
+            'initial_balance' => '1656615.69',
+            'current_balance' => '1656615.69',
+            'interest_rate_ea' => '28.50',
+            'min_payment' => '185000.00',
+            'emotional_stress_level' => 3,
+            'keep_after_payoff' => false,
+            'priority_order' => 1,
+            'status' => 'active',
+        ]);
+        $user->aiAssistantMessages()->create([
+            'role' => 'assistant',
+            'content' => 'Cuenta Nómina / Principal: COP 2.600.000,00. Tarjeta vieja: COP 1.000.000,00.',
+            'embedding' => TextVectorizer::embed('Cuenta Nómina Principal COP 2.600.000 Tarjeta vieja'),
+        ]);
+
+        Http::fake([
+            '*/chat/completions' => Http::sequence()
+                ->push($this->fakePayload([
+                    'reply' => 'Cuenta Nómina / Principal: COP 2.600.000,00',
+                    'actions' => [],
+                ]))
+                ->push($this->fakePayload([
+                    'reply' => 'Tarjeta vieja: COP 1.000.000,00',
+                    'actions' => [],
+                ])),
+        ]);
+
+        $accountsResponse = $this->actingAs($user)
+            ->postJson('/api/v1/ai/assistant', ['message' => '¿Qué cuentas y saldos tengo registrados?'])
+            ->assertOk();
+        $accountsReply = (string) $accountsResponse->json('data.reply');
+        $this->assertStringContainsString('Cuenta Davivienda', $accountsReply);
+        $this->assertStringContainsString('COP 1.700.000,00', $accountsReply);
+        $this->assertStringContainsString('Liquidez total', $accountsReply);
+        $this->assertStringNotContainsString('Cuenta Nómina', $accountsReply);
+
+        $debtsResponse = $this->actingAs($user)
+            ->postJson('/api/v1/ai/assistant', ['message' => '¿Qué deudas tengo registradas?'])
+            ->assertOk();
+        $debtsReply = (string) $debtsResponse->json('data.reply');
+        $this->assertStringContainsString('Tarjeta de Crédito Nu', $debtsReply);
+        $this->assertStringContainsString('COP 1.656.615,69', $debtsReply);
+        $this->assertStringContainsString('Deuda total', $debtsReply);
+        $this->assertStringContainsString('COP 1.656.615,69', $debtsReply);
+        $this->assertStringNotContainsString('Tarjeta vieja', $debtsReply);
+    }
+
     public function test_assistant_endpoints_require_authentication(): void
     {
         $this->postJson('/api/v1/ai/assistant', ['message' => 'hola'])->assertUnauthorized();
