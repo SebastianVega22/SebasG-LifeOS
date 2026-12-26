@@ -23,6 +23,8 @@ class SettingsController extends Controller
             'language' => ['sometimes', Rule::in(['en', 'es', 'pt'])],
             'currency' => ['sometimes', 'string', 'size:3', 'uppercase'],
             'income_cycle' => ['sometimes', 'in:monthly,biweekly,weekly'],
+            'paydays' => ['sometimes', 'array', 'max:2'],
+            'paydays.*' => ['integer', 'between:1,31'],
             'debt_strategy' => ['sometimes', Rule::in(DebtStrategy::values())],
             'occupation' => ['sometimes', 'nullable', 'string', 'max:255'],
             'pocket_budget' => ['sometimes', 'numeric', 'min:0', 'max:999999999'],
@@ -45,7 +47,37 @@ class SettingsController extends Controller
         ]);
 
         $user = $request->user();
-        $settings = array_replace_recursive($user->settingsWithDefaults(), $data);
+        $current = $user->settingsWithDefaults();
+        $settings = array_replace_recursive($current, $data);
+
+        if (array_key_exists('paydays', $data)) {
+            $settings['paydays'] = array_values(array_map('intval', $data['paydays']));
+        }
+
+        $cycle = (string) ($settings['income_cycle'] ?? 'monthly');
+
+        if ($cycle === 'biweekly') {
+            $rawPaydays = is_array($settings['paydays'] ?? null) ? $settings['paydays'] : [];
+            $paydays = [];
+
+            foreach ($rawPaydays as $day) {
+                $day = (int) $day;
+                if ($day >= 1 && $day <= 31 && ! in_array($day, $paydays, true)) {
+                    $paydays[] = $day;
+                }
+            }
+
+            $existingPaydays = is_array($current['paydays'] ?? null) ? $current['paydays'] : [];
+            $paydays[0] ??= (int) ($existingPaydays[0] ?? 15);
+            $paydays[1] ??= (int) ($existingPaydays[1] ?? 30);
+            $settings['paydays'] = array_slice(array_values($paydays), 0, 2);
+        } else {
+            $settings['paydays'] = [];
+
+            if ($user->recurringPayments()->whereNotNull('paycheck')->exists()) {
+                $user->recurringPayments()->whereNotNull('paycheck')->update(['paycheck' => null]);
+            }
+        }
 
         $user->forceFill(['settings' => $settings])->save();
 

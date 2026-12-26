@@ -170,12 +170,202 @@ export function MonthlyCheckPanel({ currency }: { currency: string }) {
     onError: (error) => setMessage({ tone: 'error', text: getErrorMessage(error) }),
   })
 
+  const assignPaycheck = useMutation({
+    mutationFn: async ({ templateId, paycheck }: { templateId: number; paycheck: 1 | 2 }) => {
+      await api.patch(`/finance/recurring-payments/${templateId}`, { paycheck })
+    },
+    onSuccess: () => {
+      setMessage({ tone: 'success', text: t('Paycheck updated.') })
+      invalidate()
+    },
+    onError: (error) => setMessage({ tone: 'error', text: getErrorMessage(error) }),
+  })
+
   const check = checkQuery.data
+  const isBiweekly = check?.income_cycle === 'biweekly'
+  const paydays = check?.paydays ?? []
+  const firstPayday = paydays[0] ?? 15
+  const secondPayday = paydays[1] ?? 30
   const allPaid =
     check !== undefined &&
     check.templates.length > 0 &&
     check.templates.every((template) => template.is_paid) &&
     check.installment_plans.every((plan) => plan.paid_this_month)
+
+  const paycheckGroups = (paycheck: 1 | 2) =>
+    check ? check.templates.filter((template) => template.paycheck === paycheck) : []
+  const unassignedTemplates = check
+    ? check.templates.filter((template) => template.paycheck !== 1 && template.paycheck !== 2)
+    : []
+  const paycheckTotal = (items: RecurringTemplate[]) =>
+    items.reduce((sum, template) => sum + (Number(template.amount) || 0), 0)
+
+  function renderTemplate(template: RecurringTemplate) {
+    const amountValue = amountDrafts[template.id] ?? template.amount
+    const installmentsValue = installmentDrafts[template.id] ?? template.installments
+    const isCard = template.type === 'expense' && template.payment_method === 'credit_card'
+
+    return (
+      <li
+        key={template.id}
+        className={`rounded-lg border px-3.5 py-3 ${
+          template.is_paid
+            ? 'border-brand/25 bg-brand-soft/40'
+            : 'border-line bg-surface'
+        }`}
+      >
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-medium text-ink">{template.name}</span>
+              {template.type === 'debt_payment' ? (
+                <Badge tone="accent">{t('Debt installment')}</Badge>
+              ) : null}
+              {isCard ? <Badge tone="brand">{t('Credit card')}</Badge> : null}
+              {template.is_paid ? <Badge tone="success">{t('Paid')}</Badge> : null}
+            </div>
+            <p className="mt-0.5 text-xs leading-5 text-muted">
+              {template.type === 'debt_payment'
+                ? template.debt_name
+                  ? t('Paid from {account} → {debt}', {
+                      account: template.account_name ?? t('account'),
+                      debt: template.debt_name,
+                    })
+                  : t('Paid from {account}', {
+                      account: template.account_name ?? t('account'),
+                    })
+                : isCard
+                  ? `${template.card_name ?? t('Credit card')}${
+                      template.installments > 1
+                        ? ` ${t('· default {count} installments', {
+                            count: template.installments,
+                          })}`
+                        : ''
+                    }`
+                  : t('Paid from {account}', {
+                      account: template.account_name ?? t('account'),
+                    })}
+              {template.day_of_month
+                ? ` ${t('· day {day}', { day: template.day_of_month })}`
+                : ''}
+              {template.is_paid && template.paid_amount
+                ? ` ${t('· paid {amount}', {
+                    amount: formatMoney(template.paid_amount, currency),
+                  })}`
+                : ''}
+            </p>
+          </div>
+
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            {isBiweekly ? (
+              <div className="w-full sm:w-auto">
+                <label htmlFor={`paycheck-${template.id}`} className="sr-only">
+                  {t('Paycheck')}
+                </label>
+                <select
+                  id={`paycheck-${template.id}`}
+                  value={template.paycheck === 1 || template.paycheck === 2 ? String(template.paycheck) : ''}
+                  onChange={(event) =>
+                    assignPaycheck.mutate({
+                      templateId: template.id,
+                      paycheck: Number(event.target.value) as 1 | 2,
+                    })
+                  }
+                  disabled={assignPaycheck.isPending}
+                  className={`${inputClass} w-full py-1.5 text-base sm:w-44 sm:text-xs`}
+                >
+                  <option value="" disabled>
+                    {t('Select paycheck')}
+                  </option>
+                  <option value="1">{t('First paycheck (day {day})', { day: firstPayday })}</option>
+                  <option value="2">{t('Second paycheck (day {day})', { day: secondPayday })}</option>
+                </select>
+              </div>
+            ) : null}
+            {!template.is_paid ? (
+              <>
+                <div className="w-full sm:w-auto">
+                  <label
+                    htmlFor={`amount-${template.id}`}
+                    className="sr-only"
+                  >
+                    {t('Amount')}
+                  </label>
+                  <input
+                    id={`amount-${template.id}`}
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    value={amountValue}
+                    onChange={(event) =>
+                      setAmountDrafts((current) => ({
+                        ...current,
+                        [template.id]: event.target.value,
+                      }))
+                    }
+                    className={`${inputClass} w-full py-1.5 text-base sm:w-32 sm:text-xs`}
+                    title={t('Amount for this month')}
+                  />
+                </div>
+                {isCard ? (
+                  <div className="flex items-center gap-1.5">
+                    <label
+                      htmlFor={`cuotas-${template.id}`}
+                      className="text-xs text-muted"
+                    >
+                      {t('Installments')}
+                    </label>
+                    <input
+                      id={`cuotas-${template.id}`}
+                      type="number"
+                      min={1}
+                      max={60}
+                      value={installmentsValue}
+                      onChange={(event) =>
+                        setInstallmentDrafts((current) => ({
+                          ...current,
+                          [template.id]: Math.max(1, Number(event.target.value) || 1),
+                        }))
+                      }
+                      className={`${inputClass} w-24 py-1.5 text-base sm:w-20 sm:text-xs`}
+                    />
+                  </div>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() =>
+                    payTemplate.mutate({
+                      template,
+                      amount: amountValue || template.amount,
+                      installments: installmentsValue,
+                    })
+                  }
+                  disabled={
+                    payTemplate.isPending &&
+                    payTemplate.variables?.template.id === template.id
+                  }
+                  className={`${primaryButtonClass} flex-1 px-3 py-1.5 text-xs sm:flex-none`}
+                >
+                  {payTemplate.isPending &&
+                  payTemplate.variables?.template.id === template.id
+                    ? t('Paying…')
+                    : t('Mark paid')}
+                </button>
+              </>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => deleteTemplate.mutate(template.id)}
+              aria-label={t('Remove {name}', { name: template.name })}
+              className="min-h-11 rounded-lg px-2 py-1.5 text-xs text-muted transition-colors hover:bg-paper hover:text-danger focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/15"
+            >
+              {t('Remove')}
+            </button>
+          </div>
+        </div>
+      </li>
+    )
+  }
 
   return (
     <section className="rounded-xl border border-line bg-surface">
@@ -326,150 +516,57 @@ export function MonthlyCheckPanel({ currency }: { currency: string }) {
                     description={t('Add your water, electricity, internet, rent or card subscriptions below and they will appear here every month.')}
                   />
                 </div>
-              ) : (
-                <ul className="mt-3 space-y-2">
-                  {check.templates.map((template) => {
-                    const amountValue = amountDrafts[template.id] ?? template.amount
-                    const installmentsValue = installmentDrafts[template.id] ?? template.installments
-                    const isCard = template.type === 'expense' && template.payment_method === 'credit_card'
+              ) : isBiweekly ? (
+                <div className="mt-3 space-y-4">
+                  <p className="rounded-lg border border-line bg-paper/70 px-3.5 py-2.5 text-xs leading-5 text-muted">
+                    {t('You are paid biweekly on days {first} and {second}. Payments are grouped by the paycheck that covers them.', {
+                      first: firstPayday,
+                      second: secondPayday,
+                    })}
+                  </p>
+                  {([
+                    { paycheck: 1 as const, label: t('First paycheck (day {day})', { day: firstPayday }) },
+                    { paycheck: 2 as const, label: t('Second paycheck (day {day})', { day: secondPayday }) },
+                  ]).map((group) => {
+                    const items = paycheckGroups(group.paycheck)
 
                     return (
-                      <li
-                        key={template.id}
-                        className={`rounded-lg border px-3.5 py-3 ${
-                          template.is_paid
-                            ? 'border-brand/25 bg-brand-soft/40'
-                            : 'border-line bg-surface'
-                        }`}
-                      >
-                        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="text-sm font-medium text-ink">{template.name}</span>
-                              {template.type === 'debt_payment' ? (
-                                <Badge tone="accent">{t('Debt installment')}</Badge>
-                              ) : null}
-                              {isCard ? <Badge tone="brand">{t('Credit card')}</Badge> : null}
-                              {template.is_paid ? <Badge tone="success">{t('Paid')}</Badge> : null}
-                            </div>
-                            <p className="mt-0.5 text-xs leading-5 text-muted">
-                              {template.type === 'debt_payment'
-                                ? template.debt_name
-                                  ? t('Paid from {account} → {debt}', {
-                                      account: template.account_name ?? t('account'),
-                                      debt: template.debt_name,
-                                    })
-                                  : t('Paid from {account}', {
-                                      account: template.account_name ?? t('account'),
-                                    })
-                                : isCard
-                                  ? `${template.card_name ?? t('Credit card')}${
-                                      template.installments > 1
-                                        ? ` ${t('· default {count} installments', {
-                                            count: template.installments,
-                                          })}`
-                                        : ''
-                                    }`
-                                  : t('Paid from {account}', {
-                                      account: template.account_name ?? t('account'),
-                                    })}
-                              {template.day_of_month
-                                ? ` ${t('· day {day}', { day: template.day_of_month })}`
-                                : ''}
-                              {template.is_paid && template.paid_amount
-                                ? ` ${t('· paid {amount}', {
-                                    amount: formatMoney(template.paid_amount, currency),
-                                  })}`
-                                : ''}
-                            </p>
-                          </div>
-
-                          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-                            {!template.is_paid ? (
-                              <>
-                                <div className="w-full sm:w-auto">
-                                  <label
-                                    htmlFor={`amount-${template.id}`}
-                                    className="sr-only"
-                                  >
-                                    {t('Amount')}
-                                  </label>
-                                  <input
-                                    id={`amount-${template.id}`}
-                                    type="number"
-                                    min={0}
-                                    step="0.01"
-                                    value={amountValue}
-                                    onChange={(event) =>
-                                      setAmountDrafts((current) => ({
-                                        ...current,
-                                        [template.id]: event.target.value,
-                                      }))
-                                    }
-                                    className={`${inputClass} w-full py-1.5 text-base sm:w-32 sm:text-xs`}
-                                    title={t('Amount for this month')}
-                                  />
-                                </div>
-                                {isCard ? (
-                                  <div className="flex items-center gap-1.5">
-                                    <label
-                                      htmlFor={`cuotas-${template.id}`}
-                                      className="text-xs text-muted"
-                                    >
-                                      {t('Installments')}
-                                    </label>
-                                    <input
-                                      id={`cuotas-${template.id}`}
-                                      type="number"
-                                      min={1}
-                                      max={60}
-                                      value={installmentsValue}
-                                      onChange={(event) =>
-                                        setInstallmentDrafts((current) => ({
-                                          ...current,
-                                          [template.id]: Math.max(1, Number(event.target.value) || 1),
-                                        }))
-                                      }
-                                      className={`${inputClass} w-24 py-1.5 text-base sm:w-20 sm:text-xs`}
-                                    />
-                                  </div>
-                                ) : null}
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    payTemplate.mutate({
-                                      template,
-                                      amount: amountValue || template.amount,
-                                      installments: installmentsValue,
-                                    })
-                                  }
-                                  disabled={
-                                    payTemplate.isPending &&
-                                    payTemplate.variables?.template.id === template.id
-                                  }
-                                  className={`${primaryButtonClass} flex-1 px-3 py-1.5 text-xs sm:flex-none`}
-                                >
-                                  {payTemplate.isPending &&
-                                  payTemplate.variables?.template.id === template.id
-                                    ? t('Paying…')
-                                    : t('Mark paid')}
-                                </button>
-                              </>
-                            ) : null}
-                            <button
-                              type="button"
-                              onClick={() => deleteTemplate.mutate(template.id)}
-                              aria-label={t('Remove {name}', { name: template.name })}
-                              className="min-h-11 rounded-lg px-2 py-1.5 text-xs text-muted transition-colors hover:bg-paper hover:text-danger focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/15"
-                            >
-                              {t('Remove')}
-                            </button>
-                          </div>
+                      <div key={group.paycheck} className="rounded-xl border border-line bg-paper/40 p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2 px-1 pb-2">
+                          <h4 className="text-sm font-semibold text-ink">{group.label}</h4>
+                          <span className="text-sm font-semibold tabular-nums text-ink">
+                            {formatMoney(paycheckTotal(items), currency)}
+                          </span>
                         </div>
-                      </li>
+                        {items.length === 0 ? (
+                          <p className="px-1 pb-1 text-xs text-muted">
+                            {t('No payments assigned to this paycheck.')}
+                          </p>
+                        ) : (
+                          <ul className="space-y-2">{items.map(renderTemplate)}</ul>
+                        )}
+                      </div>
                     )
                   })}
-                </ul>
+                  {unassignedTemplates.length > 0 ? (
+                    <div className="rounded-xl border border-danger/30 bg-danger-soft/40 p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2 px-1 pb-2">
+                        <h4 className="text-sm font-semibold text-danger">
+                          {t('Unassigned paycheck')}
+                        </h4>
+                        <span className="text-sm font-semibold tabular-nums text-danger">
+                          {formatMoney(paycheckTotal(unassignedTemplates), currency)}
+                        </span>
+                      </div>
+                      <p className="px-1 pb-2 text-xs text-danger">
+                        {t('Assign each payment to a paycheck so the split is complete.')}
+                      </p>
+                      <ul className="space-y-2">{unassignedTemplates.map(renderTemplate)}</ul>
+                    </div>
+                  ) : null}
+                </div>
+              ) : (
+                <ul className="mt-3 space-y-2">{check.templates.map(renderTemplate)}</ul>
               )}
             </div>
           </>
@@ -480,6 +577,8 @@ export function MonthlyCheckPanel({ currency }: { currency: string }) {
           cards={cards}
           debts={debts}
           currency={currency}
+          isBiweekly={isBiweekly}
+          paydays={paydays}
           onCreated={(name) => {
             setMessage({
               tone: 'success',
@@ -499,6 +598,8 @@ function RecurringPaymentForm({
   cards,
   debts,
   currency,
+  isBiweekly,
+  paydays,
   onCreated,
   onError,
 }: {
@@ -506,6 +607,8 @@ function RecurringPaymentForm({
   cards: PaymentMethods['cards']
   debts: DebtsResponse['debts']
   currency: string
+  isBiweekly: boolean
+  paydays: number[]
   onCreated: (name: string) => void
   onError: (message: string) => void
 }) {
@@ -519,6 +622,7 @@ function RecurringPaymentForm({
   const [debtId, setDebtId] = useState('')
   const [installments, setInstallments] = useState('1')
   const [day, setDay] = useState('')
+  const [paycheck, setPaycheck] = useState<'1' | '2'>('1')
 
   useEffect(() => {
     if (accountId === '' && accounts.length > 0) setAccountId(String(accounts[0].id))
@@ -544,6 +648,7 @@ function RecurringPaymentForm({
         debt_id: type === 'debt_payment' ? Number(debtId) : null,
         installments: type === 'expense' && method === 'credit_card' ? Number(installments) || 1 : 1,
         day_of_month: day.trim() === '' ? null : Number(day),
+        paycheck: isBiweekly ? Number(paycheck) : null,
       })
     },
     onSuccess: () => {
@@ -617,6 +722,27 @@ function RecurringPaymentForm({
             placeholder={t('Optional')}
           />
         </div>
+        {isBiweekly ? (
+          <div>
+            <label htmlFor="rp-paycheck" className={labelClass}>
+              {t('Paycheck')}
+            </label>
+            <select
+              id="rp-paycheck"
+              required
+              value={paycheck}
+              onChange={(event) => setPaycheck(event.target.value as '1' | '2')}
+              className={inputClass}
+            >
+              <option value="1">
+                {t('First paycheck (day {day})', { day: paydays[0] ?? 15 })}
+              </option>
+              <option value="2">
+                {t('Second paycheck (day {day})', { day: paydays[1] ?? 30 })}
+              </option>
+            </select>
+          </div>
+        ) : null}
         <div>
           <label htmlFor="rp-type" className={labelClass}>
             {t('Type')}

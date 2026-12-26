@@ -101,6 +101,7 @@ interface GuidePayment {
   debt_name: string
   installments: number
   due_day: string
+  paycheck: 1 | 2 | null
 }
 
 interface GuideDraft {
@@ -108,6 +109,9 @@ interface GuideDraft {
   occupation: string
   monthly_income: string
   extraordinary_income: string
+  income_cycle: 'monthly' | 'biweekly'
+  payday_first: string
+  payday_second: string
   no_fixed_expenses: boolean
   expenses: GuideExpense[]
   no_debts: boolean
@@ -142,12 +146,16 @@ interface ExtractedPayment {
   debt_name: string
   installments: number
   due_day: number | null
+  paycheck?: number | null
 }
 
 interface GuideExtractData {
   occupation?: string
   monthly_income?: string
   extraordinary_income?: string
+  income_cycle?: 'monthly' | 'biweekly' | null
+  payday_first?: number | null
+  payday_second?: number | null
   fixed_expenses?: GuideExpense[]
   no_fixed_expenses?: boolean
   debts?: ExtractedDebt[]
@@ -178,6 +186,9 @@ function initialDraft(): GuideDraft {
     occupation: '',
     monthly_income: '',
     extraordinary_income: '',
+    income_cycle: 'monthly',
+    payday_first: '15',
+    payday_second: '30',
     no_fixed_expenses: false,
     expenses: [],
     no_debts: false,
@@ -200,12 +211,25 @@ function loadDraft(storageKey: string): GuideDraft {
     return {
       ...base,
       ...parsed,
+      income_cycle: parsed.income_cycle === 'biweekly' ? 'biweekly' : 'monthly',
+      payday_first:
+        parsed.payday_first !== undefined && parsed.payday_first !== null
+          ? String(parsed.payday_first)
+          : '15',
+      payday_second:
+        parsed.payday_second !== undefined && parsed.payday_second !== null
+          ? String(parsed.payday_second)
+          : '30',
       step: typeof parsed.step === 'number' && parsed.step >= 0 && parsed.step <= 5 ? parsed.step : 0,
       expenses: Array.isArray(parsed.expenses) ? parsed.expenses : [],
       debts: Array.isArray(parsed.debts) ? parsed.debts : [],
       accounts: Array.isArray(parsed.accounts) ? parsed.accounts : [],
       payments: Array.isArray(parsed.payments)
-        ? parsed.payments.map((payment) => ({ ...payment, key: payment.key ?? makeKey() }))
+        ? parsed.payments.map((payment) => ({
+            ...payment,
+            key: payment.key ?? makeKey(),
+            paycheck: payment.paycheck === 1 || payment.paycheck === 2 ? payment.paycheck : null,
+          }))
         : [],
       aiHistory:
         parsed.aiHistory && typeof parsed.aiHistory === 'object' && !Array.isArray(parsed.aiHistory)
@@ -248,6 +272,7 @@ function newPayment(accountName = ''): GuidePayment {
     debt_name: '',
     installments: 1,
     due_day: '',
+    paycheck: null,
   }
 }
 
@@ -306,6 +331,9 @@ function buildProfile(draft: GuideDraft): AiProfile {
     occupation: draft.occupation.trim(),
     monthly_income: draft.monthly_income || '0',
     extraordinary_income: draft.extraordinary_income || '0',
+    income_cycle: draft.income_cycle,
+    payday_first: draft.income_cycle === 'biweekly' ? Number(draft.payday_first) || 15 : undefined,
+    payday_second: draft.income_cycle === 'biweekly' ? Number(draft.payday_second) || 30 : undefined,
     fixed_expenses: draft.no_fixed_expenses
       ? []
       : draft.expenses.map((expense) => ({
@@ -353,6 +381,7 @@ function buildRecurringPayments(draft: GuideDraft, accountNames: string[], cardN
       debt_name: isDebtPayment ? matchName(debtNames, payment.debt_name) : '',
       installments: payment.installments,
       due_day: payment.due_day.trim() === '' ? null : Number(payment.due_day),
+      paycheck: draft.income_cycle === 'biweekly' ? payment.paycheck : null,
     }
   })
 }
@@ -365,6 +394,20 @@ function validateStep(step: number, draft: GuideDraft): string | null {
     const income = Number(draft.monthly_income)
     if (draft.monthly_income.trim() === '' || !Number.isFinite(income) || income <= 0) {
       return translate('Enter your monthly net income with an amount greater than 0.')
+    }
+    if (draft.income_cycle === 'biweekly') {
+      const firstDay = Number(draft.payday_first)
+      const secondDay = Number(draft.payday_second)
+      if (
+        !Number.isInteger(firstDay) ||
+        !Number.isInteger(secondDay) ||
+        firstDay < 1 ||
+        firstDay > 31 ||
+        secondDay < 1 ||
+        secondDay > 31
+      ) {
+        return translate('Paydays must be between 1 and 31.')
+      }
     }
     return null
   }
@@ -526,6 +569,13 @@ function validateStep(step: number, draft: GuideDraft): string | null {
           return translate('The payment day for "{label}" must be between 1 and 31.', { label })
         }
       }
+      if (
+        draft.income_cycle === 'biweekly' &&
+        payment.paycheck !== 1 &&
+        payment.paycheck !== 2
+      ) {
+        return translate('Select the paycheck for "{name}".', { name: label })
+      }
     }
     return null
   }
@@ -681,6 +731,13 @@ export function GuidePage() {
 
     mutateDraft((current) => {
       if (section === 'income') {
+        const nextCycle =
+          data.income_cycle === 'biweekly'
+            ? 'biweekly'
+            : data.income_cycle === 'monthly'
+              ? 'monthly'
+              : current.income_cycle
+
         return {
           ...current,
           occupation: data.occupation?.trim() ? data.occupation.trim() : current.occupation,
@@ -692,6 +749,19 @@ export function GuidePage() {
             data.extraordinary_income && Number(data.extraordinary_income) > 0
               ? data.extraordinary_income
               : current.extraordinary_income,
+          income_cycle: nextCycle,
+          payday_first:
+            data.payday_first && Number(data.payday_first) >= 1 && Number(data.payday_first) <= 31
+              ? String(data.payday_first)
+              : current.payday_first,
+          payday_second:
+            data.payday_second && Number(data.payday_second) >= 1 && Number(data.payday_second) <= 31
+              ? String(data.payday_second)
+              : current.payday_second,
+          payments:
+            nextCycle === 'monthly'
+              ? current.payments.map((payment) => ({ ...payment, paycheck: null }))
+              : current.payments,
         }
       }
 
@@ -764,6 +834,12 @@ export function GuidePage() {
                 : '',
             installments: Math.max(1, Math.min(60, payment.installments || 1)),
             due_day: payment.due_day ? String(payment.due_day) : '',
+            paycheck:
+              current.income_cycle === 'biweekly'
+                ? payment.paycheck === 1 || payment.paycheck === 2
+                  ? payment.paycheck
+                  : (existing.get(key)?.paycheck ?? null)
+                : null,
           }
           existing.set(key, mapped)
         }
@@ -819,6 +895,32 @@ export function GuidePage() {
     (sum, payment) => sum + (Number(payment.amount) || 0),
     0,
   )
+  const paycheckOnePayments =
+    draft.income_cycle === 'biweekly'
+      ? draft.payments.filter((payment) => payment.paycheck === 1)
+      : []
+  const paycheckTwoPayments =
+    draft.income_cycle === 'biweekly'
+      ? draft.payments.filter((payment) => payment.paycheck === 2)
+      : []
+  const unassignedPayments =
+    draft.income_cycle === 'biweekly'
+      ? draft.payments.filter((payment) => payment.paycheck !== 1 && payment.paycheck !== 2)
+      : []
+  const paycheckOneTotal = paycheckOnePayments.reduce(
+    (sum, payment) => sum + (Number(payment.amount) || 0),
+    0,
+  )
+  const paycheckTwoTotal = paycheckTwoPayments.reduce(
+    (sum, payment) => sum + (Number(payment.amount) || 0),
+    0,
+  )
+  const monthlyIncomeAmount = Number(draft.monthly_income) || 0
+  const estimatedPaycheckAmount = monthlyIncomeAmount / 2
+  const firstPayday = Math.max(1, Math.min(31, Number(draft.payday_first) || 15))
+  const secondPayday = Math.max(1, Math.min(31, Number(draft.payday_second) || 30))
+  const firstPaycheckLabel = t('First paycheck (day {day})', { day: firstPayday })
+  const secondPaycheckLabel = t('Second paycheck (day {day})', { day: secondPayday })
 
   return (
     <div className="min-h-screen bg-paper" ref={scrollRef}>
@@ -960,6 +1062,9 @@ export function GuidePage() {
                   occupation: draft.occupation,
                   monthly_income: draft.monthly_income,
                   extraordinary_income: draft.extraordinary_income,
+                  income_cycle: draft.income_cycle,
+                  payday_first: draft.income_cycle === 'biweekly' ? firstPayday : null,
+                  payday_second: draft.income_cycle === 'biweekly' ? secondPayday : null,
                 }}
                 history={draft.aiHistory?.income ?? []}
                 onExtract={applyAi}
@@ -1025,6 +1130,93 @@ export function GuidePage() {
                   <p className={helperClass}>
                     {t('Semiannual bonuses or income that does not repeat every month (e.g. half your salary in June and December).')}
                   </p>
+                </div>
+                <div className="rounded-xl border border-line bg-paper/60 p-4 sm:col-span-2">
+                  <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+                    <div>
+                      <label htmlFor="guide-income-cycle" className={labelClass}>
+                        {t('How are you paid?')}
+                      </label>
+                      <select
+                        id="guide-income-cycle"
+                        value={draft.income_cycle}
+                        onChange={(event) => {
+                          const cycle = event.target.value as 'monthly' | 'biweekly'
+                          mutateDraft((current) => ({
+                            ...current,
+                            income_cycle: cycle,
+                            payday_first: current.payday_first || '15',
+                            payday_second: current.payday_second || '30',
+                            payments:
+                              cycle === 'monthly'
+                                ? current.payments.map((payment) => ({
+                                    ...payment,
+                                    paycheck: null,
+                                  }))
+                                : current.payments,
+                          }))
+                        }}
+                        className={inputClass}
+                      >
+                        <option value="monthly">{t('Monthly')}</option>
+                        <option value="biweekly">{t('Biweekly')}</option>
+                      </select>
+                      <p className={helperClass}>
+                        {draft.income_cycle === 'biweekly'
+                          ? t('Each payment will be assigned to the paycheck that covers it. You can adjust the paydays whenever you want.')
+                          : t('At the end you will review your monthly payments without splitting them by paycheck.')}
+                      </p>
+                    </div>
+                    {draft.income_cycle === 'biweekly' ? (
+                      <div className="grid grid-cols-2 gap-3 sm:w-64">
+                        <div>
+                          <label htmlFor="guide-payday-first" className={labelClass}>
+                            {t('First payday')}
+                          </label>
+                          <input
+                            id="guide-payday-first"
+                            type="number"
+                            min={1}
+                            max={31}
+                            value={draft.payday_first}
+                            onChange={(event) =>
+                              mutateDraft((current) => ({
+                                ...current,
+                                payday_first: event.target.value,
+                              }))
+                            }
+                            className={inputClass}
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="guide-payday-second" className={labelClass}>
+                            {t('Second payday')}
+                          </label>
+                          <input
+                            id="guide-payday-second"
+                            type="number"
+                            min={1}
+                            max={31}
+                            value={draft.payday_second}
+                            onChange={(event) =>
+                              mutateDraft((current) => ({
+                                ...current,
+                                payday_second: event.target.value,
+                              }))
+                            }
+                            className={inputClass}
+                          />
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
+                  {draft.income_cycle === 'biweekly' && monthlyIncomeAmount > 0 ? (
+                    <p className={`${helperClass} mt-2`}>
+                      {t('Estimated per paycheck: {amount}', {
+                        amount: formatMoney(estimatedPaycheckAmount, currency),
+                      })}
+                    </p>
+                  ) : null}
                 </div>
               </div>
             </div>
@@ -1657,6 +1849,70 @@ export function GuidePage() {
                 )}
               </p>
 
+              <div className="rounded-xl border border-line bg-paper/60 px-4 py-3">
+                <div className="flex flex-wrap items-end justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-medium text-ink">
+                      {draft.income_cycle === 'biweekly'
+                        ? t('You are paid biweekly on days {first} and {second}. Assign every payment to its paycheck.', {
+                            first: firstPayday,
+                            second: secondPayday,
+                          })
+                        : t('You are paid monthly. Review your payments below; no paycheck split is needed.')}
+                    </p>
+                    {draft.income_cycle === 'biweekly' && monthlyIncomeAmount > 0 ? (
+                      <p className="mt-0.5 text-xs text-muted">
+                        {t('Estimated per paycheck: {amount}', {
+                          amount: formatMoney(estimatedPaycheckAmount, currency),
+                        })}
+                      </p>
+                    ) : null}
+                  </div>
+                  {draft.income_cycle === 'biweekly' ? (
+                    <div className="flex items-end gap-2">
+                      <div>
+                        <label htmlFor="guide-payments-payday-first" className="text-xs text-muted">
+                          {t('First payday')}
+                        </label>
+                        <input
+                          id="guide-payments-payday-first"
+                          type="number"
+                          min={1}
+                          max={31}
+                          value={draft.payday_first}
+                          onChange={(event) =>
+                            mutateDraft((current) => ({
+                              ...current,
+                              payday_first: event.target.value,
+                            }))
+                          }
+                          className={`${inputClass} w-20`}
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="guide-payments-payday-second" className="text-xs text-muted">
+                          {t('Second payday')}
+                        </label>
+                        <input
+                          id="guide-payments-payday-second"
+                          type="number"
+                          min={1}
+                          max={31}
+                          value={draft.payday_second}
+                          onChange={(event) =>
+                            mutateDraft((current) => ({
+                              ...current,
+                              payday_second: event.target.value,
+                            }))
+                          }
+                          className={`${inputClass} w-20`}
+                        />
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+
               <AiAssistBox
                 section="payments"
                 placeholder={t(
@@ -1666,6 +1922,10 @@ export function GuidePage() {
                   accounts: accountNames,
                   cards: cardNames,
                   debts: allDebtNames,
+                  income_cycle: draft.income_cycle,
+                  payday_first: draft.income_cycle === 'biweekly' ? firstPayday : null,
+                  payday_second: draft.income_cycle === 'biweekly' ? secondPayday : null,
+                  monthly_income: draft.monthly_income,
                   payments: draft.payments.map((payment) => ({
                     name: payment.name,
                     amount: payment.amount,
@@ -1675,6 +1935,8 @@ export function GuidePage() {
                     card_name: payment.card_name,
                     debt_name: payment.debt_name,
                     installments: payment.installments,
+                    due_day: payment.due_day,
+                    paycheck: payment.paycheck,
                   })),
                 }}
                 history={draft.aiHistory?.payments ?? []}
@@ -1982,6 +2244,43 @@ export function GuidePage() {
                               placeholder="1–31"
                             />
                           </div>
+                          {draft.income_cycle === 'biweekly' ? (
+                            <div className="w-full sm:w-52">
+                              <label className={`${labelClass} text-xs`}>{t('Paycheck')}</label>
+                              <select
+                                required
+                                aria-invalid={payment.paycheck !== 1 && payment.paycheck !== 2}
+                                value={
+                                  payment.paycheck === 1 || payment.paycheck === 2
+                                    ? String(payment.paycheck)
+                                    : ''
+                                }
+                                onChange={(event) =>
+                                  mutateDraft((current) => ({
+                                    ...current,
+                                    payments: current.payments.map((item, position) =>
+                                      position === index
+                                        ? {
+                                            ...item,
+                                            paycheck:
+                                              event.target.value === '1'
+                                                ? 1
+                                                : event.target.value === '2'
+                                                  ? 2
+                                                  : null,
+                                          }
+                                        : item,
+                                    ),
+                                  }))
+                                }
+                                className={inputClass}
+                              >
+                                <option value="">{t('Select paycheck')}</option>
+                                <option value="1">{firstPaycheckLabel}</option>
+                                <option value="2">{secondPaycheckLabel}</option>
+                              </select>
+                            </div>
+                          ) : null}
                         </div>
                         <button
                           type="button"
@@ -2019,6 +2318,69 @@ export function GuidePage() {
                   <strong className="tabular-nums text-ink">{formatMoney(paymentsTotal, currency)}</strong>
                 </p>
               </div>
+
+              {draft.income_cycle === 'biweekly' ? (
+                <div className="space-y-3">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {[
+                      {
+                        key: 1 as const,
+                        label: firstPaycheckLabel,
+                        items: paycheckOnePayments,
+                        total: paycheckOneTotal,
+                      },
+                      {
+                        key: 2 as const,
+                        label: secondPaycheckLabel,
+                        items: paycheckTwoPayments,
+                        total: paycheckTwoTotal,
+                      },
+                    ].map((group) => (
+                      <div key={group.key} className="rounded-xl border border-line bg-paper/60 p-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <h3 className="text-sm font-semibold text-ink">{group.label}</h3>
+                          <strong className="text-sm tabular-nums text-ink">
+                            {formatMoney(group.total, currency)}
+                          </strong>
+                        </div>
+                        {group.items.length === 0 ? (
+                          <p className="mt-2 text-xs text-muted">
+                            {t('No payments assigned to this paycheck.')}
+                          </p>
+                        ) : (
+                          <ul className="mt-2 space-y-1 text-sm text-ink-soft">
+                            {group.items.map((payment) => (
+                              <li key={payment.key} className="flex items-center justify-between gap-2">
+                                <span className="min-w-0 truncate">{payment.name || t('Payment')}</span>
+                                <span className="shrink-0 tabular-nums">
+                                  {formatMoney(payment.amount || '0', currency)}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                        {estimatedPaycheckAmount > 0 ? (
+                          <p className="mt-2 text-xs text-muted">
+                            {t('Estimated remaining: {amount}', {
+                              amount: formatMoney(estimatedPaycheckAmount - group.total, currency),
+                            })}
+                          </p>
+                        ) : null}
+                      </div>
+                    ))}
+                  </div>
+                  {unassignedPayments.length > 0 ? (
+                    <p
+                      role="alert"
+                      className="rounded-lg border border-danger/25 bg-danger-soft px-3.5 py-2.5 text-xs text-danger"
+                    >
+                      {t('{count} payment(s) still need a paycheck.', {
+                        count: unassignedPayments.length,
+                      })}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
           ) : null}
 
@@ -2038,6 +2400,15 @@ export function GuidePage() {
                     t('Role: {value}', { value: draft.occupation || '—' }),
                     t('Monthly income: {amount}', {
                       amount: formatMoney(draft.monthly_income || '0', currency),
+                    }),
+                    t('Pay frequency: {value}', {
+                      value:
+                        draft.income_cycle === 'biweekly'
+                          ? t('Biweekly · paydays {first} and {second}', {
+                              first: firstPayday,
+                              second: secondPayday,
+                            })
+                          : t('Monthly'),
                     }),
                     t('Extraordinary: {amount}', {
                       amount: formatMoney(draft.extraordinary_income || '0', currency),
@@ -2162,8 +2533,27 @@ export function GuidePage() {
                                       count: payment.installments,
                                     })
                                   : payment.account_name
-                            return `${payment.name}: ${formatMoney(payment.amount || '0', currency)} · ${medium}`
+                                                        const paycheckSuffix =
+                              draft.income_cycle === 'biweekly' &&
+                              (payment.paycheck === 1 || payment.paycheck === 2)
+                                ? ` · ${
+                                    payment.paycheck === 1 ? firstPaycheckLabel : secondPaycheckLabel
+                                  }`
+                                : ''
+                            return `${payment.name}: ${formatMoney(payment.amount || '0', currency)} · ${medium}${paycheckSuffix}`
                           }),
+                          ...(draft.income_cycle === 'biweekly'
+                            ? [
+                                t('{label}: {amount}', {
+                                  label: firstPaycheckLabel,
+                                  amount: formatMoney(paycheckOneTotal, currency),
+                                }),
+                                t('{label}: {amount}', {
+                                  label: secondPaycheckLabel,
+                                  amount: formatMoney(paycheckTwoTotal, currency),
+                                }),
+                              ]
+                            : []),
                           t('Total: {amount}', {
                             amount: formatMoney(paymentsTotal, currency),
                           }),

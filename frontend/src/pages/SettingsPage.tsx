@@ -96,6 +96,17 @@ export function SettingsPage() {
     return Number.isFinite(value) ? value : 0
   }
 
+  function updatePayday(index: number, value: number) {
+    setForm((current) => {
+      if (!current) return current
+      const next = [...(current.paydays ?? [])]
+      next[0] = next[0] ?? 15
+      next[1] = next[1] ?? 30
+      next[index] = Math.max(1, Math.min(31, Number.isFinite(value) ? Math.trunc(value) : 1))
+      return { ...current, paydays: next }
+    })
+  }
+
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (form) {
@@ -163,7 +174,23 @@ export function SettingsPage() {
             <select
               id="income_cycle"
               value={form.income_cycle}
-              onChange={(event) => update('income_cycle', event.target.value as IncomeCycle)}
+              onChange={(event) => {
+                const cycle = event.target.value as IncomeCycle
+                setForm((current) =>
+                  current
+                    ? {
+                        ...current,
+                        income_cycle: cycle,
+                        paydays:
+                          cycle === 'biweekly'
+                            ? current.paydays && current.paydays.length >= 2
+                              ? current.paydays
+                              : [15, 30]
+                            : [],
+                      }
+                    : current,
+                )
+              }}
               className={inputClass}
             >
               <option value="monthly">{t('Monthly')}</option>
@@ -171,6 +198,41 @@ export function SettingsPage() {
               <option value="weekly">{t('Weekly')}</option>
             </select>
             <p className={helperClass}>{t('How often income lands.')}</p>
+            {form.income_cycle === 'biweekly' ? (
+              <div className="mt-3 space-y-2">
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label htmlFor="payday_first" className={`${labelClass} text-xs`}>
+                      {t('First payday')}
+                    </label>
+                    <input
+                      id="payday_first"
+                      type="number"
+                      min={1}
+                      max={31}
+                      value={form.paydays?.[0] ?? 15}
+                      onChange={(event) => updatePayday(0, Number(event.target.value))}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="payday_second" className={`${labelClass} text-xs`}>
+                      {t('Second payday')}
+                    </label>
+                    <input
+                      id="payday_second"
+                      type="number"
+                      min={1}
+                      max={31}
+                      value={form.paydays?.[1] ?? 30}
+                      onChange={(event) => updatePayday(1, Number(event.target.value))}
+                      className={inputClass}
+                    />
+                  </div>
+                </div>
+                <p className={helperClass}>{t('Days of the month when you receive each paycheck.')}</p>
+              </div>
+            ) : null}
           </div>
 
           <div>

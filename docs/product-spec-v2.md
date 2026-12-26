@@ -132,6 +132,8 @@ El motor matemático y la IA evalúan el contexto del usuario para recomendar e 
 * `GET /debts/projection?strategy={method}` — Simula mes a mes la liquidación usando cualquiera de los 5 métodos (`snowball`, `avalanche`, `tsunami`, `cash_flow_index`, `consolidation`).
 * `POST /transactions` — Registra movimientos y actualiza saldos de cuentas/deudas.
 * `PATCH /debts/{id}/close-protocol` — Marca como cerrado definitivamente un producto con `keep_after_payoff = false`.
+* `GET /monthly-check` — Revisión mensual con `income_cycle`, `paydays` y la quincena (`paycheck`) de cada pago recurrente.
+* `POST/PATCH /recurring-payments`, `PATCH/DELETE /recurring-payments/{id}` — Gestión de pagos recurrentes; en modo quincenal `paycheck` (`1` o `2`) es obligatorio y en modo mensual queda nulo.
 
 ### 6.3 Cronograma y Recompensas (`/api/v1/schedule` y `/api/v1/rewards`)
 * `GET /schedule/week-template` & `POST /schedule/week-template` — Gestión de la plantilla semanal ideal.
@@ -177,6 +179,7 @@ Endpoint `GET /api/v1/finance/recommendations`. El reporte se calcula en vivo co
 * Ausencia de deudas activas.
 * Excedente disponible para ahorro o inversión (poder de ataque).
 * Resumen del portafolio de inversiones y rendimiento anual proyectado.
+* Sobrecarga de una quincena en modo `biweekly`: suma de pagos asignados contra el ingreso mensual estimado dividido entre dos.
 
 Las recomendaciones se invalidan/refrescan al registrar movimientos, pagos o cambios hechos por la IA o desde inversiones.
 
@@ -219,7 +222,17 @@ Cada inversión devuelve rendimiento anual estimado, valor actual, ganancia no r
 * El asistente de la Guía no repite preguntas ya respondidas ni solicita datos que ya están en el contexto o historial.
 * En la sección de ingresos detecta primas, bonificaciones o "mitad del salario en junio y diciembre": calcula la mitad del salario mensual y la registra como ingreso extraordinario/prima.
 * Si ya hay cargo e ingreso mensual pero no se ha mencionado prima o bono, la Guía pregunta obligatoriamente si recibe prima, bonificación o ingreso extraordinario.
+* En el primer paso se elige si el pago es **mensual** o **quincenal**; si es quincenal se editan los dos días de pago (por defecto 15 y 30). La IA también detecta "me pagan quincenal los 15 y 30".
 
-### 8.7 Pruebas
+### 8.7 Pagos por quincena
 
-La suite backend cubre, entre otros: aislamiento del asistente por usuario, bloqueo de acciones administrativas, cuenta obligatoria en movimientos, ingresos vs actualización de saldo, estado automático de deudas, recomendaciones dinámicas, cálculos CDT/acciones/ETF, privacidad de inversiones, contexto y primas de la Guía y todos los módulos financieros, de calendario y recompensas existentes.
+* `users.settings` guarda `income_cycle` (`monthly` o `biweekly`) y `paydays` (dos días entre 1 y 31, editables). Si se cambia a mensual, se limpian los `paycheck` de los pagos recurrentes.
+* `recurring_payments.paycheck` (`1` primera quincena, `2` segunda quincena, `null` mensual) es obligatorio cuando el ciclo es quincenal y se ignora cuando es mensual.
+* La Guía carga la frecuencia desde el paso de ingresos, presenta el resumen de pagos por quincena con totales y estimado restante, y obliga a asignar una quincena a cada pago antes de continuar. La IA de la sección de pagos recibe `income_cycle`, `paydays`, ingreso mensual y los pagos existentes; asigna quincenas según lo que diga el usuario y pregunta por las que falten.
+* En **Finanzas → Chequeo mensual**, los pagos recurrentes se agrupan por quincena con su total, se muestra una alerta si hay pagos sin asignar y el formulario de alta exige la quincena en modo quincenal. Cada pago permite reasignar su quincena con `PATCH /finance/recurring-payments/{id}`.
+* El asistente IA del dashboard exige o actualiza `paycheck` al crear o editar pagos recurrentes en modo quincenal y lo ignora en modo mensual.
+* Las recomendaciones avisan cuando los pagos asignados a una quincena superan el estimado de ese pago (`paycheck_pressure`).
+
+### 8.8 Pruebas
+
+La suite backend cubre, entre otros: aislamiento del asistente por usuario, bloqueo de acciones administrativas, cuenta obligatoria en movimientos, ingresos vs actualización de saldo, estado automático de deudas, recomendaciones dinámicas (incluida sobrecarga por quincena), cálculos CDT/acciones/ETF, privacidad de inversiones, contexto y primas de la Guía, validación y persistencia de pagos quincenales y todos los módulos financieros, de calendario y recompensas existentes.

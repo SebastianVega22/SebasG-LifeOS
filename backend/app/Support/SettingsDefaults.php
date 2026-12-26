@@ -16,6 +16,7 @@ class SettingsDefaults
             'language' => 'en',
             'currency' => 'COP',
             'income_cycle' => 'monthly',
+            'paydays' => [],
             'debt_strategy' => 'snowball',
             'occupation' => '',
             'pocket_budget' => 0,

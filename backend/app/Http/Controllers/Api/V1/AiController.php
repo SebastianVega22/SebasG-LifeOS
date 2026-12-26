@@ -216,11 +216,41 @@ class AiController extends Controller
         $counts = DB::transaction(function () use ($user, $analysis, $data): array {
             $profile = $data['profile'];
 
+            $settings = $user->settingsWithDefaults();
+            $settingsChanged = false;
+
             if (array_key_exists('occupation', $profile)) {
-                $settings = $user->settingsWithDefaults();
                 $settings['occupation'] = trim((string) ($profile['occupation'] ?? ''));
+                $settingsChanged = true;
+            }
+
+            if (array_key_exists('income_cycle', $profile)) {
+                $settings['income_cycle'] = (string) $profile['income_cycle'];
+                $settingsChanged = true;
+            }
+
+            if (
+                array_key_exists('income_cycle', $profile)
+                || array_key_exists('payday_first', $profile)
+                || array_key_exists('payday_second', $profile)
+            ) {
+                $cycle = (string) ($settings['income_cycle'] ?? 'monthly');
+                if ($cycle === 'biweekly') {
+                    $existingPaydays = is_array($settings['paydays'] ?? null) ? $settings['paydays'] : [];
+                    $first = (int) ($profile['payday_first'] ?? ($existingPaydays[0] ?? 15));
+                    $second = (int) ($profile['payday_second'] ?? ($existingPaydays[1] ?? 30));
+                    $settings['paydays'] = [$first, $second];
+                } else {
+                    $settings['paydays'] = [];
+                }
+                $settingsChanged = true;
+            }
+
+            if ($settingsChanged) {
                 $user->forceFill(['settings' => $settings])->save();
             }
+
+            $incomeCycle = (string) ($settings['income_cycle'] ?? 'monthly');
 
             $accounts = 0;
             $accountRows = $profile['accounts'] ?? [];
@@ -350,6 +380,18 @@ class AiController extends Controller
                     $accountId = $account->id;
                 }
 
+                $paycheck = null;
+
+                if ($incomeCycle === 'biweekly') {
+                    $paycheck = (int) ($template['paycheck'] ?? 0);
+
+                    if (! in_array($paycheck, [1, 2], true)) {
+                        throw ValidationException::withMessages([
+                            'recurring_payments' => 'Select the paycheck for payment "'.($template['name'] ?? '').'".',
+                        ]);
+                    }
+                }
+
                 $user->recurringPayments()->updateOrCreate(
                     ['name' => $template['name']],
                     [
@@ -357,6 +399,7 @@ class AiController extends Controller
                         'amount' => Money::normalize($template['amount']),
                         'category_id' => $template['category_id'] ?? null,
                         'day_of_month' => $template['day_of_month'] ?? $template['due_day'] ?? null,
+                        'paycheck' => $paycheck,
                         'payment_method' => $method,
                         'account_id' => $accountId,
                         'card_debt_id' => $cardDebtId,
@@ -420,6 +463,9 @@ class AiController extends Controller
             'profile.fixed_expenses' => ['sometimes', 'array', 'max:100'],
             'profile.fixed_expenses.*.name' => ['required_with:profile.fixed_expenses', 'string', 'max:255'],
             'profile.fixed_expenses.*.monthly_limit' => ['sometimes', 'numeric', 'min:0', 'max:9999999999999'],
+            'profile.income_cycle' => ['sometimes', 'in:monthly,biweekly,weekly'],
+            'profile.payday_first' => ['sometimes', 'nullable', 'integer', 'between:1,31'],
+            'profile.payday_second' => ['sometimes', 'nullable', 'integer', 'between:1,31'],
             'profile.debts' => ['sometimes', 'array', 'max:100'],
             'profile.debts.*.name' => ['required_with:profile.debts', 'string', 'max:255'],
             'profile.debts.*.creditor_type' => ['required_with:profile.debts', 'in:bank,neobank,cooperative,family,informal'],
@@ -438,6 +484,7 @@ class AiController extends Controller
             'recurring_payments.*.category_id' => ['sometimes', 'nullable', 'integer'],
             'recurring_payments.*.day_of_month' => ['sometimes', 'nullable', 'integer', 'between:1,31'],
             'recurring_payments.*.due_day' => ['sometimes', 'nullable', 'integer', 'between:1,31'],
+            'recurring_payments.*.paycheck' => ['sometimes', 'nullable', 'integer', 'in:1,2'],
             'recurring_payments.*.payment_method' => ['sometimes', 'in:account,credit_card'],
             'recurring_payments.*.account_name' => ['sometimes', 'nullable', 'string', 'max:255'],
             'recurring_payments.*.card_name' => ['sometimes', 'nullable', 'string', 'max:255'],

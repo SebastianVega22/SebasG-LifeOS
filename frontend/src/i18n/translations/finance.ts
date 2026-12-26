@@ -199,6 +199,10 @@ const finance = {
     'Add to monthly check': 'Agregar a la revisión mensual',
     'A credit-card subscription only asks for the number of installments when you mark it paid; the charge is added to that card’s linked debt.':
       'A una suscripción con tarjeta de crédito solo se le pide el número de cuotas cuando la marcas como pagada; el cargo se suma a la deuda vinculada de esa tarjeta.',
+    "Paycheck updated.": "Quincena actualizada.",
+    "You are paid biweekly on days {first} and {second}. Payments are grouped by the paycheck that covers them.": "Te pagan quincenal los días {first} y {second}. Los pagos se agrupan por la quincena que los cubre.",
+    "Unassigned paycheck": "Quincena sin asignar",
+    "Assign each payment to a paycheck so the split is complete.": "Asigna cada pago a una quincena para completar la organización.",
   },
   pt: {
     Finance: 'Finanças',
@@ -400,6 +404,10 @@ const finance = {
     'Add to monthly check': 'Adicionar à revisão mensal',
     'A credit-card subscription only asks for the number of installments when you mark it paid; the charge is added to that card’s linked debt.':
       'Uma assinatura no cartão de crédito só pergunta o número de parcelas quando você a marca como paga; a cobrança é adicionada à dívida vinculada desse cartão.',
+    "Paycheck updated.": "Quinzena atualizada.",
+    "You are paid biweekly on days {first} and {second}. Payments are grouped by the paycheck that covers them.": "Você recebe quinzenalmente nos dias {first} e {second}. Os pagamentos são agrupados pela quinzena que os cobre.",
+    "Unassigned paycheck": "Quinzena não atribuída",
+    "Assign each payment to a paycheck so the split is complete.": "Atribua cada pagamento a uma quinzena para completar a organização.",
   },
 }
 

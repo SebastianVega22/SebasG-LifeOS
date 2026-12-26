@@ -79,6 +79,7 @@ class MonthlyPaymentController extends Controller
             'amount' => ['required', 'numeric', 'gt:0', 'max:9999999999999'],
             'category_id' => ['sometimes', 'nullable', 'integer'],
             'day_of_month' => ['sometimes', 'nullable', 'integer', 'between:1,31'],
+            'paycheck' => ['sometimes', 'nullable', 'integer', 'in:1,2'],
             'payment_method' => ['sometimes', 'in:account,credit_card'],
             'account_id' => ['sometimes', 'nullable', 'integer'],
             'card_id' => ['sometimes', 'nullable', 'integer'],
@@ -91,6 +92,19 @@ class MonthlyPaymentController extends Controller
         $method = $type === 'debt_payment'
             ? 'account'
             : ((($data['payment_method'] ?? 'account') === 'credit_card') ? 'credit_card' : 'account');
+
+        $incomeCycle = (string) ($user->settingsWithDefaults()['income_cycle'] ?? 'monthly');
+        $paycheck = null;
+
+        if ($incomeCycle === 'biweekly') {
+            if (! in_array((int) ($data['paycheck'] ?? 0), [1, 2], true)) {
+                throw ValidationException::withMessages([
+                    'paycheck' => 'Select the paycheck for this payment.',
+                ]);
+            }
+
+            $paycheck = (int) $data['paycheck'];
+        }
 
         $accountId = null;
         $cardDebtId = null;
@@ -135,6 +149,7 @@ class MonthlyPaymentController extends Controller
             'amount' => Money::normalize($data['amount']),
             'category_id' => $data['category_id'] ?? null,
             'day_of_month' => $data['day_of_month'] ?? null,
+            'paycheck' => $paycheck,
             'payment_method' => $method,
             'account_id' => $accountId,
             'card_debt_id' => $cardDebtId,
@@ -160,6 +175,67 @@ class MonthlyPaymentController extends Controller
         CacheKeys::forgetFinance($user->id);
 
         return response()->noContent();
+    }
+
+    public function updateRecurringPayment(Request $request, int $templateId): JsonResponse
+    {
+        $user = $request->user();
+        $template = $user->recurringPayments()->findOrFail($templateId);
+
+        $data = $request->validate([
+            'name' => ['sometimes', 'string', 'max:255'],
+            'amount' => ['sometimes', 'numeric', 'gt:0', 'max:9999999999999'],
+            'day_of_month' => ['sometimes', 'nullable', 'integer', 'between:1,31'],
+            'paycheck' => ['sometimes', 'nullable', 'integer', 'in:1,2'],
+            'is_active' => ['sometimes', 'boolean'],
+        ]);
+
+        if ($data === []) {
+            throw ValidationException::withMessages([
+                'data' => 'Indicate which value of the recurring payment you want to update.',
+            ]);
+        }
+
+        $updates = [];
+
+        if (array_key_exists('name', $data)) {
+            $updates['name'] = trim((string) $data['name']);
+        }
+        if (array_key_exists('amount', $data)) {
+            $updates['amount'] = Money::normalize($data['amount']);
+        }
+        if (array_key_exists('day_of_month', $data)) {
+            $updates['day_of_month'] = $data['day_of_month'];
+        }
+        if (array_key_exists('is_active', $data)) {
+            $updates['is_active'] = (bool) $data['is_active'];
+        }
+
+        $incomeCycle = (string) ($user->settingsWithDefaults()['income_cycle'] ?? 'monthly');
+
+        if ($incomeCycle === 'biweekly') {
+            $effectivePaycheck = array_key_exists('paycheck', $data)
+                ? (int) ($data['paycheck'] ?? 0)
+                : (int) ($template->paycheck ?? 0);
+
+            if (! in_array($effectivePaycheck, [1, 2], true)) {
+                throw ValidationException::withMessages([
+                    'paycheck' => 'Select the paycheck for this payment.',
+                ]);
+            }
+
+            $updates['paycheck'] = $effectivePaycheck;
+        } else {
+            $updates['paycheck'] = null;
+        }
+
+        $template->update($updates);
+
+        CacheKeys::forgetFinance($user->id);
+
+        $template->load(['account:id,name', 'cardDebt:id,name', 'debt:id,name']);
+
+        return response()->json(['data' => $this->recurringPayload($template)]);
     }
 
     public function check(Request $request): JsonResponse
@@ -190,9 +266,16 @@ class MonthlyPaymentController extends Controller
             ->orderBy('id')
             ->get();
 
+        $settings = $user->settingsWithDefaults();
+
         return response()->json([
             'data' => [
                 'month' => $month,
+                'income_cycle' => $settings['income_cycle'] ?? 'monthly',
+                'paydays' => array_values(array_map(
+                    'intval',
+                    is_array($settings['paydays'] ?? null) ? $settings['paydays'] : [],
+                )),
                 'templates' => $templates->map(function (RecurringPayment $template) use ($logs): array {
                     $log = $logs->get($template->id);
 
@@ -315,6 +398,7 @@ class MonthlyPaymentController extends Controller
             'category_id' => $template->category_id,
             'category_name' => $template->category?->name,
             'day_of_month' => $template->day_of_month === null ? null : (int) $template->day_of_month,
+            'paycheck' => $template->paycheck === null ? null : (int) $template->paycheck,
             'payment_method' => $template->payment_method,
             'account_id' => $template->account_id,
             'account_name' => $template->account?->name,

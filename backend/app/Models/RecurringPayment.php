@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'amount',
     'category_id',
     'day_of_month',
+    'paycheck',
     'payment_method',
     'account_id',
     'card_debt_id',
@@ -30,6 +31,7 @@ class RecurringPayment extends Model
         return [
             'amount' => 'decimal:2',
             'day_of_month' => 'integer',
+            'paycheck' => 'integer',
             'installments' => 'integer',
             'is_active' => 'boolean',
         ];

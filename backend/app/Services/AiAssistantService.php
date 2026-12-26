@@ -287,6 +287,7 @@ final class AiAssistantService
                 'type' => $payment->type,
                 'amount' => Money::normalize($payment->amount),
                 'day_of_month' => $payment->day_of_month === null ? null : (int) $payment->day_of_month,
+                'paycheck' => $payment->paycheck === null ? null : (int) $payment->paycheck,
                 'payment_method' => $payment->payment_method,
                 'account' => $payment->account?->name,
                 'card' => $payment->cardDebt?->name,
@@ -338,6 +339,7 @@ final class AiAssistantService
                 'occupation' => $settings['occupation'] ?? '',
                 'currency' => $settings['currency'],
                 'income_cycle' => $settings['income_cycle'],
+                'paydays' => $settings['paydays'] ?? [],
                 'debt_strategy' => $settings['debt_strategy'],
                 'pocket_budget' => Money::normalize($settings['pocket_budget'] ?? 0),
                 'extra_income_rule' => $settings['extra_income_rule'] ?? [],
@@ -620,6 +622,8 @@ final class AiAssistantService
             'occupation' => ['sometimes', 'nullable', 'string', 'max:255'],
             'currency' => ['sometimes', 'string', 'size:3', 'uppercase'],
             'income_cycle' => ['sometimes', 'in:monthly,biweekly,weekly'],
+            'paydays' => ['sometimes', 'array', 'max:2'],
+            'paydays.*' => ['integer', 'between:1,31'],
             'debt_strategy' => ['sometimes', 'in:'.implode(',', DebtStrategy::values())],
             'pocket_budget' => ['sometimes', 'numeric', 'min:0', 'max:999999999'],
             'extra_income_rule' => ['sometimes', 'array'],
@@ -649,7 +653,38 @@ final class AiAssistantService
             $data['pocket_budget'] = str_ends_with($normalized, '.00') ? (int) $normalized : $normalized;
         }
 
-        $settings = array_replace_recursive($user->settingsWithDefaults(), $data);
+        $current = $user->settingsWithDefaults();
+        $settings = array_replace_recursive($current, $data);
+
+        if (array_key_exists('paydays', $data)) {
+            $settings['paydays'] = array_values(array_map('intval', $data['paydays']));
+        }
+
+        $cycle = (string) ($settings['income_cycle'] ?? 'monthly');
+
+        if ($cycle === 'biweekly') {
+            $rawPaydays = is_array($settings['paydays'] ?? null) ? $settings['paydays'] : [];
+            $paydays = [];
+
+            foreach ($rawPaydays as $day) {
+                $day = (int) $day;
+                if ($day >= 1 && $day <= 31 && ! in_array($day, $paydays, true)) {
+                    $paydays[] = $day;
+                }
+            }
+
+            $existingPaydays = is_array($current['paydays'] ?? null) ? $current['paydays'] : [];
+            $paydays[0] ??= (int) ($existingPaydays[0] ?? 15);
+            $paydays[1] ??= (int) ($existingPaydays[1] ?? 30);
+            $settings['paydays'] = array_slice(array_values($paydays), 0, 2);
+        } else {
+            $settings['paydays'] = [];
+
+            if ($user->recurringPayments()->whereNotNull('paycheck')->exists()) {
+                $user->recurringPayments()->whereNotNull('paycheck')->update(['paycheck' => null]);
+            }
+        }
+
         $user->forceFill(['settings' => $settings])->save();
 
         return 'Configuración actualizada.';
@@ -665,12 +700,26 @@ final class AiAssistantService
             'type' => ['sometimes', 'in:expense,debt_payment'],
             'amount' => ['required', 'numeric', 'gt:0', 'max:9999999999999'],
             'day_of_month' => ['sometimes', 'nullable', 'integer', 'between:1,31'],
+            'paycheck' => ['sometimes', 'nullable', 'integer', 'in:1,2'],
             'payment_method' => ['sometimes', 'in:account,credit_card'],
             'account' => ['sometimes', 'nullable', 'string'],
             'card' => ['sometimes', 'nullable', 'string'],
             'debt' => ['sometimes', 'nullable', 'string'],
             'installments' => ['sometimes', 'integer', 'between:1,60'],
         ]);
+
+        $incomeCycle = (string) ($user->settingsWithDefaults()['income_cycle'] ?? 'monthly');
+        $paycheck = null;
+
+        if ($incomeCycle === 'biweekly') {
+            if (! in_array((int) ($data['paycheck'] ?? 0), [1, 2], true)) {
+                throw ValidationException::withMessages([
+                    'paycheck' => 'Necesito saber a qué quincena corresponde este pago.',
+                ]);
+            }
+
+            $paycheck = (int) $data['paycheck'];
+        }
 
         $type = ($data['type'] ?? 'expense') === 'debt_payment' ? 'debt_payment' : 'expense';
         $method = $type === 'debt_payment'
@@ -699,6 +748,7 @@ final class AiAssistantService
             'type' => $type,
             'amount' => Money::normalize($data['amount']),
             'day_of_month' => $data['day_of_month'] ?? null,
+            'paycheck' => $paycheck,
             'payment_method' => $method,
             'account_id' => $accountId,
             'card_debt_id' => $cardDebtId,
@@ -725,6 +775,7 @@ final class AiAssistantService
             'type' => ['sometimes', 'in:expense,debt_payment'],
             'amount' => ['sometimes', 'numeric', 'gt:0', 'max:9999999999999'],
             'day_of_month' => ['sometimes', 'nullable', 'integer', 'between:1,31'],
+            'paycheck' => ['sometimes', 'nullable', 'integer', 'in:1,2'],
             'payment_method' => ['sometimes', 'in:account,credit_card'],
             'account' => ['sometimes', 'nullable', 'string'],
             'card' => ['sometimes', 'nullable', 'string'],
@@ -738,6 +789,23 @@ final class AiAssistantService
         }
 
         $updates = [];
+
+        $incomeCycle = (string) ($user->settingsWithDefaults()['income_cycle'] ?? 'monthly');
+        if ($incomeCycle === 'biweekly') {
+            $effectivePaycheck = array_key_exists('paycheck', $data)
+                ? (int) $data['paycheck']
+                : (int) ($template->paycheck ?? 0);
+
+            if (! in_array($effectivePaycheck, [1, 2], true)) {
+                throw ValidationException::withMessages([
+                    'paycheck' => 'Necesito saber a qué quincena corresponde este pago.',
+                ]);
+            }
+
+            $updates['paycheck'] = $effectivePaycheck;
+        } elseif (array_key_exists('paycheck', $data) || $template->paycheck !== null) {
+            $updates['paycheck'] = null;
+        }
 
         if (array_key_exists('name', $data)) {
             $updates['name'] = trim((string) $data['name']);

@@ -222,6 +222,15 @@ final class FinancialAdvisorAiService
                 'occupation' => trim((string) ($payload['occupation'] ?? '')),
                 'monthly_income' => Money::normalize($payload['monthly_income'] ?? 0),
                 'extraordinary_income' => Money::normalize($payload['extraordinary_income'] ?? 0),
+                'income_cycle' => in_array($payload['income_cycle'] ?? '', ['monthly', 'biweekly'], true)
+                    ? $payload['income_cycle']
+                    : null,
+                'payday_first' => isset($payload['payday_first']) && is_numeric($payload['payday_first'])
+                    ? max(1, min(31, (int) $payload['payday_first']))
+                    : null,
+                'payday_second' => isset($payload['payday_second']) && is_numeric($payload['payday_second'])
+                    ? max(1, min(31, (int) $payload['payday_second']))
+                    : null,
             ],
             'expenses' => [
                 'fixed_expenses' => array_map(
@@ -270,6 +279,54 @@ final class FinancialAdvisorAiService
                 ->implode(' ');
             $allText = $plainText.' '.$historyText;
 
+            $explicitBiweekly = (bool) preg_match('/\b(quincenal|quincena|quincenas)\b/u', $plainText)
+                || str_contains($plainText, 'cada quince')
+                || str_contains($plainText, '15 y 30');
+            $explicitMonthly = (bool) preg_match('/\b(mensualmente|me pagan mensual|me pagan una vez al mes|me pagan cada mes|pago mensual|una vez al mes)\b/u', $plainText);
+
+            $contextCycle = in_array($context['income_cycle'] ?? null, ['monthly', 'biweekly'], true)
+                ? $context['income_cycle']
+                : null;
+            $modelCycle = in_array($data['income_cycle'] ?? null, ['monthly', 'biweekly'], true)
+                ? $data['income_cycle']
+                : null;
+
+            if ($explicitBiweekly) {
+                $data['income_cycle'] = 'biweekly';
+            } elseif ($explicitMonthly) {
+                $data['income_cycle'] = 'monthly';
+            } elseif ($contextCycle !== null && ! $explicitBiweekly && ! $explicitMonthly) {
+                $data['income_cycle'] = $contextCycle;
+            } elseif ($modelCycle !== null) {
+                $data['income_cycle'] = $modelCycle;
+            } else {
+                $data['income_cycle'] = 'monthly';
+            }
+
+            if ($data['income_cycle'] === 'biweekly') {
+                if (preg_match('/\b([0-3]?\d)\s*(?:y|e|de cada mes)\s*([0-3]?\d)\b/u', $plainText, $dayMatch)) {
+                    $firstDay = (int) $dayMatch[1];
+                    $secondDay = (int) $dayMatch[2];
+                    if ($firstDay >= 1 && $firstDay <= 31 && $secondDay >= 1 && $secondDay <= 31) {
+                        $data['payday_first'] = $firstDay;
+                        $data['payday_second'] = $secondDay;
+                    }
+                }
+
+                $contextFirst = isset($context['payday_first']) && is_numeric($context['payday_first'])
+                    ? max(1, min(31, (int) $context['payday_first']))
+                    : null;
+                $contextSecond = isset($context['payday_second']) && is_numeric($context['payday_second'])
+                    ? max(1, min(31, (int) $context['payday_second']))
+                    : null;
+
+                $data['payday_first'] = $contextFirst ?? $data['payday_first'] ?? 15;
+                $data['payday_second'] = $contextSecond ?? $data['payday_second'] ?? 30;
+            } else {
+                $data['payday_first'] = null;
+                $data['payday_second'] = null;
+            }
+
             $mentionsBonus = (bool) preg_match(
                 '/\b(prima|primas|bonificacion|bonificaciones|bono|bonos|extraordinari[oa]s?)\b/u',
                 $allText,
@@ -302,6 +359,35 @@ final class FinancialAdvisorAiService
                 $bonusQuestion = '¿Recibes prima, bonificación o algún ingreso extraordinario? Por ejemplo, la prima de junio y diciembre.';
                 if (! in_array($bonusQuestion, $questions, true)) {
                     $questions[] = $bonusQuestion;
+                }
+            }
+        }
+
+        if (
+            $section === 'payments'
+            && array_key_exists('income_cycle', $context)
+            && $context['income_cycle'] !== 'biweekly'
+        ) {
+            $data['payments'] = array_map(
+                fn (array $payment): array => array_merge($payment, ['paycheck' => null]),
+                $data['payments'] ?? [],
+            );
+        }
+
+        if ($section === 'payments' && ($context['income_cycle'] ?? null) === 'biweekly') {
+            $missingPaycheck = collect($data['payments'] ?? [])
+                ->filter(fn (mixed $payment): bool => is_array($payment) && ! in_array($payment['paycheck'] ?? null, [1, 2], true))
+                ->pluck('name')
+                ->filter()
+                ->values();
+
+            if ($missingPaycheck->isNotEmpty()) {
+                $names = $missingPaycheck->implode(', ');
+                $question = "¿Con cuál quincena se paga: {$names}?";
+                $replyPlain = mb_strtolower(Str::ascii($reply), 'UTF-8');
+
+                if (! in_array($question, $questions, true) && ! str_contains($replyPlain, 'quincena')) {
+                    $questions[] = $question;
                 }
             }
         }
@@ -399,6 +485,9 @@ final class FinancialAdvisorAiService
                     'due_day' => isset($payment['due_day']) && is_numeric($payment['due_day'])
                         ? max(1, min(31, (int) $payment['due_day']))
                         : null,
+                    'paycheck' => in_array((int) ($payment['paycheck'] ?? 0), [1, 2], true)
+                        ? (int) $payment['paycheck']
+                        : null,
                 ];
             })
             ->filter(fn (array $payment): bool => Money::isPositive($payment['amount']))
@@ -411,11 +500,11 @@ final class FinancialAdvisorAiService
         $currency = $user->settingsWithDefaults()['currency'];
 
         $shape = match ($section) {
-            'income' => '{"occupation":"","monthly_income":0,"extraordinary_income":0,"questions":["..."],"reply":""}',
+            'income' => '{"occupation":"","monthly_income":0,"extraordinary_income":0,"income_cycle":"monthly|biweekly","payday_first":15,"payday_second":30,"questions":["..."],"reply":""}',
             'expenses' => '{"fixed_expenses":[{"name":"","monthly_limit":0}],"no_fixed_expenses":false,"questions":["..."],"reply":""}',
             'debts' => '{"debts":[{"name":"","creditor_type":"bank|neobank|cooperative|family|informal","is_credit_card":false,"credit_limit":null,"current_balance":0,"interest_rate_ea":null,"min_payment":0,"emotional_stress_level":3,"keep_after_payoff":true,"is_flexible":false}],"no_debts":false,"questions":["..."],"reply":""}',
             'accounts' => '{"accounts":[{"name":"","type":"checking|savings|cash","balance":0}],"no_accounts":false,"questions":["..."],"reply":""}',
-            'payments' => '{"payments":[{"name":"","amount":0,"type":"expense|debt_payment","payment_method":"account|credit_card","account_name":"","card_name":"","debt_name":"","installments":1,"due_day":null}],"questions":["..."],"reply":""}',
+            'payments' => '{"payments":[{"name":"","amount":0,"type":"expense|debt_payment","payment_method":"account|credit_card","account_name":"","card_name":"","debt_name":"","installments":1,"due_day":null,"paycheck":null}],"questions":["..."],"reply":""}',
             default => '{}',
         };
 
@@ -432,13 +521,13 @@ Reglas:
 - No inventes montos, tasas, cupos ni nombres. Si un monto falta, es ambiguo o no queda claro a qué pertenece, no lo incluyas y agrega en "questions" una pregunta breve y concreta en español para pedir ese dato.
 - Usa números sin separadores ni símbolos (ejemplo: 100000.00). Montos siempre positivos.
 - La moneda SIEMPRE es {$currency}; no preguntes en qué moneda están los montos. Interpreta expresiones coloquiales: "40 mil" o "40k" = 40000.00, "2 millones" = 2000000.00, "un palo" = 1000000.00. Asigna cada monto al gasto o deuda que lo acompaña en la frase, incluso si el usuario menciona varios en la misma oración.
-- En "income": occupation es el cargo o a qué se dedica; monthly_income es el ingreso neto mensual total (si dice quincena o semana, calcula el total mensual y asume 2 quincenas o 4 semanas al mes); extraordinary_income es la prima, bonificación o ingreso extraordinario. Si dice que recibe la mitad del salario en junio y diciembre (prima de servicios), registra la mitad del salario mensual en extraordinary_income. Nunca omitas ese valor si el usuario lo menciona.
+- En "income": occupation es el cargo o a qué se dedica; monthly_income es el ingreso neto mensual total (si dice quincena o semana, calcula el total mensual y asume 2 quincenas o 4 semanas al mes); extraordinary_income es la prima, bonificación o ingreso extraordinario. Si dice que recibe la mitad del salario en junio y diciembre (prima de servicios), registra la mitad del salario mensual en extraordinary_income. Nunca omitas ese valor si el usuario lo menciona. income_cycle debe ser "biweekly" si el usuario dice que le pagan quincenal, cada quincena o cada 15 días (por ejemplo "me pagan los 15 y 30"), o "monthly" si dice que le pagan mensual o una vez al mes; si no lo menciona, usa el valor de income_cycle del contexto o "monthly". Cuando income_cycle sea "biweekly", extrae payday_first y payday_second (días 1 a 31) desde el mensaje o el contexto; si no los menciona, conserva los del contexto o usa 15 y 30. Si es mensual, deja payday_first y payday_second en null.
 - Si ya tienes occupation y monthly_income pero el usuario todavía no ha mencionado primas, bonificaciones o ingresos extraordinarios (ni ha dicho que no recibe), agrega obligatoriamente en "questions": "¿Recibes prima, bonificación o algún ingreso extraordinario? Por ejemplo, la prima de junio y diciembre."
-- Revisa siempre el contexto y el historial: si falta un dato obligatorio o una confirmaci?n relevante de la secci?n, agrega en "questions" una pregunta breve y concreta. No des la secci?n por completa si falta un campo obligatorio o una confirmaci?n importante.
+- Revisa siempre el contexto y el historial: si falta un dato obligatorio o una confirmación relevante de la sección, agrega en "questions" una pregunta breve y concreta. No des la sección por completa si falta un campo obligatorio o una confirmación importante.
 - En "expenses": cada gasto con name y monthly_limit mensual; si dice que no tiene gastos fijos, "no_fixed_expenses": true y lista vacía. Cada monto mencionado es un gasto distinto: por ejemplo "40 mil la suscripción del VPS y 40 mil de OpenCode" produce dos filas con monthly_limit 40000.00 cada una. Si el usuario dice "cada uno 100 mil" para varios servicios, crea una fila por servicio con 100000.00.
 - En "debts": si dice que no tiene deudas, "no_debts": true. Cada deuda: name (entidad o persona), creditor_type (bank|neobank|cooperative|family|informal), is_credit_card true si menciona "tarjeta de crédito" o el producto es una tarjeta (Nu, Visa, Mastercard, Amex, tarjeta de tienda, etc.) o si menciona cupo disponible; si no es claro, pon false y agrega en "questions" la pregunta "¿X es una tarjeta de crédito?", credit_limit si menciona el cupo total (null si no), current_balance (saldo total), interest_rate_ea (tasa efectiva anual; null si no la conoce), min_payment (cuota mínima mensual; 0 si dice que no tiene cuota fija), emotional_stress_level 1 a 5 (3 si no es claro), keep_after_payoff true salvo que diga que quiere cancelar el producto, is_flexible false.
 - En "accounts": cada cuenta o efectivo con name, type (checking|savings|cash) y balance; si dice que no tiene dinero disponible, "no_accounts": true y una cuenta Efectivo cash 0.
-- En "payments": cada pago mensual o suscripción con name, amount, type ("debt_payment" si es la cuota de una deuda o crédito; "expense" si es recibo, servicio, arriendo, mercado, etc.), payment_method ("credit_card" si se paga con tarjeta; "account" si es cuenta o efectivo), account_name, card_name (nombre de la tarjeta del contexto), debt_name (nombre de la deuda del contexto), installments (número de cuotas si lo menciona, por defecto 1), due_day (día del mes si lo menciona, o null).{$contextText}
+- En "payments": cada pago mensual o suscripción con name, amount, type ("debt_payment" si es la cuota de una deuda o crédito; "expense" si es recibo, servicio, arriendo, mercado, etc.), payment_method ("credit_card" si se paga con tarjeta; "account" si es cuenta o efectivo), account_name, card_name (nombre de la tarjeta del contexto), debt_name (nombre de la deuda del contexto), installments (número de cuotas si lo menciona, por defecto 1), due_day (día del mes si lo menciona, o null). Revisa income_cycle del contexto: si es "biweekly", cada pago debe llevar paycheck = 1 (primera quincena) o 2 (segunda quincena) según lo que diga el usuario ("con la primera", "con la otra quincena", "la tarjeta Nu paga las suscripciones", etc.); si no queda claro a cuál quincena pertenece un pago, deja paycheck en null y agrega en "questions" la pregunta "¿Con cuál quincena se paga <nombre>?". Si income_cycle es "monthly", paycheck debe ser null y no preguntes por quincenas.{$contextText}
 - "reply" es una frase corta en español que confirma lo entendido o pide revisar las preguntas; "questions" es una lista de preguntas concretas (vacía si no hay dudas).
 
 Devuelve SOLO un objeto JSON válido, sin texto adicional ni bloques de código, con esta forma exacta:
@@ -900,8 +989,8 @@ Puedes ejecutar acciones reales. Devuelve SOLO un objeto JSON válido, sin texto
     {"type": "update_debt", "target": "nombre exacto", "data": {"name": "", "creditor_type": "bank|neobank|cooperative|family|informal", "is_credit_card": true, "credit_limit": 0, "current_balance": 0, "interest_rate_ea": 0, "min_payment": 0, "due_day": 1, "emotional_stress_level": 3, "is_flexible": false, "keep_after_payoff": true, "status": "active|paid_off|closed"}},
     {"type": "create_debt", "data": {"name": "", "creditor_type": "bank|neobank|cooperative|family|informal", "is_credit_card": false, "credit_limit": null, "current_balance": 0, "interest_rate_ea": 0, "min_payment": 0, "emotional_stress_level": 3, "keep_after_payoff": true, "is_flexible": false}},
     {"type": "update_settings", "data": {"occupation": "", "currency": "COP", "income_cycle": "monthly|biweekly|weekly", "debt_strategy": "snowball|avalanche|tsunami|cash_flow_index|consolidation", "pocket_budget": 0, "extra_income_rule": {"debt_pct": 80, "leisure_pct": 20}, "points_by_level": [10, 25, 50, 100], "grace_window": {"enabled": true, "until": "10:00"}, "streak": {"days": 7, "min_completion_pct": 80, "multiplier": 1.2}, "debt_engine": {"consolidation_threshold_ea": 22, "consolidation_rate_ea": 18, "max_projection_months": 600}}},
-    {"type": "create_recurring_payment", "data": {"name": "", "type": "expense|debt_payment", "amount": 0, "day_of_month": 1, "payment_method": "account|credit_card", "account": "nombre exacto", "card": "nombre exacto", "debt": "nombre exacto", "installments": 1}},
-    {"type": "update_recurring_payment", "target": "nombre exacto", "data": {"name": "", "amount": 0, "day_of_month": 1, "payment_method": "account|credit_card", "account": "nombre exacto", "card": "nombre exacto", "debt": "nombre exacto", "installments": 1, "is_active": true}},
+    {"type": "create_recurring_payment", "data": {"name": "", "type": "expense|debt_payment", "amount": 0, "day_of_month": 1, "paycheck": null, "payment_method": "account|credit_card", "account": "nombre exacto", "card": "nombre exacto", "debt": "nombre exacto", "installments": 1}},
+    {"type": "update_recurring_payment", "target": "nombre exacto", "data": {"name": "", "amount": 0, "day_of_month": 1, "paycheck": null, "payment_method": "account|credit_card", "account": "nombre exacto", "card": "nombre exacto", "debt": "nombre exacto", "installments": 1, "is_active": true}},
     {"type": "delete_recurring_payment", "target": "nombre exacto"},
     {"type": "pay_recurring", "target": "nombre exacto", "data": {"month": "YYYY-MM", "amount": 0, "installments": 1, "account": "nombre exacto"}},
     {"type": "pay_installment", "target": "descripción exacta o id", "data": {"month": "YYYY-MM", "account": "nombre exacto"}}
@@ -924,6 +1013,8 @@ REGLAS:
 13. reply debe ser concreta y directa: máximo 40 palabras o una lista corta de líneas; sin introducciones, disculpas, relleno ni repetir datos que el usuario ya conoce. Si necesitas la cuenta para registrar un movimiento, tu reply debe ser una pregunta corta sobre la cuenta e incluir la lista completa de cuentas registradas.
 14. DATOS REGISTRADOS: cuando el usuario pregunte por sus cuentas, saldos, deudas, tarjetas, presupuestos o pagos recurrentes, responde con TODOS los elementos registrados en ESTADO ACTUAL DEL USUARIO y sus valores exactos. Nunca des ejemplos, nombres genéricos, "por ejemplo", "etc." ni datos inventados. Si no hay elementos de ese tipo, dilo explícitamente. Cuando preguntes de qué cuenta debita, usa solo las cuentas activas reales con su saldo; cuando preguntes por tarjeta, usa solo las tarjetas reales con su saldo y cupo.
 15. Devuelve SIEMPRE JSON válido con reply y actions (actions puede ser []). No incluyas markdown.
+
+16. QUINCENAS: si settings.income_cycle es "biweekly", en create_recurring_payment y update_recurring_payment incluye paycheck = 1 (primera quincena) o 2 (segunda quincena) según lo que indique el usuario; si no indica cuál, pregunta "¿Con cuál quincena se paga?" y no ejecutes la acción. Si income_cycle es "monthly", omite paycheck o usa null.
 
 SEGURIDAD Y ALCANCE:
 - Solo puedes consultar y operar sobre los datos del usuario autenticado que aparecen en ESTADO ACTUAL DEL USUARIO. Nunca consultes, menciones ni modifiques datos de otros usuarios.

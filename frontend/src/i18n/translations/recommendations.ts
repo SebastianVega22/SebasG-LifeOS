@@ -35,6 +35,8 @@ const recommendations = {
     'Investment portfolio: {current}': 'Portafolio de inversiones: {current}',
     'Projected annual return of {annual} ({pct}% net) on {count} investment(s).':
       'Rendimiento anual proyectado de {annual} ({pct}% neto) en {count} inversión(es).',
+    "Paycheck {number} (day {day}) is overloaded": "La quincena {number} (día {day}) está sobrecargada",
+    "Payments assigned to this paycheck total {total}, above your estimated {income} by {overage}. Move or split some payments.": "Los pagos asignados a esta quincena suman {total}, {overage} por encima de tu estimado de {income}. Mueve o divide algunos pagos.",
   },
   pt: {
     Recommendations: 'Recomendações',
@@ -72,6 +74,8 @@ const recommendations = {
     'Investment portfolio: {current}': 'Carteira de investimentos: {current}',
     'Projected annual return of {annual} ({pct}% net) on {count} investment(s).':
       'Retorno anual projetado de {annual} ({pct}% líquido) em {count} investimento(s).',
+    "Paycheck {number} (day {day}) is overloaded": "A quinzena {number} (dia {day}) está sobrecarregada",
+    "Payments assigned to this paycheck total {total}, above your estimated {income} by {overage}. Move or split some payments.": "Os pagamentos atribuídos a esta quinzena somam {total}, {overage} acima da sua estimativa de {income}. Mova ou divida alguns pagamentos.",
   },
 }
 

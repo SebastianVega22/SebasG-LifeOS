@@ -27,6 +27,7 @@ export interface UserSettings {
   language: Language
   currency: string
   income_cycle: IncomeCycle
+  paydays: number[]
   debt_strategy: DebtStrategy
   occupation: string
   pocket_budget: number
@@ -307,6 +308,7 @@ export interface RecurringTemplate {
   category_id: number | null
   category_name: string | null
   day_of_month: number | null
+  paycheck: number | null
   payment_method: 'account' | 'credit_card'
   account_id: number | null
   account_name: string | null
@@ -340,6 +342,8 @@ export interface InstallmentPlanItem {
 
 export interface MonthlyCheck {
   month: string
+  income_cycle: IncomeCycle
+  paydays: number[]
   templates: RecurringTemplate[]
   installment_plans: InstallmentPlanItem[]
 }
@@ -360,6 +364,9 @@ export interface AiProfile {
   occupation: string
   monthly_income: string
   extraordinary_income: string
+  income_cycle?: IncomeCycle
+  payday_first?: number
+  payday_second?: number
   fixed_expenses: AiProfileExpense[]
   accounts: AiProfileAccount[]
   debts: AiProfileDebt[]

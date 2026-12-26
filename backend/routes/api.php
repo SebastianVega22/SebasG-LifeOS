@@ -51,6 +51,7 @@ Route::prefix('v1')->group(function (): void {
 
             Route::get('/payment-methods', [MonthlyPaymentController::class, 'paymentMethods']);
             Route::post('/recurring-payments', [MonthlyPaymentController::class, 'storeRecurringPayment']);
+            Route::patch('/recurring-payments/{templateId}', [MonthlyPaymentController::class, 'updateRecurringPayment']);
             Route::delete('/recurring-payments/{templateId}', [MonthlyPaymentController::class, 'destroyRecurringPayment']);
             Route::get('/monthly-check', [MonthlyPaymentController::class, 'check']);
             Route::post('/monthly-check/{templateId}/pay', [MonthlyPaymentController::class, 'payRecurring']);

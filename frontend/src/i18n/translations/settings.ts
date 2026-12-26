@@ -150,6 +150,7 @@ const settings = {
       'Contraseña restablecida. Comparte la nueva contraseña de forma segura.',
     'User status updated.': 'Estado del usuario actualizado.',
     'User deleted.': 'Usuario eliminado.',
+    "Days of the month when you receive each paycheck.": "Días del mes en que recibes cada quincena.",
   },
   pt: {
     'Compare the five payoff methods.': 'Compare os cinco métodos de pagamento.',
@@ -302,6 +303,7 @@ const settings = {
       'Senha redefinida. Compartilhe a nova senha com segurança.',
     'User status updated.': 'Status do usuário atualizado.',
     'User deleted.': 'Usuário excluído.',
+    "Days of the month when you receive each paycheck.": "Dias do mês em que você recebe cada quinzena.",
   },
 }
 

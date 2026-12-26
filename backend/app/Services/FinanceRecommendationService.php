@@ -136,6 +136,41 @@ final class FinanceRecommendationService
             ];
         }
 
+        $settings = $user->settingsWithDefaults();
+
+        if (($settings['income_cycle'] ?? 'monthly') === 'biweekly' && bccomp($monthlyIncome, '0', 2) > 0) {
+            $paydays = is_array($settings['paydays'] ?? null) ? array_values($settings['paydays']) : [];
+            $incomePerPaycheck = bcdiv($monthlyIncome, '2', 2);
+            $paycheckPayments = $user->recurringPayments()
+                ->where('is_active', true)
+                ->whereIn('paycheck', [1, 2])
+                ->get();
+
+            foreach ([1, 2] as $index => $paycheck) {
+                $assigned = '0.00';
+
+                foreach ($paycheckPayments as $payment) {
+                    if ((int) $payment->paycheck === $paycheck) {
+                        $assigned = bcadd($assigned, Money::normalize($payment->amount), 2);
+                    }
+                }
+
+                if (bccomp($assigned, $incomePerPaycheck, 2) > 0) {
+                    $items[] = [
+                        'code' => 'paycheck_pressure',
+                        'severity' => bccomp($assigned, $monthlyIncome, 2) > 0 ? 'danger' : 'warning',
+                        'data' => [
+                            'paycheck' => $paycheck,
+                            'payday' => (int) ($paydays[$index] ?? ($paycheck === 1 ? 15 : 30)),
+                            'total' => $assigned,
+                            'income_per_paycheck' => $incomePerPaycheck,
+                            'overage' => Money::subtract($assigned, $incomePerPaycheck),
+                        ],
+                    ];
+                }
+            }
+        }
+
         if ($activeDebts->isEmpty()) {
             $items[] = [
                 'code' => 'debt_free',

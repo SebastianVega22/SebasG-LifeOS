@@ -123,6 +123,21 @@ export function FinanceRecommendations() {
             available: formatMoney(text(data.available), currency),
           }),
         }
+      case 'paycheck_pressure':
+        return {
+          title: t('Paycheck {number} (day {day}) is overloaded', {
+            number: text(data.paycheck),
+            day: text(data.payday),
+          }),
+          description: t(
+            'Payments assigned to this paycheck total {total}, above your estimated {income} by {overage}. Move or split some payments.',
+            {
+              total: formatMoney(text(data.total), currency),
+              income: formatMoney(text(data.income_per_paycheck), currency),
+              overage: formatMoney(text(data.overage), currency),
+            },
+          ),
+        }
       case 'budget_alert':
         return {
           title: t('{name} reached its alert', { name: text(data.name) }),

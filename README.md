@@ -12,12 +12,12 @@ La especificación de producto está en [`docs/product-spec-v2.md`](docs/product
 | --- | --- | --- |
 | Autenticación | Listo | Registro, login, logout y sesión SPA con Laravel Sanctum. |
 | Super admin | Listo | Crear usuarios, cambiar rol, activar/desactivar, restablecer contraseña y eliminar cuentas desde `/admin/users`. |
-| Parametrización (`users.settings`) | Listo | Moneda, ciclo de ingresos, estrategia de deuda, presupuesto de bolsillo, puntos, rachas, ventana de gracia, idioma y motor de deuda. |
-| Motor financiero | Listo | Cuentas, presupuestos, deudas, transacciones, pagos recurrentes, compras con tarjeta en cuotas, chequeo mensual y protocolo de cierre de deuda. |
+| Parametrización (`users.settings`) | Listo | Moneda, ciclo de ingresos, días de pago (`paydays`), estrategia de deuda, presupuesto de bolsillo, puntos, rachas, ventana de gracia, idioma y motor de deuda. |
+| Motor financiero | Listo | Cuentas, presupuestos, deudas, transacciones, pagos recurrentes, compras con tarjeta en cuotas, chequeo mensual y protocolo de cierre de deuda. Si el pago es quincenal, cada pago recurrente se asigna obligatoriamente a la primera o segunda quincena y el chequeo se agrupa por quincena. |
 | Deudas V2 | Listo | Proyección con 5 métodos: bola de nieve, avalancha, tsunami, índice de flujo de caja y consolidación estratégica. |
 | Asistente IA en Resumen | Listo | Chat con acciones reales: registrar ingresos/gastos/pagos, pagar recibos y cuotas, crear/actualizar cuentas, deudas, presupuestos y configuración. |
 | Memoria vectorial IA | Listo | Historial del chat con vectores locales para recuperar contexto relevante; cada consulta incluye el estado financiero actual del usuario. |
-| Guía con IA | Listo | Onboarding por pasos con extracción de ingresos, gastos, deudas, cuentas y pagos; guarda contexto e historial por sección, pregunta campos faltantes (incluidas primas/bonos) y recomienda método de deuda. |
+| Guía con IA | Listo | Onboarding por pasos con extracción de ingresos, gastos, deudas, cuentas y pagos; captura si el pago es mensual o quincenal y los días de pago editables, asigna cada pago a una quincena, guarda contexto e historial por sección, pregunta campos faltantes (incluidas primas/bonos) y recomienda método de deuda. |
 | Recomendaciones dinámicas | Listo | Reporte en vivo que cambia con saldos, deudas, presupuestos e inversiones. |
 | Inversiones | Listo | Submenú dentro de Finanzas para CDT, Acciones y ETF con cálculos de rendimiento anual y proyecciones. |
 | Calendario y rachas | Listo | Plantilla semanal por pilares, tareas diarias, check-in, ventana de gracia, puntos y multiplicadores. |
@@ -110,8 +110,8 @@ backend/
 | PATCH | `/finance/debts/{id}/close-protocol` | Sí | Cerrar producto pagado y agendar tarea. |
 | GET/POST | `/finance/transactions` | Sí | Historial y registro atómico de ingresos, gastos y pagos. |
 | GET | `/finance/payment-methods` | Sí | Cuentas activas y tarjetas con crédito disponible. |
-| GET | `/finance/monthly-check` | Sí | Chequeo de pagos recurrentes y cuotas. |
-| POST/DELETE | `/finance/recurring-payments` | Sí | Crear o eliminar pagos recurrentes. |
+| GET | `/finance/monthly-check` | Sí | Chequeo de pagos recurrentes y cuotas; incluye `income_cycle`, `paydays` y la quincena (`paycheck`) de cada pago. |
+| POST/PATCH/DELETE | `/finance/recurring-payments`, `/finance/recurring-payments/{id}` | Sí | Crear, actualizar o eliminar pagos recurrentes. En modo quincenal `paycheck` es obligatorio (`1` o `2`); en modo mensual queda nulo. |
 | POST | `/finance/monthly-check/{id}/pay` | Sí | Pagar recurrente; con tarjeta crea plan de cuotas. |
 | POST | `/finance/installment-plans/{id}/pay` | Sí | Pagar una cuota del plan. |
 | GET/POST | `/finance/investments` | Sí | Listar o crear inversiones CDT, Acciones y ETF. |
@@ -138,7 +138,8 @@ backend/
 {
   "language": "es",
   "currency": "COP",
-  "income_cycle": "monthly",
+  "income_cycle": "biweekly",
+  "paydays": [15, 30],
   "debt_strategy": "snowball",
   "pocket_budget": 240000,
   "extra_income_rule": { "debt_pct": 90, "leisure_pct": 10 },
@@ -159,6 +160,7 @@ Tablas de dominio: `financial_accounts`, `budget_categories`, `debts`, `transact
 
 - Montos en `NUMERIC(15,2)` y `decimal:2` en modelos.
 - `ai_assistant_messages` guarda `role`, `content`, `actions` (JSON) y `embedding` (vector JSON local).
+- `recurring_payments` guarda `paycheck` (`1` primera quincena, `2` segunda quincena, `null` si el pago es mensual o no aplica). Al cambiar `income_cycle` a mensual se limpian las asignaciones.
 - `investments` guarda tipo (`cdt`, `stocks`, `etf`), monto/tasa/plazo, cantidades y precios, dividendos, TER y meta.
 
 ---
@@ -197,6 +199,7 @@ Cada inversión devuelve valor actual, rendimiento anual estimado, proyección a
 - Acciones permitidas: `record_transaction`, `update_account`, `create_account`, `update_budget`, `create_budget`, `update_debt`, `create_debt`, `update_settings`, `create_recurring_payment`, `update_recurring_payment`, `delete_recurring_payment`, `pay_recurring`, `pay_installment`.
 - **Cuenta obligatoria:** antes de registrar un movimiento o pago, la IA pregunta “¿De qué cuenta debita?” y lista las cuentas reales con su saldo. No elige una cuenta por defecto.
 - **Datos reales:** cuando pregunta por cuentas, saldos, tarjetas o deudas, responde con los elementos registrados del usuario, sin ejemplos ni nombres inventados.
+- **Quincenas:** si `settings.income_cycle` es `biweekly`, al crear o actualizar un pago recurrente exige `paycheck` (`1` o `2`); si no está claro pregunta por la quincena. En modo mensual ignora y limpia `paycheck`.
 - **Ingresos vs saldo:** “me pagaron” crea un movimiento `income` y suma al saldo; “actualiza mi saldo a X” fija el saldo absoluto sin crear movimiento.
 - **Deudas:** una deuda con saldo mayor a 0 siempre queda `active`; con saldo 0 pasa a `paid_off`.
 - **Seguridad:** cada consulta y acción usa el `user_id` autenticado; no puede leer ni modificar datos de otros usuarios ni ejecutar acciones de administración.
@@ -208,10 +211,12 @@ Cada inversión devuelve valor actual, rendimiento anual estimado, proyección a
 - No repite preguntas respondidas ni pide datos que ya están en el contexto.
 - En ingresos reconoce primas/bonos y “mitad del salario en junio y diciembre”: calcula la mitad del salario mensual como prima/ingreso extraordinario.
 - Si ya hay cargo e ingreso pero no se ha hablado de primas, pregunta obligatoriamente si recibe prima, bonificación o ingreso extraordinario.
+- En el primer paso se elige **Mensual** o **Quincenal** con días de pago editables (por defecto 15 y 30); la IA también detecta frases como “me pagan quincenal los 15 y 30”.
+- En **Pagos mensuales**, si es quincenal, cada pago exige **Primera** o **Segunda quincena**, la IA asigna según el contexto y se muestra el total por quincena y el estimado restante. Si es mensual no se pide quincena y se revisan los pagos del mes.
 - Enlaces / secciones: Income, Monthly expenses, Debts, Available money, Monthly payments, Review and method.
 
 ### Recomendaciones dinámicas
-- `GET /finance/recommendations` calcula avisos con los saldos actuales: flujo negativo, sin ingresos del mes, liquidez baja vs pagos mínimos, deuda de mayor tasa, uso de cupo de tarjetas, presupuestos en alerta, excedente para ahorrar/invertir y resumen del portafolio.
+- `GET /finance/recommendations` calcula avisos con los saldos actuales: flujo negativo, sin ingresos del mes, liquidez baja vs pagos mínimos, deuda de mayor tasa, uso de cupo de tarjetas, presupuestos en alerta, excedente para ahorrar/invertir, resumen del portafolio y, en modo quincenal, sobrecarga de una quincena frente al ingreso estimado por pago.
 - Se muestran en **Resumen** y en **Finanzas → Resumen**, y se recalculan al registrar movimientos o cambios desde la IA.
 
 ---
@@ -292,7 +297,7 @@ docker compose exec node npm run typecheck
 docker compose exec node npm run build
 ```
 
-La suite backend cubre autenticación, settings, motor financiero, proyecciones de deuda, pagos recurrentes y cuotas, asistente IA con acciones y memoria vectorial, aislamiento por usuario, recomendaciones dinámicas, inversiones, Guía con contexto y primas, calendario, recompensas, administración y seeder personal. La suite usa una base `lifeos_test`.
+La suite backend cubre autenticación, settings, motor financiero, proyecciones de deuda, pagos recurrentes y cuotas, pagos quincenales por `paycheck`, asistente IA con acciones y memoria vectorial, aislamiento por usuario, recomendaciones dinámicas (incluida sobrecarga por quincena), inversiones, Guía con contexto y primas, calendario, recompensas, administración y seeder personal. La suite usa una base `lifeos_test`.
 
 ---
 
