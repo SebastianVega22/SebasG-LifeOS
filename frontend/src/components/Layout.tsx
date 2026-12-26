@@ -3,13 +3,14 @@ import { useAuth } from '../auth/AuthProvider'
 import { useI18n } from '../i18n'
 import { LanguageSwitcher, ThemeToggle } from './Preferences'
 
-const navigation: { to: string; labelKey: string; end: boolean; icon: IconName }[] = [
+const navigation: { to: string; labelKey: string; end: boolean; icon: IconName; onboardingOnly?: boolean }[] = [
   { to: '/', labelKey: 'Overview', end: true, icon: 'overview' },
   { to: '/finance', labelKey: 'Finance', end: false, icon: 'finance' },
   { to: '/simulator', labelKey: 'Simulator', end: false, icon: 'simulator' },
   { to: '/schedule', labelKey: 'Schedule', end: false, icon: 'schedule' },
   { to: '/rewards', labelKey: 'Rewards', end: false, icon: 'rewards' },
-  { to: '/guia', labelKey: 'Guide', end: false, icon: 'advisor' },
+  { to: '/guia', labelKey: 'Guide', end: false, icon: 'advisor', onboardingOnly: true },
+  { to: '/about', labelKey: 'About', end: false, icon: 'about' },
   { to: '/settings', labelKey: 'Settings', end: false, icon: 'settings' },
 ]
 
@@ -20,6 +21,7 @@ type IconName =
   | 'schedule'
   | 'rewards'
   | 'advisor'
+  | 'about'
   | 'settings'
   | 'users'
   | 'logout'
@@ -78,6 +80,13 @@ function Icon({ name, className }: { name: IconName; className?: string }) {
           <path d="M18.5 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z" />
         </>
       )}
+      {name === 'about' && (
+        <>
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 11v5" />
+          <path d="M12 8h.01" />
+        </>
+      )}
       {name === 'settings' && (
         <>
           <path d="M4 7h9" />
@@ -122,13 +131,12 @@ export function Layout() {
   const { user, logout } = useAuth()
   const { t } = useI18n()
   const navigate = useNavigate()
-  const navItems =
-    user?.role === 'super_admin'
-      ? [
-          ...navigation,
-          { to: '/admin/users', labelKey: 'Users', end: false, icon: 'users' as const },
-        ]
-      : navigation
+  const navItems = [
+    ...navigation.filter((item) => !item.onboardingOnly || Boolean(user?.needs_onboarding)),
+    ...(user?.role === 'super_admin'
+      ? [{ to: '/admin/users', labelKey: 'Users', end: false, icon: 'users' as const }]
+      : []),
+  ]
 
   async function handleLogout() {
     await logout()

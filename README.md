@@ -17,7 +17,8 @@ La especificación de producto está en [`docs/product-spec-v2.md`](docs/product
 | Deudas V2 | Listo | Proyección con 5 métodos: bola de nieve, avalancha, tsunami, índice de flujo de caja y consolidación estratégica. |
 | Asistente IA en Resumen | Listo | Chat con acciones reales: registrar ingresos/gastos/pagos, pagar recibos y cuotas, crear/actualizar cuentas, deudas, presupuestos y configuración. |
 | Memoria vectorial IA | Listo | Historial del chat con vectores locales para recuperar contexto relevante; cada consulta incluye el estado financiero actual del usuario. |
-| Guía con IA | Listo | Onboarding por pasos con extracción de ingresos, gastos, deudas, cuentas y pagos; captura si el pago es mensual o quincenal y los días de pago editables, asigna cada pago a una quincena, guarda contexto e historial por sección, pregunta campos faltantes (incluidas primas/bonos) y recomienda método de deuda. |
+| Guía con IA | Listo | Onboarding por pasos con extracción de ingresos, gastos, deudas, cuentas y pagos; captura si el pago es mensual o quincenal y los días de pago editables, asigna cada pago a una quincena, guarda contexto e historial por sección, pregunta campos faltantes (incluidas primas/bonos) y recomienda método de deuda. Al cargar el perfil, la Guía queda bloqueada automáticamente. |
+| Acerca de LifeOS | Listo | Sección `/about` con guía de inicio y explicación de cada módulo: Resumen, Finanzas, Simulador, Agenda, Recompensas, Configuración, Guía y Administración. |
 | Recomendaciones dinámicas | Listo | Reporte en vivo que cambia con saldos, deudas, presupuestos e inversiones. |
 | Inversiones | Listo | Submenú dentro de Finanzas para CDT, Acciones y ETF con cálculos de rendimiento anual y proyecciones. |
 | Calendario y rachas | Listo | Plantilla semanal por pilares, tareas diarias, check-in, ventana de gracia, puntos y multiplicadores. |
@@ -215,6 +216,7 @@ Cada inversión devuelve valor actual, rendimiento anual estimado, proyección a
 - En **Pagos mensuales**, si es quincenal, cada pago exige **Primera** o **Segunda quincena**, la IA asigna según el contexto y se muestra el total por quincena y el estimado restante. Si es mensual no se pide quincena y se revisan los pagos del mes.
 - Si mencionas el nombre de un gasto fijo o deuda ya registrados (por ejemplo “Nu” o “Arriendo”), el pago se vincula automáticamente con el nombre exacto, su monto registrado (`monthly_limit` o `min_payment`) y su categoría. Si falta un monto, la Guía pregunta y nunca inventa valores de ejemplo.
 - Enlaces / secciones: Income, Monthly expenses, Debts, Available money, Monthly payments, Review and method.
+- Cuando el perfil ya está cargado (`needs_onboarding = false`), la Guía muestra una pantalla de bloqueo, desaparece de la navegación y los endpoints `guide/extract`, `guide/recommend` y `onboarding/commit` responden `409`. El borrador local se elimina y el enlace de navegación se reemplaza por **Acerca de**.
 
 ### Recomendaciones dinámicas
 - `GET /finance/recommendations` calcula avisos con los saldos actuales: flujo negativo, sin ingresos del mes, liquidez baja vs pagos mínimos, deuda de mayor tasa, uso de cupo de tarjetas, presupuestos en alerta, excedente para ahorrar/invertir, resumen del portafolio y, en modo quincenal, sobrecarga de una quincena frente al ingreso estimado por pago.
@@ -236,7 +238,7 @@ frontend/src/
 └── index.css                      # tokens Tailwind 4 y variables de tema
 ```
 
-**Rutas:** `/login`, `/register` (públicas); `/guia`, `/`, `/finance`, `/finance/investments`, `/simulator`, `/schedule`, `/rewards`, `/settings`, `/admin/users` (protegidas). `/onboarding` y `/advisor` redirigen a `/guia`.
+**Rutas:** `/login`, `/register` (públicas); `/guia`, `/`, `/finance`, `/finance/investments`, `/about`, `/simulator`, `/schedule`, `/rewards`, `/settings`, `/admin/users` (protegidas). `/onboarding` y `/advisor` redirigen a `/guia`. Al completar la Guía se redirige a `/about`.
 
 **Finanzas como módulo principal:** submenú con Resumen, Movimientos, Cuentas, Presupuestos, Deudas, Chequeo mensual e Inversiones. Las secciones se navegan con `?section=` y las inversiones con `/finance/investments`.
 
@@ -298,7 +300,7 @@ docker compose exec node npm run typecheck
 docker compose exec node npm run build
 ```
 
-La suite backend cubre autenticación, settings, motor financiero, proyecciones de deuda, pagos recurrentes y cuotas, pagos quincenales por `paycheck`, asistente IA con acciones y memoria vectorial, aislamiento por usuario, recomendaciones dinámicas (incluida sobrecarga por quincena), inversiones, Guía con contexto y primas, calendario, recompensas, administración y seeder personal. La suite usa una base `lifeos_test`.
+La suite backend cubre autenticación, settings, motor financiero, proyecciones de deuda, pagos recurrentes y cuotas, pagos quincenales por `paycheck`, bloqueo de la Guía cuando el perfil ya está cargado, asistente IA con acciones y memoria vectorial, aislamiento por usuario, recomendaciones dinámicas (incluida sobrecarga por quincena), inversiones, Guía con contexto y primas, vinculación de pagos con gastos y deudas registrados, calendario, recompensas, administración y seeder personal. La suite usa una base `lifeos_test`.
 
 ---
 

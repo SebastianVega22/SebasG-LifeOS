@@ -204,6 +204,7 @@ Cada inversión devuelve rendimiento anual estimado, valor actual, ganancia no r
 * **Móvil:** tablas convertidas en tarjetas, modales con scroll, objetivos táctiles de 44 px, inputs de 16 px para evitar zoom en iOS, safe areas y navegación horizontal deslizable.
 * **Super admin:** panel `/admin/users` para gestionar usuarios, roles, estado y contraseñas.
 * **Finanzas:** secciones separadas y navegables mediante submenú, con formularios de registro de movimientos, deudas, cuentas y presupuestos en sus propias secciones.
+* **Acerca de LifeOS:** página `/about` con guía de inicio y tarjetas por módulo (Resumen, Finanzas con enlaces a sus secciones, Simulador, Agenda, Recompensas, Configuración, Guía y Administración para super admin).
 
 ### 8.5 Endpoints agregados en esta actualización
 
@@ -224,6 +225,7 @@ Cada inversión devuelve rendimiento anual estimado, valor actual, ganancia no r
 * Si ya hay cargo e ingreso mensual pero no se ha mencionado prima o bono, la Guía pregunta obligatoriamente si recibe prima, bonificación o ingreso extraordinario.
 * En el primer paso se elige si el pago es **mensual** o **quincenal**; si es quincenal se editan los dos días de pago (por defecto 15 y 30). La IA también detecta "me pagan quincenal los 15 y 30".
 * En **Pagos mensuales**, los pagos mencionados se vinculan automáticamente con los gastos fijos, deudas y tarjetas de los pasos anteriores usando el nombre exacto, el monto registrado (`monthly_limit` o `min_payment`) y la categoría del gasto. Nunca rellena montos de ejemplo; si falta un dato, pregunta.
+* La Guía se bloquea al completar el perfil: `/guia` muestra una pantalla de bloqueo con enlaces a Resumen, Finanzas y Acerca de, el enlace Guía desaparece de la navegación y los endpoints `guide/extract`, `guide/recommend` y `onboarding/commit` responden `409`. El borrador local se elimina y al completar el onboarding se redirige a `/about`.
 
 ### 8.7 Pagos por quincena
 
@@ -237,4 +239,4 @@ Cada inversión devuelve rendimiento anual estimado, valor actual, ganancia no r
 
 ### 8.8 Pruebas
 
-La suite backend cubre, entre otros: aislamiento del asistente por usuario, bloqueo de acciones administrativas, cuenta obligatoria en movimientos, ingresos vs actualización de saldo, estado automático de deudas, recomendaciones dinámicas (incluida sobrecarga por quincena), cálculos CDT/acciones/ETF, privacidad de inversiones, contexto y primas de la Guía, vinculación de pagos con gastos y deudas registrados, validación y persistencia de pagos quincenales y todos los módulos financieros, de calendario y recompensas existentes.
+La suite backend cubre, entre otros: aislamiento del asistente por usuario, bloqueo de acciones administrativas, cuenta obligatoria en movimientos, ingresos vs actualización de saldo, estado automático de deudas, bloqueo de la Guía con perfil cargado, recomendaciones dinámicas (incluida sobrecarga por quincena), cálculos CDT/acciones/ETF, privacidad de inversiones, contexto y primas de la Guía, vinculación de pagos con gastos y deudas registrados, validación y persistencia de pagos quincenales y todos los módulos financieros, de calendario y recompensas existentes.

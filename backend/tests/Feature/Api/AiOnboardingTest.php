@@ -177,8 +177,11 @@ class AiOnboardingTest extends TestCase
                 'analysis_id' => $analysis['id'],
                 'profile' => ['debts' => $analysis['profile']['debts']],
             ])
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors(['analysis_id']);
+            ->assertStatus(409)
+            ->assertJsonPath(
+                'message',
+                'The initial Guide is locked because your financial profile is already loaded.',
+            );
 
         $this->assertDatabaseCount('debts', 1);
     }

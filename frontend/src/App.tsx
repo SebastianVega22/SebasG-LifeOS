@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import { Layout } from './components/Layout'
 import { ProtectedRoute, SuperAdminRoute } from './components/ProtectedRoute'
 import { AdminUsersPage } from './pages/AdminUsersPage'
+import { AboutPage } from './pages/AboutPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { FinancePage } from './pages/FinancePage'
 import { FinanceInvestmentsPage } from './pages/FinanceInvestmentsPage'
@@ -29,6 +30,7 @@ export default function App() {
           <Route path="simulator" element={<SimulatorPage />} />
           <Route path="schedule" element={<SchedulePage />} />
           <Route path="rewards" element={<RewardsPage />} />
+          <Route path="about" element={<AboutPage />} />
           <Route path="advisor" element={<Navigate to="/guia" replace />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route element={<SuperAdminRoute />}>

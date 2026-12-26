@@ -789,16 +789,20 @@ export function GuidePage() {
 
   useEffect(() => {
     if (!user || completedRef.current) return
+    if (!user.needs_onboarding) {
+      window.localStorage.removeItem(storageKey)
+      return
+    }
     window.localStorage.setItem(storageKey, JSON.stringify(draft))
   }, [user, storageKey, draft])
 
   useEffect(() => {
-    if (draft.step !== 5) return
+    if (!user || !user.needs_onboarding || draft.step !== 5) return
     if (draft.recommendation && !draft.recommendation_stale) return
     void generateRecommendation()
     // The recommendation is regenerated only when entering the review step.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draft.step])
+  }, [draft.step, user?.needs_onboarding])
 
   const commit = useMutation({
     mutationFn: async () => {
@@ -831,7 +835,7 @@ export function GuidePage() {
       queryClient.invalidateQueries({ queryKey: ['schedule'] })
       queryClient.invalidateQueries({ queryKey: ['ai'] })
       await queryClient.refetchQueries({ queryKey: ['me'] })
-      navigate('/finance', { replace: true })
+      navigate('/about', { replace: true })
     },
     onError: (requestError) => setError(getErrorMessage(requestError)),
   })
@@ -1128,6 +1132,63 @@ export function GuidePage() {
   const secondPayday = Math.max(1, Math.min(31, Number(draft.payday_second) || 30))
   const firstPaycheckLabel = t('First paycheck (day {day})', { day: firstPayday })
   const secondPaycheckLabel = t('Second paycheck (day {day})', { day: secondPayday })
+
+  if (user && !user.needs_onboarding) {
+    return (
+      <div className="min-h-screen bg-paper">
+        <header className="border-b border-line bg-surface">
+          <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
+            <div className="flex items-center gap-3">
+              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand text-base font-semibold text-brand-contrast">
+                L
+              </span>
+              <span>
+                <span className="block text-sm font-semibold tracking-tight text-ink">LifeOS</span>
+                <span className="block text-xs text-muted">{t('Financial guide')}</span>
+              </span>
+            </div>
+            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+              <LanguageSwitcher />
+              <ThemeToggle />
+              <Link to="/about" className={`${secondaryButtonClass} px-3 py-1.5 text-xs`}>
+                {t('Open About')}
+              </Link>
+            </div>
+          </div>
+        </header>
+
+        <main className="mx-auto flex max-w-3xl justify-center px-4 py-12 sm:px-6 lg:py-20">
+          <section className="w-full rounded-2xl border border-line bg-surface p-6 text-center shadow-sm sm:p-10">
+            <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-brand text-lg font-semibold text-brand-contrast">
+              L
+            </span>
+            <div className="mt-4 flex justify-center">
+              <Badge tone="brand">{t('Financial guide')}</Badge>
+            </div>
+            <h1 className="mt-4 text-balance text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
+              {t('Your financial profile is already loaded.')}
+            </h1>
+            <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-muted">
+              {t(
+                'For your security, the initial Guide is locked once your accounts and profile are created.',
+              )}
+            </p>
+            <div className="mt-6 flex flex-wrap justify-center gap-3">
+              <Link to="/" className={primaryButtonClass}>
+                {t('Go to overview')}
+              </Link>
+              <Link to="/finance" className={secondaryButtonClass}>
+                {t('Open Finance')}
+              </Link>
+              <Link to="/about" className={secondaryButtonClass}>
+                {t('Open About')}
+              </Link>
+            </div>
+          </section>
+        </main>
+      </div>
+    )
+  }
 
   return (
     <div className="min-h-screen bg-paper" ref={scrollRef}>

@@ -260,8 +260,9 @@ class PaycheckScheduleTest extends TestCase
             'paycheck' => 2,
         ]);
 
-        $secondAnalysis = $this->analysisFor($user);
-        $this->actingAs($user)
+        $secondUser = $this->member();
+        $secondAnalysis = $this->analysisFor($secondUser);
+        $this->actingAs($secondUser)
             ->postJson('/api/v1/ai/onboarding/commit', [
                 'analysis_id' => $secondAnalysis->id,
                 'profile' => [
@@ -284,6 +285,11 @@ class PaycheckScheduleTest extends TestCase
             ])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['recurring_payments']);
+
+        $this->assertDatabaseMissing('recurring_payments', [
+            'user_id' => $secondUser->id,
+            'name' => 'Internet',
+        ]);
     }
 
     public function test_monthly_check_and_recurring_endpoints_enforce_paycheck_rules(): void

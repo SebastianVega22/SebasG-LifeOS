@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Exceptions\AiNotConfiguredException;
 use App\Http\Controllers\Controller;
 use App\Models\AiAnalysis;
+use App\Models\User;
 use App\Services\AiAssistantService;
 use App\Services\FinancialAdvisorAiService;
 use App\Support\CacheKeys;
@@ -145,6 +146,10 @@ class AiController extends Controller
     {
         $user = $request->user();
 
+        if ($locked = $this->guideLockedResponse($user)) {
+            return $locked;
+        }
+
         $data = $request->validate([
             'section' => ['required', 'in:income,expenses,debts,accounts,payments'],
             'text' => ['required', 'string', 'min:3', 'max:3000'],
@@ -173,6 +178,10 @@ class AiController extends Controller
     {
         $user = $request->user();
 
+        if ($locked = $this->guideLockedResponse($user)) {
+            return $locked;
+        }
+
         $data = $request->validate($this->profileRules());
         $result = $this->advisor->recommendProfile($user, $data['profile']);
 
@@ -195,6 +204,10 @@ class AiController extends Controller
     public function commit(Request $request): JsonResponse
     {
         $user = $request->user();
+
+        if ($locked = $this->guideLockedResponse($user)) {
+            return $locked;
+        }
 
         $rules = $this->profileRules();
         $rules['analysis_id'] = [
@@ -504,6 +517,17 @@ class AiController extends Controller
             'recurring_payments.*.debt_name' => ['sometimes', 'nullable', 'string', 'max:255'],
             'recurring_payments.*.installments' => ['sometimes', 'integer', 'between:1,60'],
         ];
+    }
+
+    private function guideLockedResponse(User $user): ?JsonResponse
+    {
+        if ($user->financialAccounts()->exists()) {
+            return response()->json([
+                'message' => 'The initial Guide is locked because your financial profile is already loaded.',
+            ], 409);
+        }
+
+        return null;
     }
 
     private function aiFailure(\Throwable $exception): JsonResponse
