@@ -679,6 +679,72 @@ class DashboardAssistantTest extends TestCase
         $this->assertStringNotContainsString('Tarjeta vieja', $debtsReply);
     }
 
+    public function test_updating_a_debt_balance_from_zero_activates_it(): void
+    {
+        config(['services.nvidia.key' => 'test-key']);
+        $user = $this->member();
+
+        $debt = $user->debts()->create([
+            'name' => 'Deuda Mamá',
+            'creditor_type' => 'family',
+            'is_credit_card' => false,
+            'initial_balance' => '1400000.00',
+            'current_balance' => '0.00',
+            'interest_rate_ea' => '0.00',
+            'min_payment' => '500000.00',
+            'emotional_stress_level' => 5,
+            'keep_after_payoff' => false,
+            'priority_order' => 1,
+            'status' => 'paid_off',
+        ]);
+
+        Http::fake([
+            '*/chat/completions' => Http::sequence()
+                ->push($this->fakePayload([
+                    'reply' => 'Actualicé el saldo pendiente de la deuda de tu mamá.',
+                    'actions' => [
+                        ['type' => 'update_debt', 'target' => 'Deuda Mamá', 'data' => [
+                            'current_balance' => 400000,
+                            'status' => 'paid_off',
+                        ]],
+                    ],
+                ]))
+                ->push($this->fakePayload([
+                    'reply' => 'La deuda de tu mamá quedó pagada.',
+                    'actions' => [
+                        ['type' => 'update_debt', 'target' => 'Deuda Mamá', 'data' => [
+                            'current_balance' => 0,
+                        ]],
+                    ],
+                ])),
+        ]);
+
+        $this->actingAs($user)
+            ->postJson('/api/v1/ai/assistant', ['message' => 'La deuda de mi mamá quedan pendiente 400 mil'])
+            ->assertOk()
+            ->assertJsonPath('data.applied', 1)
+            ->assertJsonPath('data.errors', 0);
+
+        $this->assertSame('400000.00', $debt->fresh()->current_balance);
+        $this->assertSame('active', $debt->fresh()->status);
+
+        $this->actingAs($user)
+            ->postJson('/api/v1/ai/assistant', ['message' => 'La deuda de mi mamá quedó pagada'])
+            ->assertOk()
+            ->assertJsonPath('data.applied', 1)
+            ->assertJsonPath('data.errors', 0);
+
+        $this->assertSame('0.00', $debt->fresh()->current_balance);
+        $this->assertSame('paid_off', $debt->fresh()->status);
+
+        Http::assertSent(function ($request): bool {
+            $system = $request->data()['messages'][0]['content'] ?? '';
+
+            return str_contains($system, 'ESTADO DE DEUDAS')
+                && str_contains($system, 'una deuda con current_balance mayor que 0 siempre debe quedar con status "active"');
+        });
+    }
+
     public function test_assistant_endpoints_require_authentication(): void
     {
         $this->postJson('/api/v1/ai/assistant', ['message' => 'hola'])->assertUnauthorized();

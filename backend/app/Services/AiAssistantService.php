@@ -558,9 +558,28 @@ final class AiAssistantService
         }
 
         $data = $this->normalizeDebtData($data);
+
+        $resultingBalance = array_key_exists('current_balance', $data)
+            ? Money::normalize($data['current_balance'])
+            : Money::normalize($debt->current_balance);
+        $resultingStatus = array_key_exists('status', $data) ? (string) $data['status'] : (string) $debt->status;
+
+        if (Money::isPositive($resultingBalance) && $resultingStatus !== 'active') {
+            $data['status'] = 'active';
+        } elseif (
+            ! Money::isPositive($resultingBalance)
+            && array_key_exists('current_balance', $data)
+            && ! array_key_exists('status', $data)
+            && $debt->status === 'active'
+        ) {
+            $data['status'] = 'paid_off';
+        }
+
         $debt->update($data);
 
-        return "Deuda actualizada: {$debt->name}.";
+        return "Deuda actualizada: {$debt->name}.".(array_key_exists('current_balance', $data)
+            ? " Saldo: {$debt->current_balance}. Estado: {$debt->status}."
+            : '');
     }
 
     /**
@@ -570,6 +589,10 @@ final class AiAssistantService
     {
         $data = $this->validateActionData($data, $this->debtRules(partial: false));
         $data = $this->normalizeDebtData($data);
+
+        if (Money::isPositive(Money::normalize($data['current_balance']))) {
+            $data['status'] = 'active';
+        }
 
         $debt = $user->debts()->create($data + [
             'name' => trim((string) $data['name']),
