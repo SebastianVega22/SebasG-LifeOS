@@ -1,5 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, type FormEvent } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { FinanceRecommendations } from '../components/FinanceRecommendations'
+import { FinanceSubnav, type FinanceSection } from '../components/FinanceSubnav'
 import { api, getErrorMessage } from '../lib/api'
 import {
   creditorLabels,
@@ -68,10 +71,30 @@ async function fetchPaymentMethods(): Promise<PaymentMethods> {
   return response.data.data
 }
 
+const financeSections: FinanceSection[] = [
+  'overview',
+  'movements',
+  'accounts',
+  'budgets',
+  'debts',
+  'monthly-check',
+]
+
 export function FinancePage() {
   const { t } = useI18n()
   const queryClient = useQueryClient()
+  const [searchParams] = useSearchParams()
   const [message, setMessage] = useState<Message | null>(null)
+  const requestedSection = searchParams.get('section') ?? 'overview'
+  const activeSection: FinanceSection = financeSections.includes(
+    requestedSection as FinanceSection,
+  )
+    ? (requestedSection as FinanceSection)
+    : 'overview'
+
+  useEffect(() => {
+    window.scrollTo({ top: 0 })
+  }, [activeSection])
 
   const summaryQuery = useQuery({ queryKey: ['finance', 'dashboard'], queryFn: fetchSummary })
   const debtsQuery = useQuery({ queryKey: ['finance', 'debts'], queryFn: fetchDebts })
@@ -119,6 +142,9 @@ export function FinancePage() {
         </p>
       )}
 
+      <FinanceSubnav active={activeSection} />
+
+      <div className={activeSection === 'overview' ? 'space-y-6' : 'hidden'}>
       <div className="grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <Stat
           label={t('Liquidity')}
@@ -169,7 +195,9 @@ export function FinancePage() {
         />
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)]">
+      <FinanceRecommendations />
+
+      <div className="grid gap-6">
         <Section
           title={t('Debt snapshot')}
           description={t('Active strategy: {strategy}.', {
@@ -234,18 +262,50 @@ export function FinancePage() {
             )}
           </div>
         </Section>
+      </div>
+      </div>
 
-        <div className="space-y-6">
-          <div id="accounts" className="scroll-mt-28">
-            <AccountForm
-              onDone={(text) => {
-                setMessage({ tone: 'success', text })
-                invalidate()
-              }}
-              onError={(text) => setMessage({ tone: 'error', text })}
+      <div className={activeSection === 'accounts' ? 'space-y-6' : 'hidden'}>
+        <Section
+          title={t('Accounts')}
+          description={t('Balances available for your daily operations.')}
+        >
+          {summary.accounts.length === 0 ? (
+            <EmptyState
+              title={t('No accounts yet')}
+              description={t('Add your first account below.')}
             />
-          </div>
-          <BudgetForm
+          ) : (
+            <ul className="space-y-3">
+              {summary.accounts.map((account) => {
+                const typeLabel =
+                  account.type === 'checking'
+                    ? t('Checking')
+                    : account.type === 'savings'
+                      ? t('Savings')
+                      : t('Cash')
+
+                return (
+                  <li
+                    key={account.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line px-3.5 py-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="break-words font-medium text-ink">{account.name}</p>
+                      <p className="text-xs text-muted">{typeLabel}</p>
+                    </div>
+                    <p className="shrink-0 font-semibold tabular-nums text-ink">
+                      {formatMoney(account.balance, currency)}
+                    </p>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </Section>
+
+        <div id="accounts" className="scroll-mt-28">
+          <AccountForm
             onDone={(text) => {
               setMessage({ tone: 'success', text })
               invalidate()
@@ -255,6 +315,52 @@ export function FinancePage() {
         </div>
       </div>
 
+      <div className={activeSection === 'budgets' ? 'space-y-6' : 'hidden'}>
+        <Section
+          title={t('Budgets this month')}
+          description={t('Spending limits and current usage.')}
+        >
+          {summary.budgets.length === 0 ? (
+            <EmptyState
+              title={t('No budget categories yet.')}
+              description={t('Add your first budget below.')}
+            />
+          ) : (
+            <ul className="space-y-4">
+              {summary.budgets.map((budget) => (
+                <li key={budget.id}>
+                  <div className="flex items-baseline justify-between gap-3 text-sm">
+                    <span className="font-medium text-ink">{budget.name}</span>
+                    <span className="text-muted tabular-nums">
+                      {formatMoney(budget.spent, currency)} / {formatMoney(budget.monthly_limit, currency)}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 flex items-center gap-3">
+                    <Progress
+                      pct={budget.used_pct}
+                      tone={budget.is_over_alert ? 'danger' : 'brand'}
+                      label={t('{name} budget used', { name: budget.name })}
+                    />
+                    <span className="w-12 shrink-0 text-right text-xs text-muted tabular-nums">
+                      {formatPercent(budget.used_pct)}
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Section>
+
+        <BudgetForm
+          onDone={(text) => {
+            setMessage({ tone: 'success', text })
+            invalidate()
+          }}
+          onError={(text) => setMessage({ tone: 'error', text })}
+        />
+      </div>
+
+      <div className={activeSection === 'debts' ? 'space-y-6' : 'hidden'}>
       <Section
         title={t('Debts')}
         description={t('Ranked with your active strategy. Record a payment to reduce a balance; paying it off triggers the close protocol.')}
@@ -403,10 +509,13 @@ export function FinancePage() {
           </>
         )}
       </Section>
+      </div>
 
-      <MonthlyCheckPanel currency={currency} />
+      <div className={activeSection === 'monthly-check' ? 'space-y-6' : 'hidden'}>
+        <MonthlyCheckPanel currency={currency} />
+      </div>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <div className={activeSection === 'debts' ? 'space-y-6' : 'hidden'}>
         <DebtForm
           onDone={(text) => {
             setMessage({ tone: 'success', text })
@@ -414,6 +523,9 @@ export function FinancePage() {
           }}
           onError={(text) => setMessage({ tone: 'error', text })}
         />
+      </div>
+
+      <div className={activeSection === 'movements' ? 'space-y-6' : 'hidden'}>
         <TransactionForm
           methods={paymentMethods}
           debts={debtsQuery.data?.debts ?? []}
@@ -426,6 +538,7 @@ export function FinancePage() {
         />
       </div>
 
+      <div className={activeSection === 'movements' ? 'space-y-6' : 'hidden'}>
       <Section
         title={t('Recent movements')}
         description={t('Latest 50 transactions across accounts, budgets and debts.')}
@@ -545,6 +658,7 @@ export function FinancePage() {
           </>
         )}
       </Section>
+      </div>
     </div>
   )
 }

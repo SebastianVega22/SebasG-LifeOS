@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\V1\AdminUserController;
 use App\Http\Controllers\Api\V1\AiController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\FinanceController;
+use App\Http\Controllers\Api\V1\InvestmentController;
 use App\Http\Controllers\Api\V1\MonthlyPaymentController;
 use App\Http\Controllers\Api\V1\RewardsController;
 use App\Http\Controllers\Api\V1\ScheduleController;
@@ -28,6 +29,12 @@ Route::prefix('v1')->group(function (): void {
 
         Route::prefix('finance')->group(function (): void {
             Route::get('/dashboard', [FinanceController::class, 'dashboard']);
+            Route::get('/recommendations', [FinanceController::class, 'recommendations']);
+
+            Route::get('/investments', [InvestmentController::class, 'index']);
+            Route::post('/investments', [InvestmentController::class, 'store']);
+            Route::patch('/investments/{investmentId}', [InvestmentController::class, 'update']);
+            Route::delete('/investments/{investmentId}', [InvestmentController::class, 'destroy']);
 
             Route::get('/debts', [FinanceController::class, 'debts']);
             Route::post('/debts', [FinanceController::class, 'storeDebt']);

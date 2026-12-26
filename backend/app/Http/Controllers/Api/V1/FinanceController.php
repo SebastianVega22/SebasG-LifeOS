@@ -8,6 +8,7 @@ use App\Models\Debt;
 use App\Models\Transaction;
 use App\Services\DebtProjectionService;
 use App\Services\DebtSettlementService;
+use App\Services\FinanceRecommendationService;
 use App\Services\FinanceSummaryService;
 use App\Services\FinanceTransactionService;
 use App\Support\CacheKeys;
@@ -39,6 +40,13 @@ class FinanceController extends Controller
         );
 
         return response()->json(['data' => $data]);
+    }
+
+    public function recommendations(Request $request, FinanceRecommendationService $recommendations): JsonResponse
+    {
+        return response()->json([
+            'data' => $recommendations->forUser($request->user()),
+        ]);
     }
 
     public function debts(Request $request): JsonResponse

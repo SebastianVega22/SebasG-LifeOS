@@ -110,12 +110,18 @@ final class AiAssistantService
             $reply = $this->accountPromptReply($user, $language);
         } elseif ($successfulActions === [] && ($missingCard || $asksForCard)) {
             $reply = $this->cardPromptReply($user, $language);
-        } elseif ($actionResults === [] && $requestsAccounts) {
-            $reply = $this->accountsSummaryReply($user, $language);
-        } elseif ($actionResults === [] && $requestsCards) {
-            $reply = $this->cardsSummaryReply($user, $language);
-        } elseif ($actionResults === [] && $requestsDebts) {
-            $reply = $this->debtsSummaryReply($user, $language);
+        } elseif ($actionResults === [] && ($requestsAccounts || $requestsCards || $requestsDebts)) {
+            $parts = [];
+            if ($requestsAccounts) {
+                $parts[] = $this->accountsSummaryReply($user, $language);
+            }
+            if ($requestsCards) {
+                $parts[] = $this->cardsSummaryReply($user, $language);
+            }
+            if ($requestsDebts) {
+                $parts[] = $this->debtsSummaryReply($user, $language);
+            }
+            $reply = implode("\n", $parts);
         } elseif ($failedActions !== []) {
             $warning = match ($language) {
                 'en' => 'Some changes could not be applied; review the details below.',

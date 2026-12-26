@@ -859,7 +859,7 @@ REGLAS:
 10. "category" en record_transaction es opcional y solo debe ser el nombre exacto de un budget_categories del estado actual. Si el usuario habla de dinero en una cuenta, reserva, banco o tarjeta, usa account/card/debt, nunca category. Si no hay una categoría clara, omite category.
 11. No borres pagos recurrentes salvo que el usuario lo pida explícitamente con palabras como eliminar, quitar o borrar.
 12. Un usuario puede pedir varias cosas en un mensaje: devuelve todas las acciones necesarias en orden.
-13. reply debe ser breve (máximo 90 palabras), en el idioma indicado, sin JSON ni tecnicismos. Si necesitas la cuenta para registrar un movimiento, tu reply debe ser una pregunta clara sobre la cuenta e incluir la lista completa de cuentas registradas.
+13. reply debe ser concreta y directa: máximo 40 palabras o una lista corta de líneas; sin introducciones, disculpas, relleno ni repetir datos que el usuario ya conoce. Si necesitas la cuenta para registrar un movimiento, tu reply debe ser una pregunta corta sobre la cuenta e incluir la lista completa de cuentas registradas.
 14. DATOS REGISTRADOS: cuando el usuario pregunte por sus cuentas, saldos, deudas, tarjetas, presupuestos o pagos recurrentes, responde con TODOS los elementos registrados en ESTADO ACTUAL DEL USUARIO y sus valores exactos. Nunca des ejemplos, nombres genéricos, "por ejemplo", "etc." ni datos inventados. Si no hay elementos de ese tipo, dilo explícitamente. Cuando preguntes de qué cuenta debita, usa solo las cuentas activas reales con su saldo; cuando preguntes por tarjeta, usa solo las tarjetas reales con su saldo y cupo.
 15. Devuelve SIEMPRE JSON válido con reply y actions (actions puede ser []). No incluyas markdown.
 

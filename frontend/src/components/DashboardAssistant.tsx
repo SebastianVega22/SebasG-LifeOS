@@ -132,7 +132,7 @@ export function DashboardAssistant() {
           </p>
         </div>
         <Link
-          to="/finance#accounts"
+          to="/finance?section=accounts"
           className={`${secondaryButtonClass} w-full px-3 py-1.5 text-xs sm:w-auto`}
         >
           {t('Register accounts')}
@@ -148,7 +148,7 @@ export function DashboardAssistant() {
               )}
             </span>
             <Link
-              to="/finance#accounts"
+              to="/finance?section=accounts"
               className={`${secondaryButtonClass} w-full px-3 py-1.5 text-xs sm:w-auto`}
             >
               {t('Register accounts')}

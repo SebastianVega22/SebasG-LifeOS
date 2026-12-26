@@ -1,6 +1,7 @@
 import { Link, Navigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
 import { DashboardAssistant } from '../components/DashboardAssistant'
+import { FinanceRecommendations } from '../components/FinanceRecommendations'
 import { useI18n } from '../i18n'
 import { formatMoney, formatPoints, strategyLabels } from '../lib/format'
 import {
@@ -122,6 +123,8 @@ export function DashboardPage() {
       </header>
 
       <DashboardAssistant />
+
+      <FinanceRecommendations />
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,0.7fr)]">
         <section className="rounded-xl bg-hero p-5 text-on-hero shadow-sm sm:p-7">

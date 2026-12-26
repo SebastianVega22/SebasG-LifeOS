@@ -4,6 +4,7 @@ import { ProtectedRoute, SuperAdminRoute } from './components/ProtectedRoute'
 import { AdminUsersPage } from './pages/AdminUsersPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { FinancePage } from './pages/FinancePage'
+import { FinanceInvestmentsPage } from './pages/FinanceInvestmentsPage'
 import { LoginPage } from './pages/LoginPage'
 import { GuidePage } from './pages/GuidePage'
 import { RegisterPage } from './pages/RegisterPage'
@@ -24,6 +25,7 @@ export default function App() {
         <Route element={<Layout />}>
           <Route index element={<DashboardPage />} />
           <Route path="finance" element={<FinancePage />} />
+          <Route path="finance/investments" element={<FinanceInvestmentsPage />} />
           <Route path="simulator" element={<SimulatorPage />} />
           <Route path="schedule" element={<SchedulePage />} />
           <Route path="rewards" element={<RewardsPage />} />
