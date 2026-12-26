@@ -363,6 +363,14 @@ final class FinancialAdvisorAiService
             }
         }
 
+        if ($section === 'payments') {
+            $data['payments'] = $this->linkPaymentsToContext(
+                $data['payments'] ?? [],
+                $context,
+                $questions,
+            );
+        }
+
         if (
             $section === 'payments'
             && array_key_exists('income_cycle', $context)
@@ -478,6 +486,7 @@ final class FinancialAdvisorAiService
                     'amount' => $amount,
                     'type' => $type,
                     'payment_method' => $method,
+                    'category_name' => trim((string) ($payment['category_name'] ?? '')),
                     'account_name' => trim((string) ($payment['account_name'] ?? '')),
                     'card_name' => trim((string) ($payment['card_name'] ?? '')),
                     'debt_name' => trim((string) ($payment['debt_name'] ?? '')),
@@ -490,9 +499,493 @@ final class FinancialAdvisorAiService
                         : null,
                 ];
             })
-            ->filter(fn (array $payment): bool => Money::isPositive($payment['amount']))
             ->values()
             ->all();
+    }
+
+    /**
+     * Links extracted payments with the fixed expenses, debts, cards and accounts
+     * captured in earlier Guide steps so names and amounts come from real data.
+     *
+     * @param  array<int, array<string, mixed>>  $payments
+     * @param  array<string, mixed>  $context
+     * @param  list<string>  $questions
+     * @return array<int, array<string, mixed>>
+     */
+    private function linkPaymentsToContext(array $payments, array $context, array &$questions): array
+    {
+        $accounts = $this->contextAccountNames($context);
+        $expenses = $this->contextExpenses($context);
+        $debts = $this->contextDebts($context);
+        $cards = $this->contextCards($context, $debts);
+
+        return array_map(function (array $payment) use ($accounts, $expenses, $debts, $cards, &$questions): array {
+            $name = trim((string) ($payment['name'] ?? ''));
+            if ($name === '') {
+                return $payment;
+            }
+
+            $type = ($payment['type'] ?? 'expense') === 'debt_payment' ? 'debt_payment' : 'expense';
+            $method = $type === 'debt_payment'
+                ? 'account'
+                : ((($payment['payment_method'] ?? 'account') === 'credit_card') ? 'credit_card' : 'account');
+            $amount = Money::normalize($payment['amount'] ?? 0);
+
+            $expense = $this->findBestContextMatch($name, $expenses);
+            $debt = $this->findBestContextMatch(
+                trim($name.' '.(string) ($payment['debt_name'] ?? '')),
+                $debts,
+            );
+            $card = $this->findBestContextMatch(
+                trim($name.' '.(string) ($payment['card_name'] ?? '')),
+                $cards,
+            );
+
+            $cardEntity = $card ?? (($debt !== null && (bool) ($debt['is_credit_card'] ?? false)) ? $debt : null);
+            $nonCardDebt = ($debt !== null && ! (bool) ($debt['is_credit_card'] ?? false)) ? $debt : null;
+            $entity = $nonCardDebt ?? $cardEntity;
+            $onlyEntity = $entity !== null && $this->onlyReferencesEntity($name, (string) $entity['name']);
+
+            $debtHint = $this->hasDebtHint($name);
+            $cardExpenseHint = $this->hasCardExpenseHint($name);
+            $looksDebt = $debtHint || ($type === 'debt_payment' && ! $cardExpenseHint);
+            $looksCardExpense = $cardExpenseHint || ($type === 'expense' && $method === 'credit_card');
+
+            $payment['type'] = $type;
+            $payment['payment_method'] = $method;
+            $payment['amount'] = $amount;
+            $payment['category_name'] = trim((string) ($payment['category_name'] ?? ''));
+            $payment['account_name'] = trim((string) ($payment['account_name'] ?? ''));
+            $payment['card_name'] = trim((string) ($payment['card_name'] ?? ''));
+            $payment['debt_name'] = trim((string) ($payment['debt_name'] ?? ''));
+
+            $applyExpense = function () use (&$payment, $expense): void {
+                if ($expense === null) {
+                    return;
+                }
+
+                $payment['category_name'] = (string) $expense['name'];
+
+                if (bccomp((string) $expense['monthly_limit'], '0', 2) > 0) {
+                    $payment['amount'] = (string) $expense['monthly_limit'];
+                }
+            };
+
+            if ($nonCardDebt !== null) {
+                $payment['type'] = 'debt_payment';
+                $payment['payment_method'] = 'account';
+                $payment['debt_name'] = (string) $nonCardDebt['name'];
+                $payment['card_name'] = '';
+                $payment['category_name'] = '';
+
+                if (! (bool) ($nonCardDebt['no_min_payment'] ?? false) && bccomp((string) $nonCardDebt['min_payment'], '0', 2) > 0) {
+                    $payment['amount'] = (string) $nonCardDebt['min_payment'];
+                }
+            } elseif (
+                $cardEntity !== null
+                && ! $onlyEntity
+                && ! $looksDebt
+                && ($looksCardExpense || $expense !== null)
+            ) {
+                $payment['type'] = 'expense';
+                $payment['payment_method'] = 'credit_card';
+                $payment['card_name'] = (string) $cardEntity['name'];
+                $payment['debt_name'] = '';
+                $payment['account_name'] = '';
+                $applyExpense();
+            } elseif ($debt !== null || $cardEntity !== null) {
+                $debtEntity = $debt ?? $cardEntity;
+                $payment['type'] = 'debt_payment';
+                $payment['payment_method'] = 'account';
+                $payment['debt_name'] = (string) $debtEntity['name'];
+                $payment['card_name'] = '';
+                $payment['category_name'] = '';
+
+                if (
+                    ! (bool) ($debtEntity['no_min_payment'] ?? false)
+                    && bccomp((string) ($debtEntity['min_payment'] ?? '0'), '0', 2) > 0
+                ) {
+                    $payment['amount'] = (string) $debtEntity['min_payment'];
+                }
+            } elseif ($expense !== null) {
+                $payment['type'] = 'expense';
+                $payment['debt_name'] = '';
+                $applyExpense();
+            }
+
+            if ($payment['payment_method'] === 'account') {
+                $payment['card_name'] = '';
+                $resolvedAccount = $this->resolveContextName((string) $payment['account_name'], $accounts);
+
+                if ($resolvedAccount === '' && count($accounts) === 1) {
+                    $resolvedAccount = $accounts[0];
+                }
+
+                $payment['account_name'] = $resolvedAccount;
+
+                if ($resolvedAccount === '' && $accounts !== []) {
+                    $this->pushQuestion($questions, "¿De qué cuenta se paga {$name}?");
+                }
+            } else {
+                $payment['type'] = 'expense';
+                $payment['account_name'] = '';
+                $cardNames = array_values(array_map(fn (array $item): string => (string) $item['name'], $cards));
+                $resolvedCard = $this->resolveContextName((string) $payment['card_name'], $cardNames);
+
+                if ($resolvedCard === '' && $cardEntity !== null) {
+                    $resolvedCard = (string) $cardEntity['name'];
+                }
+
+                $payment['card_name'] = $resolvedCard;
+
+                if ($resolvedCard === '') {
+                    $this->pushQuestion($questions, "¿Con qué tarjeta se paga {$name}?");
+                }
+            }
+
+            if ($payment['type'] === 'debt_payment') {
+                $debtNames = array_values(array_map(fn (array $item): string => (string) $item['name'], $debts));
+
+                if ($debtNames !== []) {
+                    $payment['debt_name'] = $this->resolveContextName((string) $payment['debt_name'], $debtNames);
+                }
+
+                if ($payment['debt_name'] === '') {
+                    $this->pushQuestion($questions, "¿A qué deuda corresponde el pago {$name}?");
+                }
+            }
+
+            if (bccomp(Money::normalize($payment['amount'] ?? 0), '0', 2) <= 0) {
+                $this->pushQuestion($questions, "¿Cuánto pagas por {$name}?");
+            }
+
+            return $payment;
+        }, $payments);
+    }
+
+    /**
+     * @param  array<string, mixed>  $context
+     * @return list<string>
+     */
+    private function contextAccountNames(array $context): array
+    {
+        $raw = $context['accounts'] ?? [];
+        if (! is_array($raw)) {
+            return [];
+        }
+
+        $names = [];
+
+        foreach ($raw as $account) {
+            $name = is_array($account)
+                ? trim((string) ($account['name'] ?? ''))
+                : (is_string($account) ? trim($account) : '');
+
+            if ($name !== '' && ! in_array($name, $names, true)) {
+                $names[] = $name;
+            }
+        }
+
+        return $names;
+    }
+
+    /**
+     * @param  array<string, mixed>  $context
+     * @return list<array{name: string, monthly_limit: string}>
+     */
+    private function contextExpenses(array $context): array
+    {
+        $raw = $context['fixed_expenses'] ?? [];
+        if (! is_array($raw)) {
+            return [];
+        }
+
+        $expenses = [];
+
+        foreach ($raw as $expense) {
+            $name = is_array($expense)
+                ? trim((string) ($expense['name'] ?? ''))
+                : (is_string($expense) ? trim($expense) : '');
+
+            if ($name === '') {
+                continue;
+            }
+
+            $expenses[] = [
+                'name' => $name,
+                'monthly_limit' => Money::normalize(is_array($expense) ? ($expense['monthly_limit'] ?? 0) : 0),
+            ];
+        }
+
+        return $expenses;
+    }
+
+    /**
+     * @param  array<string, mixed>  $context
+     * @return list<array{name: string, is_credit_card: bool, min_payment: string, no_min_payment: bool}>
+     */
+    private function contextDebts(array $context): array
+    {
+        $raw = $context['debts'] ?? [];
+        if (! is_array($raw)) {
+            return [];
+        }
+
+        $debts = [];
+
+        foreach ($raw as $debt) {
+            if (is_string($debt)) {
+                $name = trim($debt);
+                if ($name !== '') {
+                    $debts[] = [
+                        'name' => $name,
+                        'is_credit_card' => false,
+                        'min_payment' => '0.00',
+                        'no_min_payment' => false,
+                    ];
+                }
+
+                continue;
+            }
+
+            if (! is_array($debt)) {
+                continue;
+            }
+
+            $name = trim((string) ($debt['name'] ?? ''));
+            if ($name === '') {
+                continue;
+            }
+
+            $debts[] = [
+                'name' => $name,
+                'is_credit_card' => (bool) ($debt['is_credit_card'] ?? false),
+                'min_payment' => Money::normalize($debt['min_payment'] ?? 0),
+                'no_min_payment' => (bool) ($debt['no_min_payment'] ?? false),
+            ];
+        }
+
+        return $debts;
+    }
+
+    /**
+     * @param  array<string, mixed>  $context
+     * @param  list<array{name: string, is_credit_card: bool, min_payment: string, no_min_payment: bool}>  $debts
+     * @return list<array{name: string, is_credit_card: bool, min_payment: string, no_min_payment: bool}>
+     */
+    private function contextCards(array $context, array $debts): array
+    {
+        $cards = [];
+
+        foreach ($debts as $debt) {
+            if ((bool) $debt['is_credit_card']) {
+                $cards[] = $debt;
+            }
+        }
+
+        $raw = $context['cards'] ?? [];
+        if (! is_array($raw)) {
+            return $cards;
+        }
+
+        foreach ($raw as $card) {
+            if (is_string($card)) {
+                $name = trim($card);
+                if ($name === '') {
+                    continue;
+                }
+                $card = ['name' => $name];
+            }
+
+            if (! is_array($card)) {
+                continue;
+            }
+
+            $name = trim((string) ($card['name'] ?? ''));
+            if ($name === '') {
+                continue;
+            }
+
+            $existingIndex = null;
+            foreach ($cards as $index => $existing) {
+                if ($this->normalizeContextName((string) $existing['name']) === $this->normalizeContextName($name)) {
+                    $existingIndex = $index;
+                    break;
+                }
+            }
+
+            $record = [
+                'name' => $existingIndex !== null ? (string) $cards[$existingIndex]['name'] : $name,
+                'is_credit_card' => true,
+                'min_payment' => Money::normalize($card['min_payment'] ?? ($cards[$existingIndex]['min_payment'] ?? 0)),
+                'no_min_payment' => (bool) ($cards[$existingIndex]['no_min_payment'] ?? false),
+            ];
+
+            if ($existingIndex !== null) {
+                $cards[$existingIndex] = $record;
+            } else {
+                $cards[] = $record;
+            }
+        }
+
+        return $cards;
+    }
+
+    private function normalizeContextName(string $value): string
+    {
+        $normalized = mb_strtolower(Str::ascii($value), 'UTF-8');
+        $normalized = (string) preg_replace('/[^a-z0-9]+/', ' ', $normalized);
+
+        return trim((string) preg_replace('/\s+/', ' ', $normalized));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function meaningfulTokens(string $value): array
+    {
+        $normalized = $this->normalizeContextName($value);
+        if ($normalized === '') {
+            return [];
+        }
+
+        $stopWords = [
+            'de', 'del', 'la', 'el', 'los', 'las', 'mi', 'mis', 'tu', 'tus',
+            'y', 'e', 'a', 'al', 'con', 'para', 'por', 'un', 'una',
+            'cuota', 'cuotas', 'pago', 'pagos', 'suscripcion', 'suscripciones',
+            'tarjeta', 'tarjetas', 'credito', 'creditos', 'deuda', 'deudas',
+            'mensual', 'mensuales', 'mes',
+        ];
+
+        $tokens = preg_split('/\s+/', $normalized, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $meaningful = array_values(array_filter(
+            $tokens,
+            fn (string $token): bool => ! in_array($token, $stopWords, true),
+        ));
+
+        return $meaningful !== [] ? $meaningful : $tokens;
+    }
+
+    private function onlyReferencesEntity(string $name, string $entityName): bool
+    {
+        $nameTokens = $this->meaningfulTokens($name);
+        $entityTokens = $this->meaningfulTokens($entityName);
+
+        if ($nameTokens === [] || $entityTokens === []) {
+            return false;
+        }
+
+        return array_values(array_diff($nameTokens, $entityTokens)) === [];
+    }
+
+    private function hasDebtHint(string $name): bool
+    {
+        $normalized = $this->normalizeContextName($name);
+
+        return (bool) preg_match(
+            '/\b(cuota|cuotas|pago|pagos|deuda|deudas|credito|creditos|prestamo|prestamos|minimo|minima|mensual|mensuales)\b/u',
+            $normalized,
+        );
+    }
+
+    private function hasCardExpenseHint(string $name): bool
+    {
+        $normalized = $this->normalizeContextName($name);
+
+        return (bool) preg_match(
+            '/\b(suscripcion|suscripciones|netflix|spotify|membresia|plan|servicio|servicios|compra|compras|streaming)\b/u',
+            $normalized,
+        );
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $items
+     * @return array<string, mixed>|null
+     */
+    private function findBestContextMatch(string $query, array $items): ?array
+    {
+        $best = null;
+        $bestScore = 0;
+
+        foreach ($items as $item) {
+            $score = $this->contextMatchScore($query, (string) ($item['name'] ?? ''));
+
+            if ($score > $bestScore) {
+                $best = $item;
+                $bestScore = $score;
+            }
+        }
+
+        return $bestScore > 0 ? $best : null;
+    }
+
+    private function contextMatchScore(string $query, string $known): int
+    {
+        $queryNormalized = $this->normalizeContextName($query);
+        $knownNormalized = $this->normalizeContextName($known);
+
+        if ($queryNormalized === '' || $knownNormalized === '') {
+            return 0;
+        }
+
+        if ($queryNormalized === $knownNormalized) {
+            return 100;
+        }
+
+        $queryPattern = '/(^|[^a-z0-9])'.preg_quote($queryNormalized, '/').'([^a-z0-9]|$)/u';
+        $knownPattern = '/(^|[^a-z0-9])'.preg_quote($knownNormalized, '/').'([^a-z0-9]|$)/u';
+
+        if (preg_match($knownPattern, $queryNormalized) === 1) {
+            return 80 + strlen($knownNormalized);
+        }
+
+        if (preg_match($queryPattern, $knownNormalized) === 1) {
+            return 80 + strlen($queryNormalized);
+        }
+
+        $queryTokens = $this->meaningfulTokens($query);
+        $knownTokens = $this->meaningfulTokens($known);
+        $overlap = array_values(array_intersect($queryTokens, $knownTokens));
+
+        if ($overlap === []) {
+            return 0;
+        }
+
+        return 50 + count($overlap) * 10 + max(array_map('strlen', $overlap));
+    }
+
+    /**
+     * @param  list<string>  $candidates
+     */
+    private function resolveContextName(string $wanted, array $candidates): string
+    {
+        $trimmed = trim($wanted);
+        if ($trimmed === '') {
+            return '';
+        }
+
+        $normalized = $this->normalizeContextName($trimmed);
+
+        foreach ($candidates as $candidate) {
+            if ($this->normalizeContextName($candidate) === $normalized) {
+                return $candidate;
+            }
+        }
+
+        $items = array_map(fn (string $name): array => ['name' => $name], $candidates);
+        $match = $this->findBestContextMatch($trimmed, $items);
+
+        return $match === null ? '' : (string) $match['name'];
+    }
+
+    /**
+     * @param  list<string>  $questions
+     */
+    private function pushQuestion(array &$questions, string $question): void
+    {
+        if (! in_array($question, $questions, true)) {
+            $questions[] = $question;
+        }
     }
 
     private function guideExtractPrompt(User $user, string $section, array $context): string
@@ -504,7 +997,7 @@ final class FinancialAdvisorAiService
             'expenses' => '{"fixed_expenses":[{"name":"","monthly_limit":0}],"no_fixed_expenses":false,"questions":["..."],"reply":""}',
             'debts' => '{"debts":[{"name":"","creditor_type":"bank|neobank|cooperative|family|informal","is_credit_card":false,"credit_limit":null,"current_balance":0,"interest_rate_ea":null,"min_payment":0,"emotional_stress_level":3,"keep_after_payoff":true,"is_flexible":false}],"no_debts":false,"questions":["..."],"reply":""}',
             'accounts' => '{"accounts":[{"name":"","type":"checking|savings|cash","balance":0}],"no_accounts":false,"questions":["..."],"reply":""}',
-            'payments' => '{"payments":[{"name":"","amount":0,"type":"expense|debt_payment","payment_method":"account|credit_card","account_name":"","card_name":"","debt_name":"","installments":1,"due_day":null,"paycheck":null}],"questions":["..."],"reply":""}',
+            'payments' => '{"payments":[{"name":"","amount":0,"type":"expense|debt_payment","payment_method":"account|credit_card","category_name":"","account_name":"","card_name":"","debt_name":"","installments":1,"due_day":null,"paycheck":null}],"questions":["..."],"reply":""}',
             default => '{}',
         };
 
@@ -527,7 +1020,7 @@ Reglas:
 - En "expenses": cada gasto con name y monthly_limit mensual; si dice que no tiene gastos fijos, "no_fixed_expenses": true y lista vacía. Cada monto mencionado es un gasto distinto: por ejemplo "40 mil la suscripción del VPS y 40 mil de OpenCode" produce dos filas con monthly_limit 40000.00 cada una. Si el usuario dice "cada uno 100 mil" para varios servicios, crea una fila por servicio con 100000.00.
 - En "debts": si dice que no tiene deudas, "no_debts": true. Cada deuda: name (entidad o persona), creditor_type (bank|neobank|cooperative|family|informal), is_credit_card true si menciona "tarjeta de crédito" o el producto es una tarjeta (Nu, Visa, Mastercard, Amex, tarjeta de tienda, etc.) o si menciona cupo disponible; si no es claro, pon false y agrega en "questions" la pregunta "¿X es una tarjeta de crédito?", credit_limit si menciona el cupo total (null si no), current_balance (saldo total), interest_rate_ea (tasa efectiva anual; null si no la conoce), min_payment (cuota mínima mensual; 0 si dice que no tiene cuota fija), emotional_stress_level 1 a 5 (3 si no es claro), keep_after_payoff true salvo que diga que quiere cancelar el producto, is_flexible false.
 - En "accounts": cada cuenta o efectivo con name, type (checking|savings|cash) y balance; si dice que no tiene dinero disponible, "no_accounts": true y una cuenta Efectivo cash 0.
-- En "payments": cada pago mensual o suscripción con name, amount, type ("debt_payment" si es la cuota de una deuda o crédito; "expense" si es recibo, servicio, arriendo, mercado, etc.), payment_method ("credit_card" si se paga con tarjeta; "account" si es cuenta o efectivo), account_name, card_name (nombre de la tarjeta del contexto), debt_name (nombre de la deuda del contexto), installments (número de cuotas si lo menciona, por defecto 1), due_day (día del mes si lo menciona, o null). Revisa income_cycle del contexto: si es "biweekly", cada pago debe llevar paycheck = 1 (primera quincena) o 2 (segunda quincena) según lo que diga el usuario ("con la primera", "con la otra quincena", "la tarjeta Nu paga las suscripciones", etc.); si no queda claro a cuál quincena pertenece un pago, deja paycheck en null y agrega en "questions" la pregunta "¿Con cuál quincena se paga <nombre>?". Si income_cycle es "monthly", paycheck debe ser null y no preguntes por quincenas.{$contextText}
+- En "payments": cada pago mensual o suscripción con name, amount, type ("debt_payment" si es la cuota de una deuda o crédito; "expense" si es recibo, servicio, arriendo, mercado, etc.), payment_method ("credit_card" si se paga con tarjeta; "account" si es cuenta o efectivo), account_name, card_name (nombre de la tarjeta del contexto), debt_name (nombre de la deuda del contexto), category_name (nombre exacto del gasto fijo del contexto si corresponde), installments (número de cuotas si lo menciona, por defecto 1), due_day (día del mes si lo menciona, o null). El contexto incluye fixed_expenses con su monthly_limit, debts con min_payment, current_balance e is_credit_card, y accounts/cards del usuario: usa SIEMPRE esos datos reales en vez de inventar nombres o montos de ejemplo. Si el pago corresponde a un gasto fijo del contexto, usa category_name = nombre exacto y amount = monthly_limit. Si es la cuota de una deuda del contexto, usa type "debt_payment", debt_name = nombre exacto y amount = min_payment (si min_payment es mayor a 0); si el usuario menciona solo el nombre de una deuda o tarjeta (por ejemplo "Nu"), trátalo como la cuota de esa deuda con su min_payment. Si es una suscripción o gasto pagado con tarjeta, usa payment_method "credit_card" y card_name = nombre exacto de la tarjeta del contexto. Si un pago no tiene monto conocido ni mencionado, deja amount en 0 y agrega en "questions" la pregunta "¿Cuánto pagas por <nombre>?"; nunca inventes montos como 50000 ni uses valores de ejemplo. Si falta cuenta, tarjeta o deuda, pregunta en "questions". Revisa income_cycle del contexto: si es "biweekly", cada pago debe llevar paycheck = 1 (primera quincena) o 2 (segunda quincena) según lo que diga el usuario ("con la primera", "con la otra quincena", "la tarjeta Nu paga las suscripciones", etc.); si no queda claro a cuál quincena pertenece un pago, deja paycheck en null y agrega en "questions" la pregunta "¿Con cuál quincena se paga <nombre>?". Si income_cycle es "monthly", paycheck debe ser null y no preguntes por quincenas.{$contextText}
 - "reply" es una frase corta en español que confirma lo entendido o pide revisar las preguntas; "questions" es una lista de preguntas concretas (vacía si no hay dudas).
 
 Devuelve SOLO un objeto JSON válido, sin texto adicional ni bloques de código, con esta forma exacta:

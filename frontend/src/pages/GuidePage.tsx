@@ -96,6 +96,7 @@ interface GuidePayment {
   amount: string
   type: 'expense' | 'debt_payment'
   payment_method: 'account' | 'credit_card'
+  category_name: string
   account_name: string
   card_name: string
   debt_name: string
@@ -141,6 +142,7 @@ interface ExtractedPayment {
   amount: string
   type: 'expense' | 'debt_payment'
   payment_method: 'account' | 'credit_card'
+  category_name?: string
   account_name: string
   card_name: string
   debt_name: string
@@ -228,6 +230,7 @@ function loadDraft(storageKey: string): GuideDraft {
         ? parsed.payments.map((payment) => ({
             ...payment,
             key: payment.key ?? makeKey(),
+            category_name: payment.category_name ?? '',
             paycheck: payment.paycheck === 1 || payment.paycheck === 2 ? payment.paycheck : null,
           }))
         : [],
@@ -267,6 +270,7 @@ function newPayment(accountName = ''): GuidePayment {
     amount: '',
     type: 'expense',
     payment_method: 'account',
+    category_name: '',
     account_name: accountName,
     card_name: '',
     debt_name: '',
@@ -326,6 +330,187 @@ function matchName(candidates: string[], wanted: string): string {
   return candidates.find((candidate) => candidate.trim().toLowerCase() === target) ?? wanted.trim()
 }
 
+
+const paymentStopWords = new Set([
+  'de', 'del', 'la', 'el', 'los', 'las', 'mi', 'mis', 'tu', 'tus',
+  'y', 'e', 'a', 'al', 'con', 'para', 'por', 'un', 'una',
+  'cuota', 'cuotas', 'pago', 'pagos', 'suscripcion', 'suscripciones',
+  'tarjeta', 'tarjetas', 'credito', 'creditos', 'deuda', 'deudas',
+  'mensual', 'mensuales', 'mes',
+])
+
+function normalizedLabel(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+}
+
+function meaningfulTokens(value: string): string[] {
+  const normalized = normalizedLabel(value)
+  if (normalized === '') return []
+  const tokens = normalized.split(/\s+/).filter(Boolean)
+  const meaningful = tokens.filter((token) => !paymentStopWords.has(token))
+  return meaningful.length > 0 ? meaningful : tokens
+}
+
+function contextMatchScore(query: string, known: string): number {
+  const queryNormalized = normalizedLabel(query)
+  const knownNormalized = normalizedLabel(known)
+  if (queryNormalized === '' || knownNormalized === '') return 0
+  if (queryNormalized === knownNormalized) return 100
+  const knownPattern = new RegExp(`(^|[^a-z0-9])${knownNormalized.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z0-9]|$)`)
+  const queryPattern = new RegExp(`(^|[^a-z0-9])${queryNormalized.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z0-9]|$)`)
+  if (queryPattern.test(knownNormalized)) return 80 + knownNormalized.length
+  if (knownPattern.test(queryNormalized)) return 80 + queryNormalized.length
+  const queryTokens = meaningfulTokens(query)
+  const knownTokens = meaningfulTokens(known)
+  const overlap = queryTokens.filter((token) => knownTokens.includes(token))
+  if (overlap.length === 0) return 0
+  return 50 + overlap.length * 10 + Math.max(...overlap.map((token) => token.length))
+}
+
+function findContextMatch<T extends { name: string }>(query: string, items: T[]): T | undefined {
+  let best: T | undefined
+  let bestScore = 0
+  for (const item of items) {
+    const score = contextMatchScore(query, item.name)
+    if (score > bestScore) {
+      best = item
+      bestScore = score
+    }
+  }
+  return bestScore > 0 ? best : undefined
+}
+
+function resolveKnownName(candidates: string[], wanted: string): string {
+  const trimmed = wanted.trim()
+  if (trimmed === '') return ''
+  const target = normalizedLabel(trimmed)
+  const exact = candidates.find((candidate) => normalizedLabel(candidate) === target)
+  if (exact) return exact
+  const fuzzy = findContextMatch(trimmed, candidates.map((name) => ({ name })))
+  return fuzzy?.name ?? ''
+}
+
+function onlyReferencesEntity(name: string, entityName: string): boolean {
+  const nameTokens = meaningfulTokens(name)
+  const entityTokens = meaningfulTokens(entityName)
+  if (nameTokens.length === 0 || entityTokens.length === 0) return false
+  return nameTokens.every((token) => entityTokens.includes(token))
+}
+
+function hasDebtHint(name: string): boolean {
+  return /\b(cuota|cuotas|pago|pagos|deuda|deudas|credito|creditos|prestamo|prestamos|minimo|minima|mensual|mensuales)\b/.test(
+    normalizedLabel(name),
+  )
+}
+
+function hasCardExpenseHint(name: string): boolean {
+  return /\b(suscripcion|suscripciones|netflix|spotify|membresia|plan|servicio|servicios|compra|compras|streaming)\b/.test(
+    normalizedLabel(name),
+  )
+}
+
+function positiveAmount(value: string | number | null | undefined): string {
+  const amount = Number(value)
+  return Number.isFinite(amount) && amount > 0 ? String(value) : ''
+}
+
+function linkPaymentToContext(
+  payment: GuidePayment,
+  draft: GuideDraft,
+  preferKnownAmount = false,
+): GuidePayment {
+  const name = payment.name.trim()
+  if (name === '') return payment
+
+  const expenses = draft.no_fixed_expenses ? [] : draft.expenses
+  const debts = draft.no_debts ? [] : draft.debts
+  const cards = debts.filter((debt) => debt.is_credit_card)
+  const accountNames = draft.accounts.map((account) => account.name.trim()).filter(Boolean)
+  const cardNames = cards.map((card) => card.name.trim()).filter(Boolean)
+
+  const expense = findContextMatch(name, expenses)
+  const debt = findContextMatch(`${name} ${payment.debt_name}`, debts)
+  const card = findContextMatch(`${name} ${payment.card_name}`, cards)
+  const cardEntity = card ?? (debt?.is_credit_card ? debt : undefined)
+  const nonCardDebt = debt && !debt.is_credit_card ? debt : undefined
+  const entity = nonCardDebt ?? cardEntity
+  const onlyEntity = entity ? onlyReferencesEntity(name, entity.name) : false
+
+  const debtHint = hasDebtHint(name)
+  const cardExpenseHint = hasCardExpenseHint(name)
+  const looksDebt = debtHint || (payment.type === 'debt_payment' && !cardExpenseHint)
+  const looksCardExpense =
+    cardExpenseHint || (payment.type === 'expense' && payment.payment_method === 'credit_card')
+
+  const currentAmount = positiveAmount(payment.amount)
+  const expenseAmount = expense ? positiveAmount(expense.monthly_limit) : ''
+  const amountFor = (known: string) =>
+    preferKnownAmount ? known || currentAmount : currentAmount || known
+
+  let next: GuidePayment = { ...payment }
+
+  if (nonCardDebt) {
+    const minPayment = positiveAmount(nonCardDebt.no_min_payment ? '' : nonCardDebt.min_payment)
+    next = {
+      ...next,
+      type: 'debt_payment',
+      payment_method: 'account',
+      debt_name: nonCardDebt.name.trim(),
+      card_name: '',
+      category_name: '',
+      amount: amountFor(minPayment),
+    }
+  } else if (cardEntity && !onlyEntity && !looksDebt && (looksCardExpense || Boolean(expense))) {
+    next = {
+      ...next,
+      type: 'expense',
+      payment_method: 'credit_card',
+      card_name: cardEntity.name.trim(),
+      debt_name: '',
+      account_name: '',
+      category_name: expense ? expense.name.trim() : next.category_name,
+      amount: amountFor(expenseAmount),
+    }
+  } else if (debt || cardEntity) {
+    const entityDebt = debt ?? cardEntity
+    const minPayment = positiveAmount(entityDebt?.no_min_payment ? '' : entityDebt?.min_payment)
+    next = {
+      ...next,
+      type: 'debt_payment',
+      payment_method: 'account',
+      debt_name: entityDebt?.name.trim() ?? '',
+      card_name: '',
+      category_name: '',
+      amount: amountFor(minPayment),
+    }
+  } else if (expense) {
+    next = {
+      ...next,
+      type: 'expense',
+      debt_name: '',
+      category_name: expense.name.trim(),
+      amount: amountFor(expenseAmount),
+    }
+  }
+
+  if (next.payment_method === 'account') {
+    next.card_name = ''
+    const resolved = resolveKnownName(accountNames, next.account_name)
+    next.account_name = resolved || (accountNames.length === 1 ? accountNames[0] : next.account_name)
+  } else {
+    next.account_name = ''
+    const resolved = resolveKnownName(cardNames, next.card_name)
+    next.card_name = resolved || (cardNames.length === 1 ? cardNames[0] : next.card_name)
+  }
+
+  return next
+}
+
 function buildProfile(draft: GuideDraft): AiProfile {
   return {
     occupation: draft.occupation.trim(),
@@ -372,6 +557,7 @@ function buildRecurringPayments(draft: GuideDraft, accountNames: string[], cardN
       type: payment.type,
       amount: payment.amount || '0',
       payment_method: isDebtPayment ? 'account' : payment.payment_method,
+      category_name: payment.category_name.trim(),
       account_name: isDebtPayment || payment.payment_method === 'account'
         ? matchName(accountNames, payment.account_name)
         : '',
@@ -801,36 +987,55 @@ export function GuidePage() {
         const incoming = Array.isArray(data.payments) ? data.payments : []
         if (incoming.length === 0) return current
         const accountNames = current.accounts.map((account) => account.name.trim()).filter(Boolean)
-        const cardNames = current.debts
-          .filter((debt) => debt.is_credit_card)
-          .map((debt) => debt.name.trim())
-          .filter(Boolean)
-        const debtNames = current.debts.map((debt) => debt.name.trim()).filter(Boolean)
+        const cardNames = current.no_debts
+          ? []
+          : current.debts
+              .filter((debt) => debt.is_credit_card)
+              .map((debt) => debt.name.trim())
+              .filter(Boolean)
+        const debtNames = current.no_debts
+          ? []
+          : current.debts.map((debt) => debt.name.trim()).filter(Boolean)
+        const expenseNames = current.no_fixed_expenses
+          ? []
+          : current.expenses.map((expense) => expense.name.trim()).filter(Boolean)
         const existing = new Map(
           current.payments.map((payment) => [payment.name.trim().toLowerCase(), payment]),
         )
 
         for (const payment of incoming) {
-          const key = payment.name.trim().toLowerCase()
+          const name = payment.name.trim()
+          if (name === '') continue
+          const key = name.toLowerCase()
+          const previous = existing.get(key)
           const type = payment.type === 'debt_payment' ? 'debt_payment' : 'expense'
-          const method = type === 'debt_payment' ? 'account' : payment.payment_method
-          const mapped: GuidePayment = {
-            key: existing.get(key)?.key ?? makeKey(),
-            name: payment.name.trim(),
-            amount: payment.amount,
+          const method =
+            type === 'debt_payment'
+              ? 'account'
+              : payment.payment_method === 'credit_card'
+                ? 'credit_card'
+                : 'account'
+
+          let mapped: GuidePayment = {
+            key: previous?.key ?? makeKey(),
+            name,
+            amount: positiveAmount(payment.amount),
             type,
             payment_method: method,
+            category_name: payment.category_name?.trim()
+              ? resolveKnownName(expenseNames, payment.category_name)
+              : '',
             account_name:
               method === 'account'
-                ? matchName(accountNames, payment.account_name || accountNames[0] || '')
+                ? resolveKnownName(accountNames, payment.account_name || previous?.account_name || '')
                 : '',
             card_name:
               method === 'credit_card'
-                ? matchName(cardNames, payment.card_name || cardNames[0] || '')
+                ? resolveKnownName(cardNames, payment.card_name)
                 : '',
             debt_name:
               type === 'debt_payment'
-                ? matchName(debtNames, payment.debt_name || debtNames[0] || '')
+                ? resolveKnownName(debtNames, payment.debt_name)
                 : '',
             installments: Math.max(1, Math.min(60, payment.installments || 1)),
             due_day: payment.due_day ? String(payment.due_day) : '',
@@ -838,9 +1043,11 @@ export function GuidePage() {
               current.income_cycle === 'biweekly'
                 ? payment.paycheck === 1 || payment.paycheck === 2
                   ? payment.paycheck
-                  : (existing.get(key)?.paycheck ?? null)
+                  : (previous?.paycheck ?? null)
                 : null,
           }
+
+          mapped = linkPaymentToContext(mapped, current, true)
           existing.set(key, mapped)
         }
 
@@ -1913,15 +2120,47 @@ export function GuidePage() {
                 </div>
               </div>
 
+              <p className="rounded-lg border border-line bg-paper/60 px-3.5 py-2.5 text-xs leading-5 text-muted">
+                {t('If you name a payment that matches one of your expenses or debts, it will be linked automatically with its registered data and amount.')}
+              </p>
+
               <AiAssistBox
                 section="payments"
                 placeholder={t(
                   'Example: I pay water, electricity and internet, 100,000 each from my account; the music subscription is 45,000 on the Nu card in 1 installment; and the car loan payment is 800,000.',
                 )}
                 context={{
-                  accounts: accountNames,
-                  cards: cardNames,
-                  debts: allDebtNames,
+                  accounts: draft.accounts.map((account) => ({
+                    name: account.name.trim(),
+                    type: account.type,
+                    balance: account.balance || '0',
+                  })),
+                  cards: cardDebts.map((debt) => ({
+                    name: debt.name.trim(),
+                    credit_limit: debt.is_credit_card && debt.credit_limit ? debt.credit_limit : null,
+                    current_balance: debt.current_balance || '0',
+                    min_payment: debt.no_min_payment ? '0' : debt.min_payment || '0',
+                  })),
+                  debts: draft.no_debts
+                    ? []
+                    : draft.debts.map((debt) => ({
+                        name: debt.name.trim(),
+                        is_credit_card: debt.is_credit_card,
+                        credit_limit:
+                          debt.is_credit_card && debt.credit_limit ? debt.credit_limit : null,
+                        current_balance: debt.current_balance || '0',
+                        interest_rate_ea: debt.interest_unknown
+                          ? '0'
+                          : debt.interest_rate_ea || '0',
+                        min_payment: debt.no_min_payment ? '0' : debt.min_payment || '0',
+                        no_min_payment: debt.no_min_payment,
+                      })),
+                  fixed_expenses: draft.no_fixed_expenses
+                    ? []
+                    : draft.expenses.map((expense) => ({
+                        name: expense.name.trim(),
+                        monthly_limit: expense.monthly_limit || '0',
+                      })),
                   income_cycle: draft.income_cycle,
                   payday_first: draft.income_cycle === 'biweekly' ? firstPayday : null,
                   payday_second: draft.income_cycle === 'biweekly' ? secondPayday : null,
@@ -1931,6 +2170,7 @@ export function GuidePage() {
                     amount: payment.amount,
                     type: payment.type,
                     payment_method: payment.payment_method,
+                    category_name: payment.category_name,
                     account_name: payment.account_name,
                     card_name: payment.card_name,
                     debt_name: payment.debt_name,
@@ -2024,6 +2264,14 @@ export function GuidePage() {
                                 ...current,
                                 payments: current.payments.map((item, position) =>
                                   position === index ? { ...item, name: event.target.value } : item,
+                                ),
+                              }))
+                            }
+                            onBlur={() =>
+                              mutateDraft((current) => ({
+                                ...current,
+                                payments: current.payments.map((item, position) =>
+                                  position === index ? linkPaymentToContext(item, current) : item,
                                 ),
                               }))
                             }
@@ -2196,6 +2444,28 @@ export function GuidePage() {
                           </>
                         )}
                       </div>
+
+                      {payment.category_name ||
+                      (payment.type === 'debt_payment' && payment.debt_name) ||
+                      (payment.payment_method === 'credit_card' && payment.card_name) ? (
+                        <div className="mt-3 flex flex-wrap items-center gap-2">
+                          {payment.category_name ? (
+                            <Badge tone="success">
+                              {t('Linked to expense: {name}', { name: payment.category_name })}
+                            </Badge>
+                          ) : null}
+                          {payment.type === 'debt_payment' && payment.debt_name ? (
+                            <Badge tone="accent">
+                              {t('Linked to debt: {name}', { name: payment.debt_name })}
+                            </Badge>
+                          ) : null}
+                          {payment.payment_method === 'credit_card' && payment.card_name ? (
+                            <Badge tone="brand">
+                              {t('Charged to card: {name}', { name: payment.card_name })}
+                            </Badge>
+                          ) : null}
+                        </div>
+                      ) : null}
 
                       <div className="mt-3 flex flex-wrap items-end justify-between gap-3">
                         <div className="flex flex-wrap items-end gap-3">

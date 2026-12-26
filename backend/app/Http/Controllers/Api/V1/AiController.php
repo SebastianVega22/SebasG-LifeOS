@@ -380,6 +380,18 @@ class AiController extends Controller
                     $accountId = $account->id;
                 }
 
+                $categoryId = null;
+
+                if (isset($template['category_id']) && is_numeric($template['category_id'])) {
+                    $categoryId = $user->budgetCategories()->whereKey((int) $template['category_id'])->value('id');
+                }
+
+                $categoryName = trim((string) ($template['category_name'] ?? ''));
+
+                if ($categoryId === null && $categoryName !== '') {
+                    $categoryId = $user->budgetCategories()->where('name', $categoryName)->value('id');
+                }
+
                 $paycheck = null;
 
                 if ($incomeCycle === 'biweekly') {
@@ -397,7 +409,7 @@ class AiController extends Controller
                     [
                         'type' => $type,
                         'amount' => Money::normalize($template['amount']),
-                        'category_id' => $template['category_id'] ?? null,
+                        'category_id' => $categoryId,
                         'day_of_month' => $template['day_of_month'] ?? $template['due_day'] ?? null,
                         'paycheck' => $paycheck,
                         'payment_method' => $method,
@@ -486,6 +498,7 @@ class AiController extends Controller
             'recurring_payments.*.due_day' => ['sometimes', 'nullable', 'integer', 'between:1,31'],
             'recurring_payments.*.paycheck' => ['sometimes', 'nullable', 'integer', 'in:1,2'],
             'recurring_payments.*.payment_method' => ['sometimes', 'in:account,credit_card'],
+            'recurring_payments.*.category_name' => ['sometimes', 'nullable', 'string', 'max:255'],
             'recurring_payments.*.account_name' => ['sometimes', 'nullable', 'string', 'max:255'],
             'recurring_payments.*.card_name' => ['sometimes', 'nullable', 'string', 'max:255'],
             'recurring_payments.*.debt_name' => ['sometimes', 'nullable', 'string', 'max:255'],

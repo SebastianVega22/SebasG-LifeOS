@@ -193,6 +193,10 @@ const guide = {
     "Biweekly · paydays {first} and {second}": "Quincenal · pagos los días {first} y {second}",
     "Select the paycheck for \"{name}\".": "Selecciona la quincena para \"{name}\".",
     "Paydays must be between 1 and 31.": "Los días de pago deben estar entre 1 y 31.",
+    "If you name a payment that matches one of your expenses or debts, it will be linked automatically with its registered data and amount.": "Si mencionas el nombre de un pago que coincide con uno de tus gastos o deudas, se vinculará automáticamente con su monto y datos ya registrados.",
+    "Linked to expense: {name}": "Vinculado al gasto: {name}",
+    "Linked to debt: {name}": "Vinculado a la deuda: {name}",
+    "Charged to card: {name}": "Pagado con la tarjeta: {name}",
   },
   pt: {
     "(card)": "(cartão)",
@@ -388,6 +392,10 @@ const guide = {
     "Biweekly · paydays {first} and {second}": "Quinzenal · pagamentos nos dias {first} e {second}",
     "Select the paycheck for \"{name}\".": "Selecione a quinzena para \"{name}\".",
     "Paydays must be between 1 and 31.": "Os dias de pagamento devem estar entre 1 e 31.",
+    "If you name a payment that matches one of your expenses or debts, it will be linked automatically with its registered data and amount.": "Se você mencionar o nome de um pagamento que coincide com uma de suas despesas ou dívidas, ele será vinculado automaticamente aos dados e ao valor já registrados.",
+    "Linked to expense: {name}": "Vinculado à despesa: {name}",
+    "Linked to debt: {name}": "Vinculado à dívida: {name}",
+    "Charged to card: {name}": "Pago com o cartão: {name}",
   },
 }
 

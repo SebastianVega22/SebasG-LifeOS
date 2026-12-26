@@ -213,6 +213,7 @@ Cada inversión devuelve valor actual, rendimiento anual estimado, proyección a
 - Si ya hay cargo e ingreso pero no se ha hablado de primas, pregunta obligatoriamente si recibe prima, bonificación o ingreso extraordinario.
 - En el primer paso se elige **Mensual** o **Quincenal** con días de pago editables (por defecto 15 y 30); la IA también detecta frases como “me pagan quincenal los 15 y 30”.
 - En **Pagos mensuales**, si es quincenal, cada pago exige **Primera** o **Segunda quincena**, la IA asigna según el contexto y se muestra el total por quincena y el estimado restante. Si es mensual no se pide quincena y se revisan los pagos del mes.
+- Si mencionas el nombre de un gasto fijo o deuda ya registrados (por ejemplo “Nu” o “Arriendo”), el pago se vincula automáticamente con el nombre exacto, su monto registrado (`monthly_limit` o `min_payment`) y su categoría. Si falta un monto, la Guía pregunta y nunca inventa valores de ejemplo.
 - Enlaces / secciones: Income, Monthly expenses, Debts, Available money, Monthly payments, Review and method.
 
 ### Recomendaciones dinámicas

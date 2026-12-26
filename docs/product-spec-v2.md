@@ -223,6 +223,7 @@ Cada inversión devuelve rendimiento anual estimado, valor actual, ganancia no r
 * En la sección de ingresos detecta primas, bonificaciones o "mitad del salario en junio y diciembre": calcula la mitad del salario mensual y la registra como ingreso extraordinario/prima.
 * Si ya hay cargo e ingreso mensual pero no se ha mencionado prima o bono, la Guía pregunta obligatoriamente si recibe prima, bonificación o ingreso extraordinario.
 * En el primer paso se elige si el pago es **mensual** o **quincenal**; si es quincenal se editan los dos días de pago (por defecto 15 y 30). La IA también detecta "me pagan quincenal los 15 y 30".
+* En **Pagos mensuales**, los pagos mencionados se vinculan automáticamente con los gastos fijos, deudas y tarjetas de los pasos anteriores usando el nombre exacto, el monto registrado (`monthly_limit` o `min_payment`) y la categoría del gasto. Nunca rellena montos de ejemplo; si falta un dato, pregunta.
 
 ### 8.7 Pagos por quincena
 
@@ -231,8 +232,9 @@ Cada inversión devuelve rendimiento anual estimado, valor actual, ganancia no r
 * La Guía carga la frecuencia desde el paso de ingresos, presenta el resumen de pagos por quincena con totales y estimado restante, y obliga a asignar una quincena a cada pago antes de continuar. La IA de la sección de pagos recibe `income_cycle`, `paydays`, ingreso mensual y los pagos existentes; asigna quincenas según lo que diga el usuario y pregunta por las que falten.
 * En **Finanzas → Chequeo mensual**, los pagos recurrentes se agrupan por quincena con su total, se muestra una alerta si hay pagos sin asignar y el formulario de alta exige la quincena en modo quincenal. Cada pago permite reasignar su quincena con `PATCH /finance/recurring-payments/{id}`.
 * El asistente IA del dashboard exige o actualiza `paycheck` al crear o editar pagos recurrentes en modo quincenal y lo ignora en modo mensual.
+* La Guía envía a **Pagos mensuales** el contexto completo de gastos fijos (`monthly_limit`), deudas (`is_credit_card`, saldos, cupo, `min_payment`), cuentas y tarjetas. El backend y la UI vinculan los pagos mencionados con esos datos reales, usan el monto registrado en lugar de valores de ejemplo, guardan `category_id` del gasto fijo y preguntan si falta un monto o vínculo.
 * Las recomendaciones avisan cuando los pagos asignados a una quincena superan el estimado de ese pago (`paycheck_pressure`).
 
 ### 8.8 Pruebas
 
-La suite backend cubre, entre otros: aislamiento del asistente por usuario, bloqueo de acciones administrativas, cuenta obligatoria en movimientos, ingresos vs actualización de saldo, estado automático de deudas, recomendaciones dinámicas (incluida sobrecarga por quincena), cálculos CDT/acciones/ETF, privacidad de inversiones, contexto y primas de la Guía, validación y persistencia de pagos quincenales y todos los módulos financieros, de calendario y recompensas existentes.
+La suite backend cubre, entre otros: aislamiento del asistente por usuario, bloqueo de acciones administrativas, cuenta obligatoria en movimientos, ingresos vs actualización de saldo, estado automático de deudas, recomendaciones dinámicas (incluida sobrecarga por quincena), cálculos CDT/acciones/ETF, privacidad de inversiones, contexto y primas de la Guía, vinculación de pagos con gastos y deudas registrados, validación y persistencia de pagos quincenales y todos los módulos financieros, de calendario y recompensas existentes.
