@@ -10,7 +10,10 @@ use App\Http\Controllers\Api\V1\MonthlyPaymentController;
 use App\Http\Controllers\Api\V1\RewardsController;
 use App\Http\Controllers\Api\V1\ScheduleController;
 use App\Http\Controllers\Api\V1\SettingsController;
+use App\Http\Controllers\Api\V1\TireLogController;
 use App\Http\Controllers\Api\V1\VehicleController;
+use App\Http\Controllers\Api\V1\VehicleDocumentController;
+use App\Http\Controllers\Api\V1\VehicleNotificationController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function (): void {
@@ -98,6 +101,23 @@ Route::prefix('v1')->group(function (): void {
             Route::post('/{vehicleId}/maintenance-rules', [MaintenanceRuleController::class, 'store']);
             Route::patch('/{vehicleId}/maintenance-rules/{ruleId}', [MaintenanceRuleController::class, 'update']);
             Route::delete('/{vehicleId}/maintenance-rules/{ruleId}', [MaintenanceRuleController::class, 'destroy']);
+
+            Route::get('/{vehicleId}/documents', [VehicleDocumentController::class, 'index']);
+            Route::post('/{vehicleId}/documents', [VehicleDocumentController::class, 'store']);
+            Route::patch('/{vehicleId}/documents/{documentId}', [VehicleDocumentController::class, 'update']);
+            Route::delete('/{vehicleId}/documents/{documentId}', [VehicleDocumentController::class, 'destroy']);
+            Route::get('/{vehicleId}/documents/{documentId}/file', [VehicleDocumentController::class, 'download']);
+
+            Route::get('/{vehicleId}/tire-logs', [TireLogController::class, 'index']);
+            Route::post('/{vehicleId}/tire-logs', [TireLogController::class, 'store']);
+            Route::patch('/{vehicleId}/tire-logs/{tireLogId}', [TireLogController::class, 'update']);
+            Route::delete('/{vehicleId}/tire-logs/{tireLogId}', [TireLogController::class, 'destroy']);
+        });
+
+        Route::prefix('notifications')->group(function (): void {
+            Route::get('/', [VehicleNotificationController::class, 'index']);
+            Route::post('/read-all', [VehicleNotificationController::class, 'markAllRead']);
+            Route::post('/{notificationId}/read', [VehicleNotificationController::class, 'markRead']);
         });
     });
 });

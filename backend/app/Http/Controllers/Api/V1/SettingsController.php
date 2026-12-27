@@ -54,6 +54,14 @@ class SettingsController extends Controller
             'vehicle.maintenance_types.*' => ['in:preventive,corrective'],
             'vehicle.maintenance_categories' => ['sometimes', 'array', 'min:1'],
             'vehicle.maintenance_categories.*' => ['string', 'max:50'],
+            'vehicle.document_types' => ['sometimes', 'array', 'min:1'],
+            'vehicle.document_types.*' => ['string', 'max:30'],
+            'vehicle.document_warning_days' => ['sometimes', 'array', 'min:1'],
+            'vehicle.document_warning_days.*' => ['integer', 'between:0,365'],
+            'vehicle.odometer_reminder_days' => ['sometimes', 'integer', 'between:1,90'],
+            'vehicle.tire_rotation_km' => ['sometimes', 'integer', 'between:100,200000'],
+            'vehicle.tire_actions' => ['sometimes', 'array', 'min:1'],
+            'vehicle.tire_actions.*' => ['in:purchase,rotation,alignment,balancing'],
         ]);
 
         $user = $request->user();

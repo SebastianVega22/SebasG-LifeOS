@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { api, getErrorMessage } from '../lib/api'
-import { formatDate, formatMoney, isoDate } from '../lib/format'
+import { formatDate, formatDateTime, formatMoney, isoDate } from '../lib/format'
 import {
   errorClass,
   helperClass,
@@ -18,15 +18,19 @@ import type {
   MaintenanceItem,
   MaintenanceLog,
   MaintenanceRuleStatus,
+  TireLog,
+  TireStatus,
   UserSettings,
   Vehicle,
+  VehicleDocument,
+  VehicleNotification,
   VehicleOverview,
   VehicleSettings,
   VolumeUnit,
 } from '../lib/types'
 import { Badge, EmptyState, ErrorNote, PageHeader, Section, Stat } from '../components/ui'
 
-type Tab = 'overview' | 'fuel' | 'maintenance' | 'rules'
+type Tab = 'overview' | 'fuel' | 'maintenance' | 'rules' | 'documents' | 'tires'
 type Notify = (tone: 'error' | 'success', text: string) => void
 
 const fallbackVehicleSettings: VehicleSettings = {
@@ -47,6 +51,11 @@ const fallbackVehicleSettings: VehicleSettings = {
     'bodywork',
     'other',
   ],
+  document_types: ['soat', 'rtm', 'tax', 'insurance', 'extinguisher'],
+  document_warning_days: [30, 15, 7],
+  odometer_reminder_days: 15,
+  tire_rotation_km: 10000,
+  tire_actions: ['purchase', 'rotation', 'alignment', 'balancing'],
 }
 
 const categoryLabels: Record<string, string> = {
@@ -79,6 +88,21 @@ const maintenanceTypeLabels: Record<string, string> = {
   corrective: 'Correctivo',
 }
 
+const documentTypeLabels: Record<string, string> = {
+  soat: 'SOAT',
+  rtm: 'RTM',
+  tax: 'Impuesto vehicular',
+  insurance: 'Póliza todo riesgo',
+  extinguisher: 'Extintor / kit de carretera',
+}
+
+const tireActionLabels: Record<string, string> = {
+  purchase: 'Compra',
+  rotation: 'Rotación',
+  alignment: 'Alineación',
+  balancing: 'Balanceo',
+}
+
 const statusLabels: Record<MaintenanceRuleStatus['status'], string> = {
   ok: 'Al día',
   near: 'Próximo',
@@ -96,6 +120,8 @@ const tabs: { id: Tab; label: string }[] = [
   { id: 'fuel', label: 'Tanqueadas' },
   { id: 'maintenance', label: 'Mantenimiento' },
   { id: 'rules', label: 'Plan y semáforo' },
+  { id: 'documents', label: 'Bóveda legal' },
+  { id: 'tires', label: 'Llantas' },
 ]
 
 function labelFor(labels: Record<string, string>, value: string | null): string {
@@ -143,6 +169,25 @@ async function fetchRules(vehicleId: number): Promise<MaintenanceRuleStatus[]> {
   const response = await api.get<{ data: MaintenanceRuleStatus[] }>(
     `/vehicles/${vehicleId}/maintenance-rules`,
   )
+  return response.data.data
+}
+
+async function fetchDocuments(vehicleId: number): Promise<VehicleDocument[]> {
+  const response = await api.get<{ data: VehicleDocument[] }>(`/vehicles/${vehicleId}/documents`)
+  return response.data.data
+}
+
+async function fetchTireLogs(vehicleId: number): Promise<{ logs: TireLog[]; status: TireStatus }> {
+  const response = await api.get<{ data: { logs: TireLog[]; status: TireStatus } }>(
+    `/vehicles/${vehicleId}/tire-logs`,
+  )
+  return response.data.data
+}
+
+async function fetchNotifications(vehicleId: number): Promise<VehicleNotification[]> {
+  const response = await api.get<{ data: VehicleNotification[] }>('/notifications', {
+    params: { vehicle_id: vehicleId },
+  })
   return response.data.data
 }
 
@@ -307,6 +352,26 @@ export function VehiclesPage() {
             <RulesTab
               vehicleId={selected.id}
               settings={vehicleSettings}
+              notify={notify}
+              onChanged={invalidateVehicles}
+            />
+          )}
+
+          {tab === 'documents' && (
+            <DocumentsTab
+              vehicleId={selected.id}
+              settings={vehicleSettings}
+              currency={currency}
+              notify={notify}
+              onChanged={invalidateVehicles}
+            />
+          )}
+
+          {tab === 'tires' && (
+            <TiresTab
+              vehicleId={selected.id}
+              settings={vehicleSettings}
+              currency={currency}
               notify={notify}
               onChanged={invalidateVehicles}
             />
@@ -526,6 +591,20 @@ function OverviewTab({
     queryKey: ['vehicles', vehicleId, 'overview'],
     queryFn: () => fetchOverview(vehicleId),
   })
+  const notificationsQuery = useQuery({
+    queryKey: ['vehicles', vehicleId, 'notifications'],
+    queryFn: () => fetchNotifications(vehicleId),
+  })
+
+  const markNotificationRead = useMutation({
+    mutationFn: async (notificationId: string) => {
+      await api.post(`/notifications/${notificationId}/read`)
+    },
+    onSuccess: () => {
+      notificationsQuery.refetch()
+    },
+    onError: (error) => notify('error', getErrorMessage(error)),
+  })
 
   const correctOdometer = useMutation({
     mutationFn: async (payload: { odometer: string; reason: string | null }) => {
@@ -557,6 +636,7 @@ function OverviewTab({
 
   const { vehicle, fuel_metrics: metrics, maintenance_rules: rules, summary } = overviewQuery.data
   const unit = metrics.efficiency_unit
+  const notifications = notificationsQuery.data ?? []
 
   return (
     <div className="space-y-6">
@@ -602,6 +682,61 @@ function OverviewTab({
           tone={summary.overdue_count > 0 ? 'danger' : summary.alerts_count > 0 ? 'accent' : 'neutral'}
         />
       </div>
+
+      <Section
+        title="Avisos del vehículo"
+        description="Alertas generadas por el escáner diario: vencimientos legales, mantenimiento, consumo, llantas y odómetro. Telegram y correo quedan pendientes de conectar."
+      >
+        {notifications.length === 0 ? (
+          <p className={helperClass}>
+            Sin avisos por ahora. El escáner corre a diario a las 8:00 a.m. y también puedes
+            ejecutarlo con <code>php artisan vehicles:scan-alerts</code>.
+          </p>
+        ) : (
+          <ul className="space-y-2">
+            {notifications.slice(0, 8).map((notification) => (
+              <li
+                key={notification.id}
+                className="flex flex-col gap-2 rounded-lg border border-line p-3 sm:flex-row sm:items-start sm:justify-between"
+              >
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge
+                      tone={
+                        notification.severity === 'danger'
+                          ? 'danger'
+                          : notification.severity === 'warning'
+                            ? 'accent'
+                            : 'neutral'
+                      }
+                    >
+                      {notification.type ?? 'Aviso'}
+                    </Badge>
+                    <p className="text-sm font-semibold text-ink">{notification.title}</p>
+                  </div>
+                  <p className="mt-1 text-sm text-ink-soft">{notification.message}</p>
+                  {notification.created_at ? (
+                    <p className="mt-1 text-xs text-muted">
+                      {formatDateTime(notification.created_at)}
+                    </p>
+                  ) : null}
+                </div>
+                {notification.read_at === null ? (
+                  <button
+                    type="button"
+                    className="shrink-0 text-xs font-medium text-brand hover:underline"
+                    onClick={() => markNotificationRead.mutate(notification.id)}
+                  >
+                    Marcar leído
+                  </button>
+                ) : (
+                  <Badge>Leído</Badge>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
 
       <Section
         title="Semáforo de mantenimiento"
@@ -1602,6 +1737,485 @@ function RulesTab({
               </li>
             ))}
           </ul>
+        )}
+      </Section>
+    </div>
+  )
+}
+
+function DocumentsTab({
+  vehicleId,
+  settings,
+  currency,
+  notify,
+  onChanged,
+}: {
+  vehicleId: number
+  settings: VehicleSettings
+  currency: string
+  notify: Notify
+  onChanged: () => void
+}) {
+  const documentsQuery = useQuery({
+    queryKey: ['vehicles', vehicleId, 'documents'],
+    queryFn: () => fetchDocuments(vehicleId),
+  })
+
+  const createDocument = useMutation({
+    mutationFn: async (payload: FormData) => {
+      await api.post(`/vehicles/${vehicleId}/documents`, payload, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      })
+    },
+    onSuccess: () => {
+      notify('success', 'Documento guardado en la bóveda legal.')
+      onChanged()
+    },
+    onError: (error) => notify('error', getErrorMessage(error)),
+  })
+
+  const deleteDocument = useMutation({
+    mutationFn: async (documentId: number) => {
+      await api.delete(`/vehicles/${vehicleId}/documents/${documentId}`)
+    },
+    onSuccess: () => {
+      notify('success', 'Documento eliminado.')
+      onChanged()
+    },
+    onError: (error) => notify('error', getErrorMessage(error)),
+  })
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const formElement = event.currentTarget
+    const form = new FormData(formElement)
+    const payload = new FormData()
+    payload.append('type', String(form.get('type') ?? 'soat'))
+    payload.append('expiry_date', String(form.get('expiry_date') ?? ''))
+    const issueDate = String(form.get('issue_date') ?? '').trim()
+    if (issueDate !== '') payload.append('issue_date', issueDate)
+    payload.append('cost', String(form.get('cost') ?? '0'))
+    const notes = String(form.get('notes') ?? '').trim()
+    if (notes !== '') payload.append('notes', notes)
+    const file = form.get('file')
+    if (file instanceof File && file.size > 0) {
+      payload.append('file', file)
+    }
+
+    createDocument.mutate(payload, { onSuccess: () => formElement.reset() })
+  }
+
+  if (documentsQuery.isLoading) return <p className="text-sm text-muted">Cargando documentos…</p>
+  if (documentsQuery.isError || !documentsQuery.data) {
+    return <ErrorNote message={getErrorMessage(documentsQuery.error)} />
+  }
+
+  const documents = documentsQuery.data
+
+  return (
+    <div className="space-y-6">
+      <Section
+        title="Bóveda legal y kit de carretera"
+        description={`SOAT, RTM, impuesto, póliza y extintor con alertas a ${settings.document_warning_days.join(', ')} días y el día del vencimiento. Guarda PDF o imagen (máx. 10 MB).`}
+      >
+        <form onSubmit={handleSubmit} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div>
+            <label className={labelClass} htmlFor="doc-type">
+              Tipo de documento
+            </label>
+            <select id="doc-type" name="type" className={inputClass}>
+              {settings.document_types.map((type) => (
+                <option key={type} value={type}>
+                  {labelFor(documentTypeLabels, type)}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className={labelClass} htmlFor="doc-issue-date">
+              Fecha de expedición
+            </label>
+            <input id="doc-issue-date" name="issue_date" type="date" className={inputClass} />
+          </div>
+          <div>
+            <label className={labelClass} htmlFor="doc-expiry-date">
+              Fecha de vencimiento
+            </label>
+            <input id="doc-expiry-date" name="expiry_date" type="date" required className={inputClass} />
+          </div>
+          <div>
+            <label className={labelClass} htmlFor="doc-cost">
+              Costo
+            </label>
+            <input
+              id="doc-cost"
+              name="cost"
+              type="number"
+              min={0}
+              step="0.01"
+              defaultValue={0}
+              className={inputClass}
+            />
+          </div>
+          <div>
+            <label className={labelClass} htmlFor="doc-file">
+              Archivo (PDF o imagen)
+            </label>
+            <input
+              id="doc-file"
+              name="file"
+              type="file"
+              accept="application/pdf,image/jpeg,image/png"
+              className={inputClass}
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <label className={labelClass} htmlFor="doc-notes">
+              Observaciones
+            </label>
+            <input id="doc-notes" name="notes" className={inputClass} />
+          </div>
+          <div className="flex items-end">
+            <button type="submit" disabled={createDocument.isPending} className={primaryButtonClass}>
+              {createDocument.isPending ? 'Guardando…' : 'Guardar documento'}
+            </button>
+          </div>
+        </form>
+      </Section>
+
+      <Section title="Documentos registrados" description={`${documents.length} documento(s)`}>
+        {documents.length === 0 ? (
+          <EmptyState
+            title="Sin documentos"
+            description="Carga tu SOAT, RTM, impuesto vehicular, póliza y extintor para recibir avisos antes de que venzan."
+          />
+        ) : (
+          <ul className="grid gap-3 md:grid-cols-2">
+            {documents.map((document) => (
+              <li key={document.id} className="rounded-lg border border-line p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="font-semibold text-ink">
+                      {labelFor(documentTypeLabels, document.type)}
+                    </p>
+                    <p className="mt-0.5 text-xs text-muted">
+                      Vence {formatDate(document.expiry_date)} ·{' '}
+                      {document.days_remaining < 0
+                        ? `vencido hace ${Math.abs(document.days_remaining)} día(s)`
+                        : `faltan ${document.days_remaining} día(s)`}
+                    </p>
+                  </div>
+                  <Badge
+                    tone={
+                      document.status === 'expired'
+                        ? 'danger'
+                        : document.status === 'due'
+                          ? 'accent'
+                          : 'success'
+                    }
+                  >
+                    {document.status === 'expired'
+                      ? 'Vencido'
+                      : document.status === 'due'
+                        ? 'Próximo'
+                        : 'Al día'}
+                  </Badge>
+                </div>
+                <dl className="mt-3 grid grid-cols-2 gap-2 text-xs text-muted">
+                  <div>
+                    <dt>Costo</dt>
+                    <dd className="font-medium text-ink">{formatMoney(document.cost, currency)}</dd>
+                  </div>
+                  <div>
+                    <dt>Expedido</dt>
+                    <dd className="font-medium text-ink">
+                      {document.issue_date ? formatDate(document.issue_date) : '—'}
+                    </dd>
+                  </div>
+                </dl>
+                {document.notes ? <p className="mt-2 text-sm text-ink-soft">{document.notes}</p> : null}
+                <div className="mt-3 flex items-center justify-between gap-2">
+                  {document.has_file ? (
+                    <a
+                      href={`/api/v1/vehicles/${vehicleId}/documents/${document.id}/file`}
+                      className="text-xs font-medium text-brand hover:underline"
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Ver {document.file_name ?? 'archivo'}
+                    </a>
+                  ) : (
+                    <span className="text-xs text-muted">Sin archivo adjunto</span>
+                  )}
+                  <button
+                    type="button"
+                    className="text-xs font-medium text-danger hover:underline"
+                    onClick={() => deleteDocument.mutate(document.id)}
+                  >
+                    Eliminar
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
+    </div>
+  )
+}
+
+function TiresTab({
+  vehicleId,
+  settings,
+  currency,
+  notify,
+  onChanged,
+}: {
+  vehicleId: number
+  settings: VehicleSettings
+  currency: string
+  notify: Notify
+  onChanged: () => void
+}) {
+  const tiresQuery = useQuery({
+    queryKey: ['vehicles', vehicleId, 'tire-logs'],
+    queryFn: () => fetchTireLogs(vehicleId),
+  })
+
+  const createTireLog = useMutation({
+    mutationFn: async (payload: Record<string, unknown>) => {
+      await api.post(`/vehicles/${vehicleId}/tire-logs`, payload)
+    },
+    onSuccess: () => {
+      notify('success', 'Registro de llantas guardado.')
+      onChanged()
+    },
+    onError: (error) => notify('error', getErrorMessage(error)),
+  })
+
+  const deleteTireLog = useMutation({
+    mutationFn: async (tireLogId: number) => {
+      await api.delete(`/vehicles/${vehicleId}/tire-logs/${tireLogId}`)
+    },
+    onSuccess: () => {
+      notify('success', 'Registro eliminado.')
+      onChanged()
+    },
+    onError: (error) => notify('error', getErrorMessage(error)),
+  })
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const formElement = event.currentTarget
+    const form = new FormData(formElement)
+    const nullable = (key: string): string | null => {
+      const value = String(form.get(key) ?? '').trim()
+      return value === '' ? null : value
+    }
+
+    createTireLog.mutate(
+      {
+        action: String(form.get('action') ?? 'purchase'),
+        date: String(form.get('date') ?? ''),
+        odometer: String(form.get('odometer') ?? ''),
+        brand: nullable('brand'),
+        reference: nullable('reference'),
+        size: nullable('size'),
+        cost: String(form.get('cost') ?? '0'),
+        notes: nullable('notes'),
+      },
+      { onSuccess: () => formElement.reset() },
+    )
+  }
+
+  if (tiresQuery.isLoading) return <p className="text-sm text-muted">Cargando llantas…</p>
+  if (tiresQuery.isError || !tiresQuery.data) {
+    return <ErrorNote message={getErrorMessage(tiresQuery.error)} />
+  }
+
+  const { logs, status } = tiresQuery.data
+  const rotationInterval = status.rotation_interval_km ?? settings.tire_rotation_km
+
+  return (
+    <div className="space-y-6">
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Stat
+          label="Juego actual"
+          value={
+            status.current_tires
+              ? `${status.current_tires.brand ?? 'Llanta'} ${status.current_tires.size ?? ''}`.trim()
+              : 'Sin compra registrada'
+          }
+          hint={
+            status.current_tires
+              ? `${status.current_tires.reference ?? ''} · compra ${formatDate(status.current_tires.purchase_date)} a ${numberLabel(status.current_tires.purchase_odometer)} km`.trim()
+              : 'Registra la compra del juego actual'
+          }
+        />
+        <Stat
+          label="Rotación"
+          value={
+            status.rotation.km_since
+              ? `${numberLabel(status.rotation.km_since)} km desde el último servicio`
+              : 'Sin línea base'
+          }
+          hint={`Cada ${numberLabel(rotationInterval)} km${
+            status.rotation.km_remaining ? ` · faltan ${numberLabel(status.rotation.km_remaining)} km` : ''
+          }`}
+          tone={status.rotation.needs_rotation ? 'danger' : 'neutral'}
+        />
+        <Stat
+          label="Alineación y balanceo"
+          value={
+            status.last_alignment
+              ? `Alineado ${formatDate(status.last_alignment.date)}`
+              : 'Sin alineación registrada'
+          }
+          hint={
+            status.last_balancing
+              ? `Balanceo ${formatDate(status.last_balancing.date)}`
+              : 'Sin balanceo registrado'
+          }
+        />
+      </div>
+
+      <Section
+        title="Registrar evento de llantas"
+        description="Compra, rotación, alineación y balanceo con kilometraje. El recordatorio de rotación usa el intervalo configurable en Ajustes."
+      >
+        <form onSubmit={handleSubmit} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div>
+            <label className={labelClass} htmlFor="tire-action">
+              Acción
+            </label>
+            <select id="tire-action" name="action" className={inputClass}>
+              {settings.tire_actions.map((action) => (
+                <option key={action} value={action}>
+                  {labelFor(tireActionLabels, action)}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className={labelClass} htmlFor="tire-date">
+              Fecha
+            </label>
+            <input
+              id="tire-date"
+              name="date"
+              type="date"
+              required
+              defaultValue={isoDate(new Date())}
+              className={inputClass}
+            />
+          </div>
+          <div>
+            <label className={labelClass} htmlFor="tire-odometer">
+              Odómetro (km)
+            </label>
+            <input
+              id="tire-odometer"
+              name="odometer"
+              type="number"
+              min={0}
+              step="0.01"
+              required
+              className={inputClass}
+            />
+          </div>
+          <div>
+            <label className={labelClass} htmlFor="tire-cost">
+              Costo
+            </label>
+            <input
+              id="tire-cost"
+              name="cost"
+              type="number"
+              min={0}
+              step="0.01"
+              defaultValue={0}
+              className={inputClass}
+            />
+          </div>
+          <div>
+            <label className={labelClass} htmlFor="tire-brand">
+              Marca
+            </label>
+            <input id="tire-brand" name="brand" className={inputClass} />
+          </div>
+          <div>
+            <label className={labelClass} htmlFor="tire-reference">
+              Referencia
+            </label>
+            <input id="tire-reference" name="reference" className={inputClass} />
+          </div>
+          <div>
+            <label className={labelClass} htmlFor="tire-size">
+              Medida
+            </label>
+            <input id="tire-size" name="size" placeholder="185/60R15" className={inputClass} />
+          </div>
+          <div>
+            <label className={labelClass} htmlFor="tire-notes">
+              Notas
+            </label>
+            <input id="tire-notes" name="notes" className={inputClass} />
+          </div>
+          <div className="sm:col-span-2 lg:col-span-4">
+            <button type="submit" disabled={createTireLog.isPending} className={primaryButtonClass}>
+              {createTireLog.isPending ? 'Guardando…' : 'Guardar registro'}
+            </button>
+          </div>
+        </form>
+      </Section>
+
+      <Section title="Historial de llantas" description={`${logs.length} registro(s)`}>
+        {logs.length === 0 ? (
+          <EmptyState
+            title="Sin registros de llantas"
+            description="Registra la compra del juego actual y cada rotación, alineación o balanceo para recibir recordatorios por kilometraje."
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[720px] text-left text-sm">
+              <thead className="border-b border-line text-xs uppercase tracking-wide text-muted">
+                <tr>
+                  <th className="py-2 pr-3">Fecha</th>
+                  <th className="py-2 pr-3">Acción</th>
+                  <th className="py-2 pr-3">Odómetro</th>
+                  <th className="py-2 pr-3">Llanta</th>
+                  <th className="py-2 pr-3">Costo</th>
+                  <th className="py-2" />
+                </tr>
+              </thead>
+              <tbody>
+                {logs.map((log) => (
+                  <tr key={log.id} className="border-b border-line/60 last:border-0">
+                    <td className="py-2.5 pr-3">{formatDate(log.date)}</td>
+                    <td className="py-2.5 pr-3">
+                      <Badge tone={log.action === 'purchase' ? 'brand' : 'neutral'}>
+                        {labelFor(tireActionLabels, log.action)}
+                      </Badge>
+                    </td>
+                    <td className="py-2.5 pr-3 tabular-nums">{numberLabel(log.odometer)} km</td>
+                    <td className="py-2.5 pr-3 text-muted">
+                      {[log.brand, log.reference, log.size].filter(Boolean).join(' · ') || '—'}
+                    </td>
+                    <td className="py-2.5 pr-3 tabular-nums">{formatMoney(log.cost, currency)}</td>
+                    <td className="py-2.5 text-right">
+                      <button
+                        type="button"
+                        className="text-xs font-medium text-danger hover:underline"
+                        onClick={() => deleteTireLog.mutate(log.id)}
+                      >
+                        Eliminar
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </Section>
     </div>

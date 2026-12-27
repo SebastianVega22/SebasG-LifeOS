@@ -56,4 +56,14 @@ class Vehicle extends Model
     {
         return $this->hasMany(MaintenanceRule::class);
     }
+
+    public function documents(): HasMany
+    {
+        return $this->hasMany(VehicleDocument::class);
+    }
+
+    public function tireLogs(): HasMany
+    {
+        return $this->hasMany(TireLog::class);
+    }
 }
