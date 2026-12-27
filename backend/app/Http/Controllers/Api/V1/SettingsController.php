@@ -66,6 +66,8 @@ class SettingsController extends Controller
             'vehicle.tire_rotation_km' => ['sometimes', 'integer', 'between:100,200000'],
             'vehicle.tire_actions' => ['sometimes', 'array', 'min:1'],
             'vehicle.tire_actions.*' => ['in:purchase,rotation,alignment,balancing'],
+            'vehicle.expense_categories' => ['sometimes', 'array', 'min:1'],
+            'vehicle.expense_categories.*' => ['string', 'max:40'],
             'vehicle.checklist_oil_km' => ['sometimes', 'integer', 'between:100,100000'],
             'vehicle.checklist_items' => ['sometimes', 'array', 'min:1'],
             'vehicle.checklist_items.*' => ['string', 'max:120'],

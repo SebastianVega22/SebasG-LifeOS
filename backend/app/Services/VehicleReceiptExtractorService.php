@@ -70,6 +70,7 @@ final class VehicleReceiptExtractorService
 
         $driver = (string) config('services.nvidia.ocr_driver', 'auto');
         $visionError = null;
+        $unknownResult = null;
 
         if ($driver !== 'tesseract') {
             $messages = [
@@ -103,8 +104,10 @@ final class VehicleReceiptExtractorService
                         return $normalized;
                     }
 
-                    // Try OCR fallback before giving up on an unknown invoice.
-                    throw new \RuntimeException('El documento no fue reconocido como factura de vehículo.');
+                    // Let OCR fallback try to classify it; otherwise return the unknown result
+                    // so Telegram can ask the user whether it is maintenance or fuel.
+                    $unknownResult = $normalized;
+                    break;
                 } catch (\Throwable $exception) {
                     $visionError = $exception;
                     SafeLogger::warning('NVIDIA vision receipt extraction failed', [
@@ -149,6 +152,10 @@ final class VehicleReceiptExtractorService
             }
         }
 
+        if ($unknownResult !== null) {
+            return $unknownResult;
+        }
+
         SafeLogger::error('Vehicle receipt extraction failed', [
             'vision_error' => $visionError?->getMessage(),
             'ocr_error' => $ocrError?->getMessage(),
@@ -157,6 +164,76 @@ final class VehicleReceiptExtractorService
         throw new \RuntimeException(
             'No pude leer la factura. El servicio de visión no está disponible y el OCR local falló. Intenta con una foto más nítida o escribe los datos manualmente.',
         );
+    }
+
+    /**
+     * Update a pending maintenance extraction from a user's follow-up text
+     * (e.g. "El balanceo y alineación también se le hizo").
+     *
+     * @param  array<string, mixed>  $context
+     * @return array<string, mixed>
+     */
+    public function extractMaintenanceFromText(User $user, ?Vehicle $vehicle, string $text, array $context = []): array
+    {
+        $this->ensureConfigured();
+
+        $existing = [
+            'date' => $context['date'] ?? null,
+            'odometer' => $context['odometer'] ?? null,
+            'shop_name' => $context['shop_name'] ?? null,
+            'maintenance_category' => $context['category'] ?? null,
+            'labor_cost' => $context['labor_cost'] ?? null,
+            'parts_cost' => $context['parts_cost'] ?? null,
+            'services_cost' => $context['services_cost'] ?? null,
+            'total_cost' => $context['total_cost'] ?? null,
+            'notes' => $context['notes'] ?? null,
+            'items' => $context['items'] ?? [],
+        ];
+
+        $system = 'Eres el asistente de mantenimiento de VeyraLife Auto. Recibes un mantenimiento pendiente en JSON y una corrección o agregado del usuario. Devuelve SOLO JSON válido con la misma forma: {"document_type":"maintenance","date":"YYYY-MM-DD"|null,"odometer":number|null,"shop_name":string|null,"maintenance_category":string|null,"labor_cost":number|null,"parts_cost":number|null,"services_cost":number|null,"total_cost":number|null,"notes":string|null,"items":[{"kind":"part"|"service","part_name":string,"brand":string|null,"part_number":string|null,"quantity":number,"unit_cost":number}]}. Conserva todos los ítems existentes y agrega los nuevos servicios o repuestos mencionados por el usuario; si el usuario dice que un servicio ya se hizo, agrégalo con kind "service". Recalcula parts_cost, services_cost y total_cost sumando todos los ítems. No borres ítems existentes salvo que el usuario pida eliminarlos. No inventes precios si no se mencionan.';
+
+        $content = $this->completeText([
+            ['role' => 'system', 'content' => $system],
+            [
+                'role' => 'user',
+                'content' => "Mantenimiento pendiente actual:\n".json_encode($existing, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
+                    ."\n\nCorrección/agregado del usuario:\n".trim($text),
+            ],
+        ]);
+
+        $decoded = $this->decodeJson($content);
+
+        if ($decoded === null) {
+            throw new \RuntimeException('La IA no devolvió un JSON válido para actualizar el mantenimiento.');
+        }
+
+        if ($context !== []) {
+            $decoded = array_merge([
+                'document_type' => 'maintenance',
+                'date' => $context['date'] ?? null,
+                'odometer' => $context['odometer'] ?? null,
+                'shop_name' => $context['shop_name'] ?? null,
+                'maintenance_category' => $context['category'] ?? null,
+                'labor_cost' => $context['labor_cost'] ?? null,
+                'parts_cost' => $context['parts_cost'] ?? null,
+                'services_cost' => $context['services_cost'] ?? null,
+                'notes' => $context['notes'] ?? null,
+                'items' => is_array($context['items'] ?? null) ? $context['items'] : [],
+            ], array_filter(
+                $decoded,
+                static fn (mixed $value): bool => $value !== null && $value !== '' && $value !== [],
+            ));
+
+            if (! is_array($decoded['items'] ?? null) || $decoded['items'] === []) {
+                $decoded['items'] = is_array($context['items'] ?? null) ? $context['items'] : [];
+            }
+
+            $decoded['document_type'] = 'maintenance';
+        }
+
+        $normalized = $this->normalizeReceipt($decoded, $user, $vehicle, 'maintenance');
+
+        return $normalized;
     }
 
     private function ensureConfigured(): void
@@ -213,16 +290,21 @@ Devuelve SOLO un objeto JSON válido, sin texto adicional ni bloques de código,
   "total_cost": "valor total del documento como número sin separadores de miles o null",
   "shop_name": "nombre del taller o estación si aparece o null",
   "maintenance_category": "una de: {$categories}; o null",
-  "labor_cost": "costo de mano de obra como número o null",
-  "parts_cost": "costo de repuestos como número o null",
+  "labor_cost": "mano de obra NO detallada como ítem, o 0/null si todas las líneas de servicios están en items",
+  "parts_cost": "subtotal de repuestos si aparece o null",
+  "services_cost": "subtotal de servicios si aparece o null",
   "notes": "observaciones breves o null",
   "items": [
-    { "part_name": "nombre del repuesto o servicio", "brand": "marca o null", "part_number": "referencia o null", "quantity": "cantidad como número", "unit_cost": "valor unitario como número o null" }
+    { "kind": "part" | "service", "part_name": "nombre del repuesto o servicio", "brand": "marca o null", "part_number": "referencia o null", "quantity": "cantidad como número", "unit_cost": "valor unitario como número o null" }
   ]
 }
 Reglas:
 - Si el documento es una factura de combustible, usa document_type "fuel" y llena volume, unit_price, station, fuel_grade e is_full_tank cuando aparezcan.
-- Si es una orden de trabajo o factura de taller (pastillas, aceite, filtros, alineación, balanceo, etc.), usa document_type "maintenance" y llena shop_name, labor_cost, parts_cost, maintenance_category, items y notes.
+- Si es una orden de trabajo o factura de taller (pastillas, aceite, filtros, alineación, balanceo, etc.), usa document_type "maintenance".
+- En documentos de mantenimiento, extrae TODAS las filas de las secciones PRODUCTOS y SERVICIOS. Cada fila va en items con kind "part" para productos/repuestos y kind "service" para servicios (por ejemplo: balanceo, alineación, mano de obra, revisión, cambio de pastillas y discos).
+- Nunca omitas servicios como BALANCEO, ALINEACIÓN o MANO DE OBRA: cada uno debe ser un ítem con su cantidad y precio unitario.
+- Usa labor_cost solo para cargos de mano de obra que no aparezcan como fila en items. Si la mano de obra está detallada en items como kind "service", deja labor_cost en 0 o null.
+- parts_cost debe ser la suma de ítems kind "part" y services_cost la suma de ítems kind "service"; total_cost debe ser la suma total del documento.
 - Nunca inventes valores que no aparezcan en el texto o la imagen. Usa null cuando falte el dato y [] cuando no haya ítems.
 - Si el texto no describe una factura de vehículo, devuelve document_type "unknown" y el resto en null.
 PROMPT;
@@ -341,6 +423,10 @@ PROMPT;
         $date = $this->date($raw['date'] ?? null);
         $odometer = $this->number($raw['odometer'] ?? null);
 
+        if ($odometer !== null && bccomp((string) $odometer, '0', 2) <= 0) {
+            $odometer = null;
+        }
+
         $fuel = [
             'plate' => $plate,
             'date' => $date,
@@ -372,6 +458,7 @@ PROMPT;
             'category' => $maintenance['category'],
             'labor_cost' => $maintenance['labor_cost'],
             'parts_cost' => $maintenance['parts_cost'],
+            'services_cost' => $maintenance['services_cost'],
             'notes' => $maintenance['notes'],
             'items' => $maintenance['items'],
         ];
@@ -392,23 +479,54 @@ PROMPT;
         );
 
         $items = [];
-        $rows = is_array($raw['items'] ?? null) ? $raw['items'] : [];
+        $rows = [];
 
-        foreach (array_slice($rows, 0, 30) as $row) {
-            if (! is_array($row)) {
-                continue;
+        foreach (is_array($raw['items'] ?? null) ? $raw['items'] : [] as $row) {
+            if (is_array($row)) {
+                $rows[] = ['row' => $row, 'forced_kind' => null];
             }
+        }
 
-            $name = $this->stringOrNull($row['part_name'] ?? $row['name'] ?? null, 150);
+        foreach (is_array($raw['products'] ?? null) ? $raw['products'] : [] as $row) {
+            if (is_array($row)) {
+                $rows[] = ['row' => $row, 'forced_kind' => 'part'];
+            }
+        }
+
+        foreach (is_array($raw['services'] ?? null) ? $raw['services'] : [] as $row) {
+            if (is_array($row)) {
+                $rows[] = ['row' => $row, 'forced_kind' => 'service'];
+            }
+        }
+
+        foreach (array_slice($rows, 0, 60) as $entry) {
+            $row = $entry['row'];
+            $name = $this->stringOrNull(
+                $row['part_name'] ?? $row['name'] ?? $row['service_name'] ?? $row['description'] ?? null,
+                150,
+            );
 
             if ($name === null) {
                 continue;
             }
 
+            $rawKind = is_string($row['kind'] ?? null) ? mb_strtolower(trim($row['kind'])) : '';
+            $kind = $entry['forced_kind'];
+
+            if ($kind === null) {
+                $kind = in_array($rawKind, ['service', 'servicio', 'labor', 'labour', 'mano_obra'], true)
+                    ? 'service'
+                    : 'part';
+
+                if ($rawKind === '' && $this->looksLikeService($name)) {
+                    $kind = 'service';
+                }
+            }
             $quantity = $this->number($row['quantity'] ?? 1) ?? '1';
             $unitCost = $this->number($row['unit_cost'] ?? null) ?? '0';
 
             $items[] = [
+                'kind' => $kind,
                 'part_name' => $name,
                 'brand' => $this->stringOrNull($row['brand'] ?? null, 80),
                 'part_number' => $this->stringOrNull($row['part_number'] ?? $row['reference'] ?? null, 80),
@@ -417,37 +535,67 @@ PROMPT;
             ];
         }
 
-        $itemsTotal = '0.00';
+        $partsTotal = '0.00';
+        $servicesTotal = '0.00';
+        $hasServiceLaborItem = false;
 
         foreach ($items as $item) {
-            $itemsTotal = Money::add($itemsTotal, Money::normalize(bcmul($item['quantity'], $item['unit_cost'], 2)));
+            $lineTotal = Money::normalize(bcmul($item['quantity'], $item['unit_cost'], 2));
+
+            if ($item['kind'] === 'service') {
+                $servicesTotal = Money::add($servicesTotal, $lineTotal);
+                $lower = mb_strtolower($item['part_name']);
+
+                if (str_contains($lower, 'mano de obra') || str_contains($lower, 'labor')) {
+                    $hasServiceLaborItem = true;
+                }
+            } else {
+                $partsTotal = Money::add($partsTotal, $lineTotal);
+            }
         }
 
         $laborRaw = $this->number($raw['labor_cost'] ?? null);
         $partsRaw = $this->number($raw['parts_cost'] ?? null);
+        $servicesRaw = $this->number($raw['services_cost'] ?? null);
         $totalRaw = $this->number($raw['total_cost'] ?? null);
 
-        $labor = $laborRaw !== null ? Money::normalize($laborRaw) : '0.00';
-        $parts = $partsRaw !== null
-            ? Money::normalize($partsRaw)
-            : ($items !== [] ? $itemsTotal : '0.00');
+        $labor = '0.00';
 
-        if ($laborRaw === null && $partsRaw === null && $totalRaw !== null && $items === []) {
-            $parts = Money::normalize($totalRaw);
-        } elseif ($laborRaw === null && $totalRaw !== null && $items !== []) {
-            $difference = bcsub(Money::normalize($totalRaw), $parts, 2);
-            $labor = bccomp($difference, '0', 2) > 0 ? Money::normalize($difference) : '0.00';
+        if ($laborRaw !== null) {
+            $labor = Money::normalize($laborRaw);
         }
 
-        $total = $totalRaw !== null
-            ? Money::normalize($totalRaw)
-            : Money::add($labor, $parts);
+        if ($items !== [] && $hasServiceLaborItem) {
+            // The labor line is already itemized as a service; avoid double counting.
+            $labor = '0.00';
+        }
+
+        if ($items === []) {
+            $servicesTotal = $servicesRaw !== null ? Money::normalize($servicesRaw) : '0.00';
+        } elseif ($servicesTotal === '0.00' && $servicesRaw !== null) {
+            $servicesTotal = Money::normalize($servicesRaw);
+        }
+
+        $parts = $partsTotal !== '0.00'
+            ? $partsTotal
+            : ($partsRaw !== null ? Money::normalize($partsRaw) : '0.00');
+
+        if ($labor === '0.00' && $parts === '0.00' && $servicesTotal === '0.00' && $totalRaw !== null) {
+            $parts = Money::normalize($totalRaw);
+        }
+
+        $total = Money::add($labor, Money::add($parts, $servicesTotal));
+
+        if ($total === '0.00' && $totalRaw !== null) {
+            $total = Money::normalize($totalRaw);
+        }
 
         return [
             'shop_name' => $this->stringOrNull($raw['shop_name'] ?? $raw['station'] ?? null, 120),
             'category' => $category,
             'labor_cost' => $labor,
             'parts_cost' => $parts,
+            'services_cost' => $servicesTotal,
             'total_cost' => $total,
             'notes' => $this->stringOrNull($raw['notes'] ?? null, 500)
                 ?? ($plate !== null ? "Factura escaneada para {$plate}" : null),
@@ -472,6 +620,36 @@ PROMPT;
             'station' => $normalized['station'],
             'fuel_grade' => $normalized['fuel_grade'],
         ];
+    }
+
+    private function looksLikeService(string $name): bool
+    {
+        $lower = mb_strtolower($name);
+        $keywords = [
+            'balanceo',
+            'alineacion',
+            'alineación',
+            'mano de obra',
+            'labor',
+            'revision',
+            'revisión',
+            'servicio',
+            'diagnostico',
+            'diagnóstico',
+            'instalacion',
+            'instalación',
+            'mantenimiento',
+            'engrase',
+            'lavado',
+        ];
+
+        foreach ($keywords as $keyword) {
+            if (str_contains($lower, $keyword)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

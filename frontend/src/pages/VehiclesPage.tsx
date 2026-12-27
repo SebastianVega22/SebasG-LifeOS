@@ -32,6 +32,7 @@ import type {
   VehicleCatalogModel,
   VehicleChecklist,
   VehicleDocument,
+  VehicleExpense,
   VehicleNotification,
   VehicleOverview,
   VehiclePrediction,
@@ -41,7 +42,7 @@ import type {
 } from '../lib/types'
 import { Badge, EmptyState, ErrorNote, PageHeader, Section, Stat } from '../components/ui'
 
-type Tab = 'overview' | 'fuel' | 'maintenance' | 'rules' | 'documents' | 'tires' | 'specs' | 'checklist'
+type Tab = 'overview' | 'fuel' | 'maintenance' | 'rules' | 'documents' | 'tires' | 'expenses' | 'specs' | 'checklist'
 type Notify = (tone: 'error' | 'success', text: string) => void
 
 const fallbackVehicleSettings: VehicleSettings = {
@@ -67,6 +68,7 @@ const fallbackVehicleSettings: VehicleSettings = {
   odometer_reminder_days: 15,
   tire_rotation_km: 10000,
   tire_actions: ['purchase', 'rotation', 'alignment', 'balancing'],
+  expense_categories: ['tolls', 'parking', 'car_wash', 'accessories', 'fines', 'insurance', 'tax', 'other'],
   checklist_oil_km: 5000,
   checklist_items: [
     'Refrigerante',
@@ -122,6 +124,17 @@ const tireActionLabels: Record<string, string> = {
   balancing: 'Balanceo',
 }
 
+const expenseCategoryLabels: Record<string, string> = {
+  tolls: 'Peajes',
+  parking: 'Parqueadero',
+  car_wash: 'Lavado',
+  accessories: 'Accesorios',
+  fines: 'Multas',
+  insurance: 'Seguro',
+  tax: 'Impuestos',
+  other: 'Otros',
+}
+
 const statusLabels: Record<MaintenanceRuleStatus['status'], string> = {
   ok: 'Al día',
   near: 'Próximo',
@@ -141,6 +154,7 @@ const tabs: { id: Tab; label: string }[] = [
   { id: 'rules', label: 'Plan y semáforo' },
   { id: 'documents', label: 'Bóveda legal' },
   { id: 'tires', label: 'Llantas' },
+  { id: 'expenses', label: 'Gastos' },
   { id: 'specs', label: 'Ficha y referencias' },
   { id: 'checklist', label: 'Antes de viajar' },
 ]
@@ -218,6 +232,13 @@ async function fetchDocuments(vehicleId: number): Promise<VehicleDocument[]> {
 async function fetchTireLogs(vehicleId: number): Promise<{ logs: TireLog[]; status: TireStatus }> {
   const response = await api.get<{ data: { logs: TireLog[]; status: TireStatus } }>(
     `/vehicles/${vehicleId}/tire-logs`,
+  )
+  return response.data.data
+}
+
+async function fetchExpenses(vehicleId: number): Promise<{ expenses: VehicleExpense[]; total: string }> {
+  const response = await api.get<{ data: { expenses: VehicleExpense[]; total: string } }>(
+    `/vehicles/${vehicleId}/expenses`,
   )
   return response.data.data
 }
@@ -442,6 +463,7 @@ export function VehiclesPage() {
               volumeUnit={selected.volume_unit}
               settings={vehicleSettings}
               currency={currency}
+              currentOdometer={selected.current_odometer}
               notify={notify}
               onChanged={invalidateVehicles}
             />
@@ -452,6 +474,7 @@ export function VehiclesPage() {
               vehicleId={selected.id}
               settings={vehicleSettings}
               currency={currency}
+              currentOdometer={selected.current_odometer}
               notify={notify}
               onChanged={invalidateVehicles}
             />
@@ -481,6 +504,17 @@ export function VehiclesPage() {
               vehicleId={selected.id}
               settings={vehicleSettings}
               currency={currency}
+              notify={notify}
+              onChanged={invalidateVehicles}
+            />
+          )}
+
+          {tab === 'expenses' && (
+            <ExpensesTab
+              vehicleId={selected.id}
+              settings={vehicleSettings}
+              currency={currency}
+              currentOdometer={selected.current_odometer}
               notify={notify}
               onChanged={invalidateVehicles}
             />
@@ -1162,7 +1196,13 @@ function OverviewTab({
         />
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Stat
+          label="Gasto total del vehículo"
+          value={formatMoney(summary.total_vehicle_cost ?? '0.00', currency)}
+          hint={`Combustible + mantenimiento + documentos (${formatMoney(summary.documents_cost ?? '0.00', currency)}) + llantas (${formatMoney(summary.tires_cost ?? '0.00', currency)}) + otros gastos (${formatMoney(summary.other_expenses_cost ?? '0.00', currency)})`}
+          tone="brand"
+        />
         <Stat
           label="Gasto en combustible"
           value={formatMoney(summary.total_fuel_cost, currency)}
@@ -1584,6 +1624,7 @@ function FuelTab({
   volumeUnit,
   settings,
   currency,
+  currentOdometer,
   notify,
   onChanged,
 }: {
@@ -1591,6 +1632,7 @@ function FuelTab({
   volumeUnit: VolumeUnit
   settings: VehicleSettings
   currency: string
+  currentOdometer: string
   notify: Notify
   onChanged: () => void
 }) {
@@ -1647,7 +1689,8 @@ function FuelTab({
           }
         }
         setField('date', data.date ?? isoDate(new Date()))
-        setField('odometer', data.odometer)
+        const odometer = data.odometer && Number(data.odometer) > 0 ? data.odometer : currentOdometer
+        setField('odometer', odometer)
         setField('volume', data.volume)
         setField('unit_price', data.unit_price)
         setField('total_cost', data.total_cost)
@@ -1927,6 +1970,7 @@ function FuelTab({
 
 const emptyItem = (): MaintenanceItem => ({
   part_name: '',
+  kind: 'part',
   brand: '',
   part_number: '',
   quantity: '1',
@@ -1939,12 +1983,14 @@ function MaintenanceTab({
   vehicleId,
   settings,
   currency,
+  currentOdometer,
   notify,
   onChanged,
 }: {
   vehicleId: number
   settings: VehicleSettings
   currency: string
+  currentOdometer: string
   notify: Notify
   onChanged: () => void
 }) {
@@ -2001,7 +2047,8 @@ function MaintenanceTab({
           }
         }
         setField('date', data.date ?? isoDate(new Date()))
-        setField('odometer', data.odometer)
+        const odometer = data.odometer && Number(data.odometer) > 0 ? data.odometer : currentOdometer
+        setField('odometer', odometer)
         setField('shop_name', data.shop_name)
         setField('labor_cost', data.labor_cost ?? '0')
         setField('notes', data.notes ?? '')
@@ -2018,6 +2065,7 @@ function MaintenanceTab({
         setItems(
           data.items.map((item: ReceiptScanItem) => ({
             part_name: item.part_name,
+            kind: item.kind === 'service' ? 'service' : 'part',
             brand: item.brand ?? '',
             part_number: item.part_number ?? '',
             quantity: item.quantity || '1',
@@ -2049,6 +2097,7 @@ function MaintenanceTab({
       .filter((item) => item.part_name.trim() !== '')
       .map((item) => ({
         part_name: item.part_name.trim(),
+        kind: item.kind === 'service' ? 'service' : 'part',
         brand: item.brand?.trim() || null,
         part_number: item.part_number?.trim() || null,
         quantity: item.quantity || '1',
@@ -2103,12 +2152,22 @@ function MaintenanceTab({
     createLog.mutate(payload, onDone)
   }
 
-  const estimatedPartsTotal = items.reduce((total, item) => {
-    const quantity = Number(item.quantity)
-    const unitCost = Number(item.unit_cost)
-    if (!Number.isFinite(quantity) || !Number.isFinite(unitCost)) return total
-    return total + quantity * unitCost
-  }, 0)
+  const estimatedPartsTotal = items
+    .filter((item) => (item.kind ?? 'part') === 'part')
+    .reduce((total, item) => {
+      const quantity = Number(item.quantity)
+      const unitCost = Number(item.unit_cost)
+      if (!Number.isFinite(quantity) || !Number.isFinite(unitCost)) return total
+      return total + quantity * unitCost
+    }, 0)
+  const estimatedServicesTotal = items
+    .filter((item) => item.kind === 'service')
+    .reduce((total, item) => {
+      const quantity = Number(item.quantity)
+      const unitCost = Number(item.unit_cost)
+      if (!Number.isFinite(quantity) || !Number.isFinite(unitCost)) return total
+      return total + quantity * unitCost
+    }, 0)
 
   if (logsQuery.isLoading) return <p className="text-sm text-muted">Cargando mantenimientos…</p>
   if (logsQuery.isError || !logsQuery.data) {
@@ -2243,12 +2302,10 @@ function MaintenanceTab({
           <div className="rounded-lg border border-line bg-paper p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <p className="text-sm font-semibold text-ink">Repuestos e ítems</p>
+                <p className="text-sm font-semibold text-ink">Repuestos y servicios</p>
                 <p className={helperClass}>
-                  El costo de repuestos se calcula con cantidad × valor unitario. Total estimado:{' '}
-                  <span className="font-medium text-ink">
-                    {formatMoney(estimatedPartsTotal, currency)}
-                  </span>
+                  Repuestos: <span className="font-medium text-ink">{formatMoney(estimatedPartsTotal, currency)}</span>
+                  {' · '}Servicios: <span className="font-medium text-ink">{formatMoney(estimatedServicesTotal, currency)}</span>
                 </p>
               </div>
               <button
@@ -2262,10 +2319,21 @@ function MaintenanceTab({
 
             <div className="mt-4 space-y-3">
               {items.map((item, index) => (
-                <div key={index} className="grid gap-3 rounded-lg border border-line bg-surface p-3 sm:grid-cols-2 lg:grid-cols-7">
+                <div key={index} className="grid gap-3 rounded-lg border border-line bg-surface p-3 sm:grid-cols-2 lg:grid-cols-8">
+                  <select
+                    aria-label="Tipo de ítem"
+                    value={item.kind ?? 'part'}
+                    onChange={(event) =>
+                      updateItem(index, { kind: event.target.value === 'service' ? 'service' : 'part' })
+                    }
+                    className={inputClass}
+                  >
+                    <option value="part">Repuesto</option>
+                    <option value="service">Servicio</option>
+                  </select>
                   <input
-                    aria-label="Nombre del repuesto"
-                    placeholder="Repuesto *"
+                    aria-label="Nombre del repuesto o servicio"
+                    placeholder="Repuesto o servicio *"
                     value={item.part_name}
                     onChange={(event) => updateItem(index, { part_name: event.target.value })}
                     className={inputClass}
@@ -2413,6 +2481,9 @@ function MaintenanceTab({
                 </div>
                 <div className="mt-2 flex flex-wrap gap-2 text-xs text-muted">
                   <span>Mano de obra: {formatMoney(log.labor_cost, currency)}</span>
+                  {Number(log.services_cost ?? 0) > 0 ? (
+                    <span>Servicios: {formatMoney(log.services_cost, currency)}</span>
+                  ) : null}
                   <span>Repuestos: {formatMoney(log.parts_cost, currency)}</span>
                 </div>
                 {log.notes ? <p className="mt-2 text-sm text-ink-soft">{log.notes}</p> : null}
@@ -2434,6 +2505,9 @@ function MaintenanceTab({
                   <ul className="mt-3 space-y-1 border-t border-line pt-3 text-xs text-muted">
                     {log.items.map((item, index) => (
                       <li key={item.id ?? index}>
+                        <span className="mr-1 rounded bg-paper px-1.5 py-0.5 text-[10px] font-semibold uppercase text-muted">
+                          {item.kind === 'service' ? 'Servicio' : 'Repuesto'}
+                        </span>
                         <span className="font-medium text-ink">{item.part_name}</span>
                         {item.brand ? ` · ${item.brand}` : ''}
                         {item.part_number ? ` · ${item.part_number}` : ''} · {numberLabel(item.quantity, 2)} ×{' '}
@@ -3145,6 +3219,225 @@ function TiresTab({
                         type="button"
                         className="text-xs font-medium text-danger hover:underline"
                         onClick={() => deleteTireLog.mutate(log.id)}
+                      >
+                        Eliminar
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Section>
+    </div>
+  )
+}
+
+function ExpensesTab({
+  vehicleId,
+  settings,
+  currency,
+  currentOdometer,
+  notify,
+  onChanged,
+}: {
+  vehicleId: number
+  settings: VehicleSettings
+  currency: string
+  currentOdometer: string
+  notify: Notify
+  onChanged: () => void
+}) {
+  const expensesQuery = useQuery({
+    queryKey: ['vehicles', vehicleId, 'expenses'],
+    queryFn: () => fetchExpenses(vehicleId),
+  })
+
+  const createExpense = useMutation({
+    mutationFn: async (payload: Record<string, unknown>) => {
+      await api.post(`/vehicles/${vehicleId}/expenses`, payload)
+    },
+    onSuccess: () => {
+      notify('success', 'Gasto del vehículo guardado.')
+      onChanged()
+    },
+    onError: (error) => notify('error', getErrorMessage(error)),
+  })
+
+  const deleteExpense = useMutation({
+    mutationFn: async (expenseId: number) => {
+      await api.delete(`/vehicles/${vehicleId}/expenses/${expenseId}`)
+    },
+    onSuccess: () => {
+      notify('success', 'Gasto eliminado.')
+      onChanged()
+    },
+    onError: (error) => notify('error', getErrorMessage(error)),
+  })
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const formElement = event.currentTarget
+    const form = new FormData(formElement)
+    const nullable = (key: string): string | null => {
+      const value = String(form.get(key) ?? '').trim()
+      return value === '' ? null : value
+    }
+
+    createExpense.mutate(
+      {
+        category: String(form.get('category') ?? 'other'),
+        description: String(form.get('description') ?? '').trim(),
+        date: String(form.get('date') ?? ''),
+        amount: String(form.get('amount') ?? '0'),
+        odometer: nullable('odometer'),
+        notes: nullable('notes'),
+      },
+      { onSuccess: () => formElement.reset() },
+    )
+  }
+
+  if (expensesQuery.isLoading) return <p className="text-sm text-muted">Cargando gastos…</p>
+  if (expensesQuery.isError || !expensesQuery.data) {
+    return <ErrorNote message={getErrorMessage(expensesQuery.error)} />
+  }
+
+  const { expenses, total } = expensesQuery.data
+  const categories =
+    settings.expense_categories.length > 0 ? settings.expense_categories : fallbackVehicleSettings.expense_categories
+
+  return (
+    <div className="space-y-6">
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Stat label="Otros gastos del vehículo" value={formatMoney(total, currency)} hint="Peajes, parqueadero, lavado, accesorios, multas y más" tone="brand" />
+        <Stat label="Registros" value={`${expenses.length}`} hint="Gastos adicionales aparte de combustible y mantenimiento" />
+        <Stat label="Odómetro actual" value={`${numberLabel(currentOdometer, 0)} km`} hint="Se sugiere al registrar un gasto si aplica" />
+      </div>
+
+      <Section
+        title="Registrar gasto del vehículo"
+        description="Lleva el control de todos los gastos adicionales del carro. El total consolidado se suma al gasto total del vehículo en el resumen."
+      >
+        <form onSubmit={handleSubmit} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div>
+            <label className={labelClass} htmlFor="expense-category">
+              Categoría
+            </label>
+            <select id="expense-category" name="category" className={inputClass}>
+              {categories.map((category) => (
+                <option key={category} value={category}>
+                  {labelFor(expenseCategoryLabels, category)}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className={labelClass} htmlFor="expense-description">
+              Descripción
+            </label>
+            <input
+              id="expense-description"
+              name="description"
+              required
+              maxLength={150}
+              placeholder="Ej. Peaje Bogotá - Tunja"
+              className={inputClass}
+            />
+          </div>
+          <div>
+            <label className={labelClass} htmlFor="expense-date">
+              Fecha
+            </label>
+            <input
+              id="expense-date"
+              name="date"
+              type="date"
+              required
+              defaultValue={isoDate(new Date())}
+              className={inputClass}
+            />
+          </div>
+          <div>
+            <label className={labelClass} htmlFor="expense-amount">
+              Monto
+            </label>
+            <input
+              id="expense-amount"
+              name="amount"
+              type="number"
+              min={0}
+              step="0.01"
+              required
+              className={inputClass}
+            />
+          </div>
+          <div>
+            <label className={labelClass} htmlFor="expense-odometer">
+              Odómetro (km)
+            </label>
+            <input
+              id="expense-odometer"
+              name="odometer"
+              type="number"
+              min={0}
+              step="0.01"
+              placeholder={numberLabel(currentOdometer, 0)}
+              className={inputClass}
+            />
+          </div>
+          <div className="sm:col-span-2 lg:col-span-3">
+            <label className={labelClass} htmlFor="expense-notes">
+              Notas
+            </label>
+            <input id="expense-notes" name="notes" className={inputClass} />
+          </div>
+          <div className="sm:col-span-2 lg:col-span-4">
+            <button type="submit" disabled={createExpense.isPending} className={primaryButtonClass}>
+              {createExpense.isPending ? 'Guardando…' : 'Guardar gasto'}
+            </button>
+          </div>
+        </form>
+      </Section>
+
+      <Section title="Gastos registrados" description={`${expenses.length} gasto(s) · Total ${formatMoney(total, currency)}`}>
+        {expenses.length === 0 ? (
+          <EmptyState
+            title="Sin otros gastos registrados"
+            description="Registra peajes, parqueadero, lavado, accesorios, multas, seguro o impuestos para llevar el gasto total real del carro."
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[760px] text-left text-sm">
+              <thead className="border-b border-line text-xs uppercase tracking-wide text-muted">
+                <tr>
+                  <th className="py-2 pr-3">Fecha</th>
+                  <th className="py-2 pr-3">Categoría</th>
+                  <th className="py-2 pr-3">Descripción</th>
+                  <th className="py-2 pr-3">Odómetro</th>
+                  <th className="py-2 pr-3">Monto</th>
+                  <th className="py-2 pr-3">Notas</th>
+                  <th className="py-2" />
+                </tr>
+              </thead>
+              <tbody>
+                {expenses.map((expense) => (
+                  <tr key={expense.id} className="border-b border-line/60 last:border-0">
+                    <td className="py-2.5 pr-3">{formatDate(expense.date)}</td>
+                    <td className="py-2.5 pr-3">
+                      <Badge tone="neutral">{labelFor(expenseCategoryLabels, expense.category)}</Badge>
+                    </td>
+                    <td className="py-2.5 pr-3 font-medium text-ink">{expense.description}</td>
+                    <td className="py-2.5 pr-3 tabular-nums">
+                      {expense.odometer ? `${numberLabel(expense.odometer)} km` : '—'}
+                    </td>
+                    <td className="py-2.5 pr-3 tabular-nums">{formatMoney(expense.amount, currency)}</td>
+                    <td className="py-2.5 pr-3 text-muted">{expense.notes ?? '—'}</td>
+                    <td className="py-2.5 text-right">
+                      <button
+                        type="button"
+                        className="text-xs font-medium text-danger hover:underline"
+                        onClick={() => deleteExpense.mutate(expense.id)}
                       >
                         Eliminar
                       </button>

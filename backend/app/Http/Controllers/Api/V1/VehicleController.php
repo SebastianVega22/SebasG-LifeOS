@@ -248,6 +248,16 @@ class VehicleController extends Controller
             fn (array $rule): bool => $rule['status'] !== 'ok',
         ));
 
+        $fuelCost = Money::sum($vehicle->fuelLogs->pluck('total_cost'));
+        $maintenanceCost = Money::sum($vehicle->maintenanceLogs->pluck('total_cost'));
+        $documentsCost = Money::sum($vehicle->documents()->pluck('cost'));
+        $tiresCost = Money::sum($vehicle->tireLogs()->pluck('cost'));
+        $otherExpensesCost = Money::sum($vehicle->expenses()->pluck('amount'));
+        $totalVehicleCost = Money::add(
+            Money::add(Money::add($fuelCost, $maintenanceCost), Money::add($documentsCost, $tiresCost)),
+            $otherExpensesCost,
+        );
+
         return [
             'vehicle' => VehiclePayload::vehicle($vehicle),
             'fuel_metrics' => $this->consumption->metrics($vehicle),
@@ -256,8 +266,12 @@ class VehicleController extends Controller
             'summary' => [
                 'fuel_logs_count' => $vehicle->fuelLogs->count(),
                 'maintenance_logs_count' => $vehicle->maintenanceLogs->count(),
-                'total_fuel_cost' => Money::sum($vehicle->fuelLogs->pluck('total_cost')),
-                'total_maintenance_cost' => Money::sum($vehicle->maintenanceLogs->pluck('total_cost')),
+                'total_fuel_cost' => $fuelCost,
+                'total_maintenance_cost' => $maintenanceCost,
+                'documents_cost' => $documentsCost,
+                'tires_cost' => $tiresCost,
+                'other_expenses_cost' => $otherExpensesCost,
+                'total_vehicle_cost' => $totalVehicleCost,
                 'alerts_count' => count($alerts),
                 'overdue_count' => count(array_filter($rules, fn (array $rule): bool => $rule['status'] === 'overdue')),
             ],

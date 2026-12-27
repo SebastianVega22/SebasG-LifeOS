@@ -6,6 +6,7 @@ use App\Models\MaintenanceItem;
 use App\Models\MaintenanceLog;
 use App\Models\TireLog;
 use App\Models\Vehicle;
+use App\Models\VehicleExpense;
 use App\Models\VehicleSpec;
 use App\Support\Money;
 use App\Support\PdfWriter;
@@ -59,16 +60,30 @@ final class VehicleHistoryPdfService
             ['Registrado desde', $vehicle->created_at?->format('d/m/Y') ?? '—'],
         ]);
 
+        $fuelCost = Money::sum($vehicle->fuelLogs()->pluck('total_cost'));
+        $maintenanceCost = Money::sum($vehicle->maintenanceLogs()->pluck('total_cost'));
+        $documentsCost = Money::sum($vehicle->documents()->pluck('cost'));
+        $tiresCost = Money::sum($vehicle->tireLogs()->pluck('cost'));
+        $otherExpensesCost = Money::sum($vehicle->expenses()->pluck('amount'));
+        $totalVehicleCost = Money::add(
+            Money::add(Money::add($fuelCost, $maintenanceCost), Money::add($documentsCost, $tiresCost)),
+            $otherExpensesCost,
+        );
+
         $pdf->heading('2. Resumen de uso y costos');
         $pdf->keyValueGrid([
             ['Distancia medida', Money::normalize($metrics['total_distance']).' km'],
             ['Rendimiento real', $metrics['efficiency'] !== null ? $metrics['efficiency'].' '.$metrics['efficiency_unit'] : 'Sin datos suficientes'],
             ['Costo por km', $metrics['cost_per_km'] !== null ? $this->money($metrics['cost_per_km'], $currency) : 'Sin datos suficientes'],
             ['Promedio mensual', $metrics['monthly_km'] !== null ? $metrics['monthly_km'].' km/mes' : 'Sin datos suficientes'],
-            ['Total combustible', $this->money(Money::sum($vehicle->fuelLogs()->pluck('total_cost')), $currency)],
-            ['Total mantenimiento', $this->money(Money::sum($vehicle->maintenanceLogs()->pluck('total_cost')), $currency)],
+            ['Total combustible', $this->money($fuelCost, $currency)],
+            ['Total mantenimiento', $this->money($maintenanceCost, $currency)],
+            ['Documentos legales', $this->money($documentsCost, $currency)],
+            ['Llantas', $this->money($tiresCost, $currency)],
+            ['Otros gastos', $this->money($otherExpensesCost, $currency)],
             ['Tanqueadas registradas', (string) $vehicle->fuelLogs()->count()],
             ['Mantenimientos registrados', (string) $vehicle->maintenanceLogs()->count()],
+            ['Total gastos del vehículo', $this->money($totalVehicleCost, $currency)],
         ]);
 
         $specs = $vehicle->specs()->orderBy('category')->orderBy('label')->get();
@@ -154,7 +169,7 @@ final class VehicleHistoryPdfService
             $pdf->paragraph(
                 $this->maintenanceTypeLabel($log->type)
                 .' · Taller: '.($log->shop_name ?? 'Hecho en casa')
-                .' · Mano de obra: '.$this->money($log->labor_cost, $currency)
+                .' · Mano de obra y servicios: '.$this->money(Money::add($log->labor_cost, $log->services_cost), $currency)
                 .' · Repuestos: '.$this->money($log->parts_cost, $currency)
                 .' · Total: '.$this->money($log->total_cost, $currency),
                 8.8,
@@ -173,7 +188,7 @@ final class VehicleHistoryPdfService
 
             if ($items->isNotEmpty()) {
                 $pdf->table(
-                    ['Repuesto', 'Marca', 'Referencia', 'Cant.', 'Unitario', 'Total', 'Garantía'],
+                    ['Tipo', 'Ítem', 'Marca', 'Referencia', 'Cant.', 'Unitario', 'Total', 'Garantía'],
                     $items->map(function (MaintenanceItem $item) use ($currency): array {
                         $quantity = bcadd((string) $item->quantity, '0', 2);
                         $unitCost = Money::normalize($item->unit_cost);
@@ -184,6 +199,7 @@ final class VehicleHistoryPdfService
                         );
 
                         return [
+                            $item->kind === 'service' ? 'Servicio' : 'Repuesto',
                             (string) $item->part_name,
                             (string) ($item->brand ?? '—'),
                             (string) ($item->part_number ?? '—'),
@@ -193,8 +209,8 @@ final class VehicleHistoryPdfService
                             $warranty !== '' ? $warranty : '—',
                         ];
                     })->all(),
-                    [1.7, 1.0, 1.1, 0.6, 1.1, 1.1, 1.1],
-                    8.2,
+                    [0.9, 1.5, 0.9, 1.0, 0.5, 1.0, 1.0, 1.0],
+                    8.0,
                 );
             } else {
                 $pdf->spacer(4);
@@ -246,7 +262,31 @@ final class VehicleHistoryPdfService
             );
         }
 
-        $pdf->heading('8. Facturas y adjuntos');
+        $pdf->heading('8. Otros gastos del vehículo');
+        $expenses = $vehicle->expenses()
+            ->orderBy('date')
+            ->orderBy('id')
+            ->get();
+
+        if ($expenses->isEmpty()) {
+            $pdf->paragraph('Sin otros gastos registrados (peajes, parqueadero, lavado, accesorios, multas, etc.).', 9);
+        } else {
+            $pdf->table(
+                ['Fecha', 'Categoría', 'Descripción', 'Odómetro', 'Monto', 'Notas'],
+                $expenses->map(fn (VehicleExpense $expense): array => [
+                    $this->date($expense->date->toDateString()),
+                    $this->expenseCategoryLabel($expense->category),
+                    (string) $expense->description,
+                    $expense->odometer === null ? '—' : Money::normalize($expense->odometer).' km',
+                    $this->money($expense->amount, $currency),
+                    (string) ($expense->notes ?? ''),
+                ])->all(),
+                [1.0, 1.1, 2.0, 1.0, 1.1, 1.8],
+                8.3,
+            );
+        }
+
+        $pdf->heading('9. Facturas y adjuntos');
         $attachments = [];
 
         foreach ($documents as $document) {
@@ -378,6 +418,21 @@ final class VehicleHistoryPdfService
             'alignment' => 'Alineación',
             'balancing' => 'Balanceo',
             default => $action,
+        };
+    }
+
+    private function expenseCategoryLabel(string $category): string
+    {
+        return match ($category) {
+            'tolls' => 'Peajes',
+            'parking' => 'Parqueadero',
+            'car_wash' => 'Lavado',
+            'accessories' => 'Accesorios',
+            'fines' => 'Multas',
+            'insurance' => 'Seguro',
+            'tax' => 'Impuestos',
+            'other' => 'Otros',
+            default => $category,
         };
     }
 }

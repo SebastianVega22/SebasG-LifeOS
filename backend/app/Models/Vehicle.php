@@ -74,6 +74,11 @@ class Vehicle extends Model
         return $this->hasMany(TireLog::class);
     }
 
+    public function expenses(): HasMany
+    {
+        return $this->hasMany(VehicleExpense::class);
+    }
+
     public function specs(): HasMany
     {
         return $this->hasMany(VehicleSpec::class);

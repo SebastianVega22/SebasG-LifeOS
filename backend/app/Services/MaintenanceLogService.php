@@ -57,6 +57,7 @@ final class MaintenanceLogService
                 'shop_name' => $log->shop_name,
                 'labor_cost' => $log->labor_cost,
                 'parts_cost' => $log->parts_cost,
+                'services_cost' => $log->services_cost,
                 'notes' => $log->notes,
                 'attachment_path' => $log->attachment_path,
                 'attachment_name' => $log->attachment_name,
@@ -75,9 +76,12 @@ final class MaintenanceLogService
 
             if (array_key_exists('items', $data)) {
                 $this->replaceItems($log, $data['items'] ?? []);
-            } elseif (array_key_exists('parts_cost', $data)) {
+            } elseif (array_key_exists('parts_cost', $data) || array_key_exists('services_cost', $data)) {
                 $log->forceFill([
-                    'total_cost' => Money::add(Money::normalize($log->labor_cost), Money::normalize($log->parts_cost)),
+                    'total_cost' => Money::add(
+                        Money::normalize($log->labor_cost),
+                        Money::add(Money::normalize($log->parts_cost), Money::normalize($log->services_cost)),
+                    ),
                 ])->save();
             }
 
@@ -113,9 +117,12 @@ final class MaintenanceLogService
     private function attributes(array $data): array
     {
         $hasItems = ! empty($data['items']);
-        $partsCost = $hasItems
-            ? $this->itemsCost($data['items'])
-            : Money::normalize($data['parts_cost'] ?? 0);
+        $costs = $hasItems
+            ? $this->itemsCostByKind($data['items'])
+            : [
+                'parts' => Money::normalize($data['parts_cost'] ?? 0),
+                'services' => Money::normalize($data['services_cost'] ?? 0),
+            ];
         $laborCost = Money::normalize($data['labor_cost'] ?? 0);
 
         return [
@@ -125,8 +132,9 @@ final class MaintenanceLogService
             'category' => $data['category'],
             'shop_name' => $data['shop_name'] ?? null,
             'labor_cost' => $laborCost,
-            'parts_cost' => $partsCost,
-            'total_cost' => Money::add($laborCost, $partsCost),
+            'parts_cost' => $costs['parts'],
+            'services_cost' => $costs['services'],
+            'total_cost' => Money::add($laborCost, Money::add($costs['parts'], $costs['services'])),
             'notes' => $data['notes'] ?? null,
             'attachment_path' => $data['attachment_path'] ?? null,
             'attachment_name' => $data['attachment_name'] ?? null,
@@ -140,15 +148,14 @@ final class MaintenanceLogService
     {
         $log->items()->delete();
 
-        $partsCost = '0.00';
-
         foreach ($items as $item) {
+            $kind = ($item['kind'] ?? 'part') === 'service' ? 'service' : 'part';
             $quantity = bcadd((string) ($item['quantity'] ?? 1), '0', 2);
             $unitCost = Money::normalize($item['unit_cost'] ?? 0);
-            $partsCost = Money::add($partsCost, Money::normalize(bcmul($quantity, $unitCost, 2)));
 
             $log->items()->create([
                 'part_name' => $item['part_name'],
+                'kind' => $kind,
                 'brand' => $item['brand'] ?? null,
                 'part_number' => $item['part_number'] ?? null,
                 'quantity' => $quantity,
@@ -158,28 +165,38 @@ final class MaintenanceLogService
             ]);
         }
 
+        $costs = $this->itemsCostByKind($items);
         $laborCost = Money::normalize($log->labor_cost);
 
         $log->forceFill([
-            'parts_cost' => $items === [] ? Money::normalize($log->parts_cost) : $partsCost,
-            'total_cost' => Money::add($laborCost, $items === [] ? Money::normalize($log->parts_cost) : $partsCost),
+            'parts_cost' => $costs['parts'],
+            'services_cost' => $costs['services'],
+            'total_cost' => Money::add($laborCost, Money::add($costs['parts'], $costs['services'])),
         ])->save();
     }
 
     /**
      * @param  array<int, array<string, mixed>>  $items
+     * @return array{parts: string, services: string}
      */
-    private function itemsCost(array $items): string
+    private function itemsCostByKind(array $items): array
     {
-        $total = '0.00';
+        $parts = '0.00';
+        $services = '0.00';
 
         foreach ($items as $item) {
             $quantity = bcadd((string) ($item['quantity'] ?? 1), '0', 2);
             $unitCost = Money::normalize($item['unit_cost'] ?? 0);
-            $total = Money::add($total, Money::normalize(bcmul($quantity, $unitCost, 2)));
+            $lineTotal = Money::normalize(bcmul($quantity, $unitCost, 2));
+
+            if (($item['kind'] ?? 'part') === 'service') {
+                $services = Money::add($services, $lineTotal);
+            } else {
+                $parts = Money::add($parts, $lineTotal);
+            }
         }
 
-        return $total;
+        return ['parts' => $parts, 'services' => $services];
     }
 
     /**

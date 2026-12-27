@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'shop_name',
     'labor_cost',
     'parts_cost',
+    'services_cost',
     'total_cost',
     'notes',
     'attachment_path',
@@ -33,6 +34,7 @@ class MaintenanceLog extends Model
             'odometer' => 'decimal:2',
             'labor_cost' => 'decimal:2',
             'parts_cost' => 'decimal:2',
+            'services_cost' => 'decimal:2',
             'total_cost' => 'decimal:2',
         ];
     }

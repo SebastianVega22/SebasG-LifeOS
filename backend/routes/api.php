@@ -18,6 +18,7 @@ use App\Http\Controllers\Api\V1\TireLogController;
 use App\Http\Controllers\Api\V1\VehicleCatalogController;
 use App\Http\Controllers\Api\V1\VehicleController;
 use App\Http\Controllers\Api\V1\VehicleDocumentController;
+use App\Http\Controllers\Api\V1\VehicleExpenseController;
 use App\Http\Controllers\Api\V1\VehicleIntegrationController;
 use App\Http\Controllers\Api\V1\VehicleIntelligenceController;
 use App\Http\Controllers\Api\V1\VehicleNotificationController;
@@ -178,6 +179,11 @@ Route::prefix('v1')->group(function (): void {
             Route::post('/{vehicleId}/tire-logs', [TireLogController::class, 'store']);
             Route::patch('/{vehicleId}/tire-logs/{tireLogId}', [TireLogController::class, 'update']);
             Route::delete('/{vehicleId}/tire-logs/{tireLogId}', [TireLogController::class, 'destroy']);
+
+            Route::get('/{vehicleId}/expenses', [VehicleExpenseController::class, 'index']);
+            Route::post('/{vehicleId}/expenses', [VehicleExpenseController::class, 'store']);
+            Route::patch('/{vehicleId}/expenses/{expenseId}', [VehicleExpenseController::class, 'update']);
+            Route::delete('/{vehicleId}/expenses/{expenseId}', [VehicleExpenseController::class, 'destroy']);
         });
 
         Route::prefix('vehicle-catalog')->middleware('module:auto')->group(function (): void {

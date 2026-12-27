@@ -90,6 +90,16 @@ class SettingsDefaults
                 'odometer_reminder_days' => 15,
                 'tire_rotation_km' => 10000,
                 'tire_actions' => ['purchase', 'rotation', 'alignment', 'balancing'],
+                'expense_categories' => [
+                    'tolls',
+                    'parking',
+                    'car_wash',
+                    'accessories',
+                    'fines',
+                    'insurance',
+                    'tax',
+                    'other',
+                ],
                 'checklist_oil_km' => 5000,
                 'checklist_items' => [
                     'Refrigerante',

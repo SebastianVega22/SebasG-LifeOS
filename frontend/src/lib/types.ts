@@ -39,6 +39,7 @@ export interface VehicleSettings {
   odometer_reminder_days: number
   tire_rotation_km: number
   tire_actions: string[]
+  expense_categories: string[]
   checklist_oil_km: number
   checklist_items: string[]
 }
@@ -543,6 +544,7 @@ export interface TelegramLinkToken {
 
 export interface ReceiptScanItem {
   part_name: string
+  kind?: 'part' | 'service'
   brand: string | null
   part_number: string | null
   quantity: string
@@ -564,6 +566,7 @@ export interface ReceiptScanResult {
   category: string | null
   labor_cost: string | null
   parts_cost: string | null
+  services_cost: string | null
   notes: string | null
   items: ReceiptScanItem[]
   matched_vehicle_id: number | null
@@ -591,6 +594,7 @@ export interface MaintenanceRuleStatus {
 export interface MaintenanceItem {
   id?: number
   part_name: string
+  kind?: 'part' | 'service'
   brand: string | null
   part_number: string | null
   quantity: string
@@ -609,6 +613,7 @@ export interface MaintenanceLog {
   shop_name: string | null
   labor_cost: string
   parts_cost: string
+  services_cost: string
   total_cost: string
   notes: string | null
   attachment_path: string | null
@@ -626,9 +631,24 @@ export interface VehicleOverview {
     maintenance_logs_count: number
     total_fuel_cost: string
     total_maintenance_cost: string
+    documents_cost: string
+    tires_cost: string
+    other_expenses_cost: string
+    total_vehicle_cost: string
     alerts_count: number
     overdue_count: number
   }
+}
+
+export interface VehicleExpense {
+  id: number
+  vehicle_id: number
+  category: string
+  description: string
+  date: string
+  amount: string
+  odometer: string | null
+  notes: string | null
 }
 
 export interface VehicleDocument {

@@ -149,6 +149,7 @@ class MaintenanceLogController extends Controller
             'manual_odometer_correction' => ['sometimes', 'boolean'],
             'items' => ['sometimes', 'array'],
             'items.*.part_name' => ['required', 'string', 'max:150'],
+            'items.*.kind' => ['sometimes', 'nullable', Rule::in(['part', 'service'])],
             'items.*.brand' => ['sometimes', 'nullable', 'string', 'max:80'],
             'items.*.part_number' => ['sometimes', 'nullable', 'string', 'max:80'],
             'items.*.quantity' => ['sometimes', 'numeric', 'gt:0', 'max:99999'],

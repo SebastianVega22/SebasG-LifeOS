@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Fillable([
     'maintenance_log_id',
     'part_name',
+    'kind',
     'brand',
     'part_number',
     'quantity',

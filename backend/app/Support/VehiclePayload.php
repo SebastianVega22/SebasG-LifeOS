@@ -70,6 +70,7 @@ final class VehiclePayload
             'shop_name' => $log->shop_name,
             'labor_cost' => Money::normalize($log->labor_cost),
             'parts_cost' => Money::normalize($log->parts_cost),
+            'services_cost' => Money::normalize($log->services_cost),
             'total_cost' => Money::normalize($log->total_cost),
             'notes' => $log->notes,
             'attachment_path' => $log->attachment_path,
@@ -88,6 +89,7 @@ final class VehiclePayload
         return [
             'id' => $item->id,
             'part_name' => $item->part_name,
+            'kind' => $item->kind ?? 'part',
             'brand' => $item->brand,
             'part_number' => $item->part_number,
             'quantity' => bcadd((string) $item->quantity, '0', 2),
