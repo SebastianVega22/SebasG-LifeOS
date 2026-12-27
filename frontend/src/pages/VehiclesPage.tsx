@@ -142,6 +142,23 @@ const tabs: { id: Tab; label: string }[] = [
   { id: 'checklist', label: 'Antes de viajar' },
 ]
 
+const STANDARD_BRANDS = [
+  'Renault',
+  'Chevrolet',
+  'Mazda',
+  'Kia',
+  'Hyundai',
+  'Suzuki',
+  'Nissan',
+  'Toyota',
+  'Volkswagen',
+  'Ford',
+  'Honda',
+  'Mitsubishi',
+]
+const OTHER_OPTION = '__other__'
+const VEHICLE_YEARS = Array.from({ length: 2027 - 1995 + 1 }, (_, index) => 2027 - index)
+
 function labelFor(labels: Record<string, string>, value: string | null): string {
   if (!value) return '—'
   return labels[value] ?? value
@@ -472,11 +489,43 @@ function VehicleCreateForm({
   onError: (text: string) => void
 }) {
   const [open, setOpen] = useState(false)
+  const [catalogModelId, setCatalogModelId] = useState('')
+  const [brandChoice, setBrandChoice] = useState('')
+  const [customBrand, setCustomBrand] = useState('')
+  const [modelChoice, setModelChoice] = useState('')
+  const [customModel, setCustomModel] = useState('')
+  const [year, setYear] = useState(String(new Date().getFullYear()))
+  const [plate, setPlate] = useState('')
+  const [vin, setVin] = useState('')
+  const [engineNumber, setEngineNumber] = useState('')
+  const [engineDisplacement, setEngineDisplacement] = useState('')
+  const [fuelType, setFuelType] = useState(
+    settings.fuel_types.includes('gasoline') ? 'gasoline' : (settings.fuel_types[0] ?? 'gasoline'),
+  )
+  const [tankCapacity, setTankCapacity] = useState('')
+  const [volumeUnit, setVolumeUnit] = useState<VolumeUnit>(settings.default_volume_unit)
+  const [currentOdometer, setCurrentOdometer] = useState('0')
+
   const catalogQuery = useQuery({
     queryKey: ['vehicle-catalog', 'all'],
     queryFn: () => searchCatalog({}),
   })
   const catalogModels = catalogQuery.data ?? []
+  const selectedCatalog = catalogModels.find((item) => String(item.id) === catalogModelId) ?? null
+  const effectiveBrand = brandChoice === OTHER_OPTION ? customBrand.trim() : brandChoice
+  const brandModels = Array.from(
+    new Set(
+      catalogModels
+        .filter((item) => item.brand.toLowerCase() === effectiveBrand.toLowerCase())
+        .map((item) => item.model),
+    ),
+  ).sort((a, b) => a.localeCompare(b))
+  const modelOptions =
+    selectedCatalog && !brandModels.includes(selectedCatalog.model)
+      ? [...brandModels, selectedCatalog.model]
+      : brandModels
+  const effectiveModel = modelChoice === OTHER_OPTION ? customModel.trim() : modelChoice
+
   const createVehicle = useMutation({
     mutationFn: async (payload: Record<string, unknown>) => {
       const response = await api.post<{ data: Vehicle }>('/vehicles', payload)
@@ -489,30 +538,111 @@ function VehicleCreateForm({
     onError: (error) => onError(getErrorMessage(error)),
   })
 
+  function resetForm() {
+    setCatalogModelId('')
+    setBrandChoice('')
+    setCustomBrand('')
+    setModelChoice('')
+    setCustomModel('')
+    setYear(String(new Date().getFullYear()))
+    setPlate('')
+    setVin('')
+    setEngineNumber('')
+    setEngineDisplacement('')
+    setFuelType(
+      settings.fuel_types.includes('gasoline') ? 'gasoline' : (settings.fuel_types[0] ?? 'gasoline'),
+    )
+    setTankCapacity('')
+    setVolumeUnit(settings.default_volume_unit)
+    setCurrentOdometer('0')
+  }
+
+  function handleCatalogChange(value: string) {
+    setCatalogModelId(value)
+    const selected = catalogModels.find((item) => String(item.id) === value)
+    if (!selected) return
+
+    const brand = STANDARD_BRANDS.includes(selected.brand) ? selected.brand : OTHER_OPTION
+    setBrandChoice(brand)
+    setCustomBrand(brand === OTHER_OPTION ? selected.brand : '')
+    setModelChoice(selected.model)
+    setCustomModel('')
+
+    const currentYear = new Date().getFullYear()
+    const suggestedYear = Math.min(Math.max(currentYear, selected.year_from), selected.year_to)
+    setYear(String(suggestedYear))
+    setEngineDisplacement(
+      selected.engine_displacement !== null ? String(selected.engine_displacement) : '',
+    )
+    setFuelType(
+      settings.fuel_types.includes(selected.fuel_type)
+        ? selected.fuel_type
+        : (settings.fuel_types[0] ?? selected.fuel_type),
+    )
+    const liters = selected.tank_capacity_liters ?? selected.tank_capacity
+    const gallons = selected.tank_capacity_gallons
+    if (volumeUnit === 'l') {
+      setTankCapacity(liters ?? '')
+    } else {
+      setTankCapacity(
+        gallons ?? (liters ? String(Number((Number(liters) / 3.785411784).toFixed(1))) : ''),
+      )
+    }
+  }
+
+  function handleBrandChange(value: string) {
+    setBrandChoice(value)
+    setModelChoice('')
+    setCustomModel('')
+    setCatalogModelId('')
+    if (value !== OTHER_OPTION) {
+      setCustomBrand('')
+    }
+  }
+
+  function handleModelChange(value: string) {
+    setModelChoice(value)
+    setCatalogModelId('')
+    if (value !== OTHER_OPTION) {
+      setCustomModel('')
+    }
+  }
+
+  function handleVolumeUnitChange(next: VolumeUnit) {
+    if (next !== volumeUnit && tankCapacity !== '' && Number.isFinite(Number(tankCapacity))) {
+      const numeric = Number(tankCapacity)
+      const converted = next === 'l' ? numeric * 3.785411784 : numeric / 3.785411784
+      setTankCapacity(String(Number(converted.toFixed(2))))
+    }
+    setVolumeUnit(next)
+  }
+
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const form = new FormData(event.currentTarget)
-    const nullable = (key: string): string | null => {
-      const value = String(form.get(key) ?? '').trim()
-      return value === '' ? null : value
+    if (!effectiveBrand || !effectiveModel) {
+      onError('Selecciona o especifica la marca y el modelo del vehículo.')
+      return
     }
 
-    const catalogModelId = String(form.get('catalog_model_id') ?? '').trim()
-
-    createVehicle.mutate({
-      catalog_model_id: catalogModelId === '' ? null : Number(catalogModelId),
-      brand: String(form.get('brand') ?? '').trim(),
-      model: String(form.get('model') ?? '').trim(),
-      year: Number(form.get('year')),
-      plate: String(form.get('plate') ?? '').trim(),
-      vin: nullable('vin'),
-      engine_number: nullable('engine_number'),
-      engine_displacement: nullable('engine_displacement'),
-      fuel_type: String(form.get('fuel_type') ?? 'gasoline'),
-      tank_capacity: nullable('tank_capacity'),
-      volume_unit: String(form.get('volume_unit') ?? settings.default_volume_unit),
-      current_odometer: String(form.get('current_odometer') ?? '0'),
-    })
+    createVehicle.mutate(
+      {
+        catalog_model_id: catalogModelId === '' ? null : Number(catalogModelId),
+        brand: effectiveBrand,
+        model: effectiveModel,
+        year: Number(year),
+        plate,
+        vin: vin.trim() === '' ? null : vin.trim().toUpperCase(),
+        engine_number: engineNumber.trim() === '' ? null : engineNumber.trim().toUpperCase(),
+        engine_displacement: engineDisplacement.trim() === '' ? null : engineDisplacement,
+        fuel_type: fuelType,
+        tank_capacity: tankCapacity.trim() === '' ? null : tankCapacity,
+        volume_unit: volumeUnit,
+        current_odometer: currentOdometer.trim() === '' ? '0' : currentOdometer,
+      },
+      {
+        onSuccess: () => resetForm(),
+      },
+    )
   }
 
   return (
@@ -531,47 +661,127 @@ function VehicleCreateForm({
             <label className={labelClass} htmlFor="vehicle-catalog">
               Catálogo maestro (opcional): clona referencias compatibles y plan de mantenimiento
             </label>
-            <select id="vehicle-catalog" name="catalog_model_id" defaultValue="" className={inputClass}>
+            <select
+              id="vehicle-catalog"
+              name="catalog_model_id"
+              value={catalogModelId}
+              onChange={(event) => handleCatalogChange(event.target.value)}
+              className={inputClass}
+            >
               <option value="">Sin catálogo: registro manual</option>
               {catalogModels.map((item) => (
                 <option key={item.id} value={item.id}>
-                  {item.brand} {item.model} {item.year_from}-{item.year_to} · {item.engine ?? ''} ·{' '}
+                  {item.brand} {item.model} {item.year_from}-{item.year_to} · {item.engine ?? ''}
+                  {item.engine_displacement ? ` · ${item.engine_displacement} cc` : ''} ·{' '}
                   {item.specs_count} referencia(s), {item.rules_count} regla(s)
                 </option>
               ))}
             </select>
             <p className={helperClass}>
-              Si eliges un modelo del catálogo, completa marca y modelo con los mismos datos para que
-              coincida. Las referencias se pueden ajustar luego en “Ficha y referencias”.
+              {selectedCatalog
+                ? `Años compatibles: ${selectedCatalog.year_from}–${selectedCatalog.year_to}. Tanque: ${selectedCatalog.tank_capacity_liters ?? selectedCatalog.tank_capacity ?? '—'} L / ${selectedCatalog.tank_capacity_gallons ?? '—'} gal. Las referencias se pueden ajustar luego en "Ficha y referencias".`
+                : 'Si eliges un modelo del catálogo, se completan marca, modelo, cilindraje, combustible y capacidad del tanque. Las referencias se pueden ajustar luego en "Ficha y referencias".'}
             </p>
           </div>
+
           <div>
             <label className={labelClass} htmlFor="vehicle-brand">
               Marca
             </label>
-            <input id="vehicle-brand" name="brand" required className={inputClass} />
+            <select
+              id="vehicle-brand"
+              name="brand"
+              required
+              value={brandChoice}
+              onChange={(event) => handleBrandChange(event.target.value)}
+              className={inputClass}
+            >
+              <option value="">Selecciona marca</option>
+              {STANDARD_BRANDS.map((brand) => (
+                <option key={brand} value={brand}>
+                  {brand}
+                </option>
+              ))}
+              <option value={OTHER_OPTION}>Otra (especificar)</option>
+            </select>
+            {brandChoice === OTHER_OPTION ? (
+              <input
+                id="vehicle-brand-custom"
+                aria-label="Otra marca"
+                required
+                value={customBrand}
+                onChange={(event) => setCustomBrand(event.target.value)}
+                placeholder="Escribe la marca"
+                className={`${inputClass} mt-2`}
+              />
+            ) : null}
           </div>
+
           <div>
             <label className={labelClass} htmlFor="vehicle-model">
               Modelo
             </label>
-            <input id="vehicle-model" name="model" required className={inputClass} />
+            <select
+              id="vehicle-model"
+              name="model"
+              required
+              value={modelChoice}
+              onChange={(event) => handleModelChange(event.target.value)}
+              disabled={brandChoice === ''}
+              className={inputClass}
+            >
+              <option value="">
+                {brandChoice === ''
+                  ? 'Selecciona marca primero'
+                  : modelOptions.length === 0
+                    ? 'Sin modelos en catálogo'
+                    : 'Selecciona modelo'}
+              </option>
+              {modelOptions.map((model) => (
+                <option key={model} value={model}>
+                  {model}
+                </option>
+              ))}
+              <option value={OTHER_OPTION}>Otro (especificar)</option>
+            </select>
+            {modelChoice === OTHER_OPTION ? (
+              <input
+                id="vehicle-model-custom"
+                aria-label="Otro modelo"
+                required
+                value={customModel}
+                onChange={(event) => setCustomModel(event.target.value)}
+                placeholder="Escribe el modelo"
+                className={`${inputClass} mt-2`}
+              />
+            ) : null}
           </div>
+
           <div>
             <label className={labelClass} htmlFor="vehicle-year">
               Año
             </label>
-            <input
+            <select
               id="vehicle-year"
               name="year"
-              type="number"
-              min={1900}
-              max={new Date().getFullYear() + 1}
-              defaultValue={new Date().getFullYear()}
               required
+              value={year}
+              onChange={(event) => setYear(event.target.value)}
               className={inputClass}
-            />
+            >
+              {VEHICLE_YEARS.map((item) => (
+                <option key={item} value={item}>
+                  {item}
+                </option>
+              ))}
+            </select>
+            {selectedCatalog ? (
+              <p className={helperClass}>
+                Rango sugerido del catálogo: {selectedCatalog.year_from}–{selectedCatalog.year_to}.
+              </p>
+            ) : null}
           </div>
+
           <div>
             <label className={labelClass} htmlFor="vehicle-plate">
               Placa
@@ -581,21 +791,40 @@ function VehicleCreateForm({
               name="plate"
               required
               placeholder="ABC123"
+              value={plate}
+              onChange={(event) =>
+                setPlate(event.target.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase())
+              }
               className={inputClass}
             />
           </div>
+
           <div>
             <label className={labelClass} htmlFor="vehicle-vin">
               VIN / Chasis
             </label>
-            <input id="vehicle-vin" name="vin" className={inputClass} />
+            <input
+              id="vehicle-vin"
+              name="vin"
+              value={vin}
+              onChange={(event) => setVin(event.target.value.toUpperCase())}
+              className={inputClass}
+            />
           </div>
+
           <div>
             <label className={labelClass} htmlFor="vehicle-engine-number">
               Número de motor
             </label>
-            <input id="vehicle-engine-number" name="engine_number" className={inputClass} />
+            <input
+              id="vehicle-engine-number"
+              name="engine_number"
+              value={engineNumber}
+              onChange={(event) => setEngineNumber(event.target.value.toUpperCase())}
+              className={inputClass}
+            />
           </div>
+
           <div>
             <label className={labelClass} htmlFor="vehicle-displacement">
               Cilindraje (cc)
@@ -606,21 +835,31 @@ function VehicleCreateForm({
               type="number"
               min={0}
               step="0.01"
+              value={engineDisplacement}
+              onChange={(event) => setEngineDisplacement(event.target.value)}
               className={inputClass}
             />
           </div>
+
           <div>
             <label className={labelClass} htmlFor="vehicle-fuel-type">
               Tipo de combustible
             </label>
-            <select id="vehicle-fuel-type" name="fuel_type" className={inputClass}>
-              {settings.fuel_types.map((fuelType) => (
-                <option key={fuelType} value={fuelType}>
-                  {labelFor(fuelTypeLabels, fuelType)}
+            <select
+              id="vehicle-fuel-type"
+              name="fuel_type"
+              value={fuelType}
+              onChange={(event) => setFuelType(event.target.value)}
+              className={inputClass}
+            >
+              {settings.fuel_types.map((item) => (
+                <option key={item} value={item}>
+                  {labelFor(fuelTypeLabels, item)}
                 </option>
               ))}
             </select>
           </div>
+
           <div>
             <label className={labelClass} htmlFor="vehicle-tank-capacity">
               Capacidad del tanque
@@ -631,9 +870,18 @@ function VehicleCreateForm({
               type="number"
               min={0}
               step="0.01"
+              value={tankCapacity}
+              onChange={(event) => setTankCapacity(event.target.value)}
               className={inputClass}
             />
+            {selectedCatalog ? (
+              <p className={helperClass}>
+                Catálogo: {selectedCatalog.tank_capacity_liters ?? selectedCatalog.tank_capacity ?? '—'} L /{' '}
+                {selectedCatalog.tank_capacity_gallons ?? '—'} gal.
+              </p>
+            ) : null}
           </div>
+
           <div>
             <label className={labelClass} htmlFor="vehicle-volume-unit">
               Unidad de volumen
@@ -641,13 +889,15 @@ function VehicleCreateForm({
             <select
               id="vehicle-volume-unit"
               name="volume_unit"
-              defaultValue={settings.default_volume_unit}
+              value={volumeUnit}
+              onChange={(event) => handleVolumeUnitChange(event.target.value as VolumeUnit)}
               className={inputClass}
             >
               <option value="gal">Galones (gal)</option>
               <option value="l">Litros (L)</option>
             </select>
           </div>
+
           <div>
             <label className={labelClass} htmlFor="vehicle-odometer">
               Odómetro actual (km)
@@ -658,11 +908,13 @@ function VehicleCreateForm({
               type="number"
               min={0}
               step="0.01"
-              defaultValue={0}
               required
+              value={currentOdometer}
+              onChange={(event) => setCurrentOdometer(event.target.value)}
               className={inputClass}
             />
           </div>
+
           <div className="flex items-end">
             <button type="submit" disabled={createVehicle.isPending} className={primaryButtonClass}>
               {createVehicle.isPending ? 'Guardando…' : 'Guardar vehículo'}
@@ -2670,8 +2922,11 @@ const specCategoryLabels: Record<string, string> = {
   oil: 'Aceite de motor',
   oil_filter: 'Filtro de aceite',
   air_filter: 'Filtro de aire',
-  fuel_filter: 'Filtro de gasolina',
+  fuel_filter: 'Filtro de combustible',
+  cabin_filter: 'Filtro de cabina (A/C)',
   spark_plugs: 'Bujías',
+  timing_belt: 'Kit de distribución',
+  coolant: 'Refrigerante',
   battery: 'Batería',
   tires: 'Llantas',
   tire_pressure: 'Presión de llantas',
@@ -2971,7 +3226,7 @@ function SpecsTab({
               Categoría
             </label>
             <select id="spec-category" name="category" className={inputClass} defaultValue="custom">
-              {['custom', 'oil', 'oil_filter', 'air_filter', 'fuel_filter', 'spark_plugs', 'battery', 'tires', 'tire_pressure', 'bulbs'].map(
+              {['custom', 'oil', 'oil_filter', 'air_filter', 'fuel_filter', 'cabin_filter', 'spark_plugs', 'timing_belt', 'coolant', 'battery', 'tires', 'tire_pressure', 'bulbs'].map(
                 (category) => (
                   <option key={category} value={category}>
                     {labelFor(specCategoryLabels, category)}

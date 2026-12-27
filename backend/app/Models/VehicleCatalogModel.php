@@ -12,8 +12,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'year_from',
     'year_to',
     'engine',
+    'engine_displacement',
     'fuel_type',
     'tank_capacity',
+    'tank_capacity_gallons',
 ])]
 class VehicleCatalogModel extends Model
 {
@@ -25,7 +27,9 @@ class VehicleCatalogModel extends Model
         return [
             'year_from' => 'integer',
             'year_to' => 'integer',
+            'engine_displacement' => 'integer',
             'tank_capacity' => 'decimal:2',
+            'tank_capacity_gallons' => 'decimal:2',
         ];
     }
 

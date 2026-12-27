@@ -12,9 +12,10 @@ use App\Support\CacheKeys;
 use App\Support\Money;
 use App\Support\VehiclePayload;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Response;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -49,6 +50,9 @@ class VehicleController extends Controller
         $settings = $user->settingsWithDefaults()['vehicle'] ?? [];
         $data = $request->validate($this->vehicleRules($settings));
 
+        $catalogModel = isset($data['catalog_model_id'])
+            ? VehicleCatalogModel::query()->findOrFail($data['catalog_model_id'])
+            : null;
         $plate = $this->normalizePlate($data['plate']);
 
         if ($user->vehicles()->where('plate', $plate)->exists()) {
@@ -56,14 +60,14 @@ class VehicleController extends Controller
         }
 
         $vehicle = $user->vehicles()->create([
-            'catalog_model_id' => $data['catalog_model_id'] ?? null,
-            'brand' => $data['brand'],
-            'model' => $data['model'],
+            'catalog_model_id' => $catalogModel?->id,
+            'brand' => $catalogModel?->brand ?? Str::title(trim((string) $data['brand'])),
+            'model' => $catalogModel?->model ?? Str::title(trim((string) $data['model'])),
             'year' => (int) $data['year'],
             'plate' => $plate,
             'plate_last_digit' => $this->lastDigit($plate),
-            'vin' => $data['vin'] ?? null,
-            'engine_number' => $data['engine_number'] ?? null,
+            'vin' => $this->normalizeUpper($data['vin'] ?? null),
+            'engine_number' => $this->normalizeUpper($data['engine_number'] ?? null),
             'engine_displacement' => isset($data['engine_displacement']) ? Money::normalize($data['engine_displacement']) : null,
             'fuel_type' => $data['fuel_type'],
             'tank_capacity' => isset($data['tank_capacity']) ? Money::normalize($data['tank_capacity']) : null,
@@ -72,9 +76,8 @@ class VehicleController extends Controller
             'city_pico_placa' => $data['city_pico_placa'] ?? null,
         ]);
 
-        if (isset($data['catalog_model_id'])) {
-            $model = VehicleCatalogModel::query()->findOrFail($data['catalog_model_id']);
-            $this->catalog->apply($vehicle, $model);
+        if ($catalogModel !== null) {
+            $this->catalog->apply($vehicle, $catalogModel);
             $vehicle->refresh();
         }
 
@@ -132,6 +135,30 @@ class VehicleController extends Controller
         }
 
         $attributes = collect($data)->except(['plate', 'manual_odometer_correction'])->all();
+        $catalogModel = array_key_exists('catalog_model_id', $data) && $data['catalog_model_id'] !== null
+            ? VehicleCatalogModel::query()->findOrFail($data['catalog_model_id'])
+            : null;
+
+        if ($catalogModel !== null) {
+            $attributes['brand'] = $catalogModel->brand;
+            $attributes['model'] = $catalogModel->model;
+        } else {
+            if (array_key_exists('brand', $data)) {
+                $attributes['brand'] = Str::title(trim((string) $data['brand']));
+            }
+
+            if (array_key_exists('model', $data)) {
+                $attributes['model'] = Str::title(trim((string) $data['model']));
+            }
+        }
+
+        if (array_key_exists('vin', $data)) {
+            $attributes['vin'] = $this->normalizeUpper($data['vin']);
+        }
+
+        if (array_key_exists('engine_number', $data)) {
+            $attributes['engine_number'] = $this->normalizeUpper($data['engine_number']);
+        }
 
         if (array_key_exists('plate', $data)) {
             $plate = $this->normalizePlate($data['plate']);
@@ -250,7 +277,18 @@ class VehicleController extends Controller
 
     private function normalizePlate(string $plate): string
     {
-        return strtoupper(preg_replace('/\s+/', '', trim($plate)) ?? $plate);
+        return strtoupper((string) preg_replace('/[^A-Za-z0-9]/', '', trim($plate)));
+    }
+
+    private function normalizeUpper(?string $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $normalized = strtoupper((string) preg_replace('/\s+/', '', trim($value)));
+
+        return $normalized === '' ? null : $normalized;
     }
 
     private function lastDigit(string $plate): string

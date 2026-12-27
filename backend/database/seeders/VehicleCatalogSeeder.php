@@ -17,8 +17,10 @@ class VehicleCatalogSeeder extends Seeder
 
     public function run(): void
     {
+        $gallons = $this->tankCapacityGallons();
+
         foreach ($this->models() as $row) {
-            $model = VehicleCatalogModel::firstOrCreate(
+            $model = VehicleCatalogModel::updateOrCreate(
                 [
                     'brand' => $row['brand'],
                     'model' => $row['model'],
@@ -27,13 +29,15 @@ class VehicleCatalogSeeder extends Seeder
                 ],
                 [
                     'engine' => $row['engine'] ?? null,
+                    'engine_displacement' => $row['engine_displacement'] ?? null,
                     'fuel_type' => $row['fuel_type'],
                     'tank_capacity' => $row['tank_capacity'] ?? null,
+                    'tank_capacity_gallons' => $row['tank_capacity_gallons'] ?? ($gallons[$row['model']] ?? null),
                 ],
             );
 
             foreach ($row['specs'] as $spec) {
-                $model->specs()->firstOrCreate(
+                $model->specs()->updateOrCreate(
                     ['category' => $spec['category'], 'label' => $spec['label']],
                     [
                         'recommended_value' => $spec['value'],
@@ -43,7 +47,7 @@ class VehicleCatalogSeeder extends Seeder
             }
 
             foreach ($row['rules'] as $rule) {
-                $model->rules()->firstOrCreate(
+                $model->rules()->updateOrCreate(
                     ['title' => $rule['title']],
                     [
                         'category' => $rule['category'] ?? null,
@@ -53,6 +57,31 @@ class VehicleCatalogSeeder extends Seeder
                 );
             }
         }
+    }
+
+    /**
+     * Approved tank capacity values in US gallons for the expanded catalog.
+     *
+     * @return array<string, float>
+     */
+    private function tankCapacityGallons(): array
+    {
+        return [
+            'Duster Dynamique 2.0' => 13.2,
+            'Mégane II 1.6 16V' => 15.8,
+            'Sandero / Stepway 1.6' => 13.2,
+            'Kwid 1.0' => 10.0,
+            'Tracker 1.2 Turbo' => 11.6,
+            'Sail 1.4' => 11.1,
+            'Aveo Emotion 1.6' => 11.9,
+            'Mazda 3 2.0 Skyactiv-G' => 13.5,
+            'CX-30 2.0 Skyactiv-G' => 13.5,
+            'Rio 1.4' => 11.9,
+            'March 1.6' => 10.8,
+            'Versa 1.6' => 10.8,
+            'Corolla 1.8 / 2.0' => 13.2,
+            'Gol / Voyage 1.6' => 14.5,
+        ];
     }
 
     /**
@@ -298,6 +327,228 @@ class VehicleCatalogSeeder extends Seeder
                     ['title' => 'Cambio de aceite y filtro', 'category' => 'oil_filters', 'km' => 10000, 'months' => 12],
                     ['title' => 'Pastillas y líquido de frenos', 'category' => 'brakes', 'km' => 25000, 'months' => 24],
                     ['title' => 'Rotación de llantas', 'category' => 'tires', 'km' => 10000, 'months' => 12],
+                ],
+            ],
+            [
+                'brand' => 'Renault',
+                'model' => 'Duster Dynamique 2.0',
+                'year_from' => 2013,
+                'year_to' => 2021,
+                'engine' => '2.0 L 16V F4R',
+                'engine_displacement' => 1998,
+                'fuel_type' => 'gasoline',
+                'tank_capacity' => 50,
+                'specs' => [
+                    ['category' => 'oil', 'label' => 'Aceite de motor', 'value' => '5W-30 / 5W-40 Sintético RN0700/RN0710 (5.0 L con filtro)'],
+                    ['category' => 'oil_filter', 'label' => 'Filtro de aceite', 'value' => 'Purflux / Mann / Mahle para F4R 2.0'],
+                    ['category' => 'air_filter', 'label' => 'Filtro de aire', 'value' => 'Aire motor F4R 2.0 (c/15.000–20.000 km)'],
+                    ['category' => 'fuel_filter', 'label' => 'Filtro de combustible', 'value' => 'En línea F4R 2.0 (c/60.000 km)'],
+                    ['category' => 'cabin_filter', 'label' => 'Filtro de cabina (A/C)', 'value' => 'A/C Duster (c/10.000–15.000 km)'],
+                    ['category' => 'spark_plugs', 'label' => 'Bujías (x4)', 'value' => 'NGK PLKR7A / Bosch FR7LDC+ (torque 18–22 Nm)'],
+                    ['category' => 'timing_belt', 'label' => 'Kit de distribución', 'value' => 'OEM 130C13130R (correa 126 dientes x 270 mm)'],
+                ],
+                'rules' => [
+                    ['title' => 'Cambio de aceite y filtro', 'category' => 'oil_filters', 'km' => 7500, 'months' => 12],
+                    ['title' => 'Filtro de cabina (A/C)', 'category' => 'oil_filters', 'km' => 15000, 'months' => 12],
+                    ['title' => 'Filtro de aire motor', 'category' => 'oil_filters', 'km' => 20000, 'months' => 12],
+                    ['title' => 'Bujías', 'category' => 'electrical', 'km' => 30000, 'months' => 24],
+                    ['title' => 'Filtro de combustible', 'category' => 'oil_filters', 'km' => 60000, 'months' => 36],
+                    ['title' => 'Kit de distribución', 'category' => 'timing_belt', 'km' => 90000, 'months' => 48],
+                ],
+            ],
+            [
+                'brand' => 'Renault',
+                'model' => 'Mégane II 1.6 16V',
+                'year_from' => 2004,
+                'year_to' => 2010,
+                'engine' => '1.6 L 16V K4M',
+                'engine_displacement' => 1598,
+                'fuel_type' => 'gasoline',
+                'tank_capacity' => 60,
+                'specs' => [
+                    ['category' => 'oil', 'label' => 'Aceite de motor', 'value' => '5W-40 Sintético RN0700 / ACEA A3/B4 (4.8 L con filtro)'],
+                    ['category' => 'oil_filter', 'label' => 'Filtro de aceite', 'value' => 'OLP-055 (Saga Filtros) / OEM Renault 8200108203'],
+                    ['category' => 'air_filter', 'label' => 'Filtro de aire', 'value' => 'Aire motor K4M 1.6 16V'],
+                    ['category' => 'fuel_filter', 'label' => 'Filtro de combustible', 'value' => 'En línea (verificar si aplica externo según sub-versión)'],
+                    ['category' => 'cabin_filter', 'label' => 'Filtro de cabina (A/C)', 'value' => 'Compatible Mégane II'],
+                    ['category' => 'spark_plugs', 'label' => 'Bujías (x4)', 'value' => 'Calibración (gap) 0.9–1.0 mm'],
+                    ['category' => 'coolant', 'label' => 'Refrigerante', 'value' => 'Renault Glaceol RX Type D (5.5 L)'],
+                ],
+                'rules' => [
+                    ['title' => 'Cambio de aceite y filtro', 'category' => 'oil_filters', 'km' => 10000, 'months' => 12],
+                    ['title' => 'Filtro de cabina (A/C)', 'category' => 'oil_filters', 'km' => 15000, 'months' => 12],
+                    ['title' => 'Filtro de aire motor', 'category' => 'oil_filters', 'km' => 20000, 'months' => 12],
+                    ['title' => 'Bujías y bobinas', 'category' => 'electrical', 'km' => 30000, 'months' => 24],
+                    ['title' => 'Líquido de frenos y refrigerante', 'category' => 'brakes', 'km' => 40000, 'months' => 24],
+                    ['title' => 'Kit de distribución', 'category' => 'timing_belt', 'km' => 60000, 'months' => 48],
+                ],
+            ],
+            [
+                'brand' => 'Renault',
+                'model' => 'Sandero / Stepway 1.6',
+                'year_from' => 2016,
+                'year_to' => 2023,
+                'engine' => '1.6 L 8V/16V',
+                'engine_displacement' => 1598,
+                'fuel_type' => 'gasoline',
+                'tank_capacity' => 50,
+                'specs' => [
+                ],
+                'rules' => [
+                ],
+            ],
+            [
+                'brand' => 'Renault',
+                'model' => 'Kwid 1.0',
+                'year_from' => 2019,
+                'year_to' => 2025,
+                'engine' => '1.0 L 3 cil',
+                'engine_displacement' => 999,
+                'fuel_type' => 'gasoline',
+                'tank_capacity' => 38,
+                'specs' => [
+                ],
+                'rules' => [
+                ],
+            ],
+            [
+                'brand' => 'Chevrolet',
+                'model' => 'Tracker 1.2 Turbo',
+                'year_from' => 2021,
+                'year_to' => 2025,
+                'engine' => '1.2 L Turbo',
+                'engine_displacement' => 1199,
+                'fuel_type' => 'gasoline',
+                'tank_capacity' => 44,
+                'specs' => [
+                ],
+                'rules' => [
+                ],
+            ],
+            [
+                'brand' => 'Chevrolet',
+                'model' => 'Sail 1.4',
+                'year_from' => 2013,
+                'year_to' => 2018,
+                'engine' => '1.4 L 16V',
+                'engine_displacement' => 1399,
+                'fuel_type' => 'gasoline',
+                'tank_capacity' => 42,
+                'specs' => [
+                ],
+                'rules' => [
+                ],
+            ],
+            [
+                'brand' => 'Chevrolet',
+                'model' => 'Aveo Emotion 1.6',
+                'year_from' => 2008,
+                'year_to' => 2013,
+                'engine' => '1.6 L 16V',
+                'engine_displacement' => 1598,
+                'fuel_type' => 'gasoline',
+                'tank_capacity' => 45,
+                'specs' => [
+                ],
+                'rules' => [
+                ],
+            ],
+            [
+                'brand' => 'Mazda',
+                'model' => 'Mazda 3 2.0 Skyactiv-G',
+                'year_from' => 2015,
+                'year_to' => 2024,
+                'engine' => '2.0 L Skyactiv-G',
+                'engine_displacement' => 1998,
+                'fuel_type' => 'gasoline',
+                'tank_capacity' => 51,
+                'specs' => [
+                ],
+                'rules' => [
+                ],
+            ],
+            [
+                'brand' => 'Mazda',
+                'model' => 'CX-30 2.0 Skyactiv-G',
+                'year_from' => 2020,
+                'year_to' => 2025,
+                'engine' => '2.0 L Skyactiv-G',
+                'engine_displacement' => 1998,
+                'fuel_type' => 'gasoline',
+                'tank_capacity' => 51,
+                'specs' => [
+                ],
+                'rules' => [
+                ],
+            ],
+            [
+                'brand' => 'Kia',
+                'model' => 'Rio 1.4',
+                'year_from' => 2018,
+                'year_to' => 2023,
+                'engine' => '1.4 L',
+                'engine_displacement' => 1368,
+                'fuel_type' => 'gasoline',
+                'tank_capacity' => 45,
+                'specs' => [
+                ],
+                'rules' => [
+                ],
+            ],
+            [
+                'brand' => 'Nissan',
+                'model' => 'March 1.6',
+                'year_from' => 2015,
+                'year_to' => 2022,
+                'engine' => '1.6 L',
+                'engine_displacement' => 1598,
+                'fuel_type' => 'gasoline',
+                'tank_capacity' => 41,
+                'specs' => [
+                ],
+                'rules' => [
+                ],
+            ],
+            [
+                'brand' => 'Nissan',
+                'model' => 'Versa 1.6',
+                'year_from' => 2020,
+                'year_to' => 2025,
+                'engine' => '1.6 L',
+                'engine_displacement' => 1598,
+                'fuel_type' => 'gasoline',
+                'tank_capacity' => 41,
+                'specs' => [
+                ],
+                'rules' => [
+                ],
+            ],
+            [
+                'brand' => 'Toyota',
+                'model' => 'Corolla 1.8 / 2.0',
+                'year_from' => 2015,
+                'year_to' => 2024,
+                'engine' => '1.8 L / 2.0 L',
+                'engine_displacement' => 1798,
+                'fuel_type' => 'gasoline',
+                'tank_capacity' => 50,
+                'specs' => [
+                ],
+                'rules' => [
+                ],
+            ],
+            [
+                'brand' => 'Volkswagen',
+                'model' => 'Gol / Voyage 1.6',
+                'year_from' => 2014,
+                'year_to' => 2022,
+                'engine' => '1.6 L',
+                'engine_displacement' => 1598,
+                'fuel_type' => 'gasoline',
+                'tank_capacity' => 55,
+                'specs' => [
+                ],
+                'rules' => [
                 ],
             ],
         ];

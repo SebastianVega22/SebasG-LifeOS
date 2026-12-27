@@ -646,8 +646,11 @@ export interface VehicleCatalogModel {
   year_from: number
   year_to: number
   engine: string | null
+  engine_displacement: number | null
   fuel_type: string
   tank_capacity: string | null
+  tank_capacity_liters: string | null
+  tank_capacity_gallons: string | null
   specs_count: number
   rules_count: number
 }

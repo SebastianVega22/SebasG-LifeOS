@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Vehicle;
 use App\Models\VehicleCatalogModel;
 use App\Models\VehicleCatalogSpec;
+use App\Models\VehicleSpec;
 use App\Support\CacheKeys;
 use App\Support\Money;
 use Illuminate\Support\Carbon;
@@ -115,7 +116,7 @@ final class VehicleCatalogService
 
             foreach ($model->specs as $spec) {
                 $key = mb_strtolower($spec->category.'|'.$spec->label);
-                /** @var \App\Models\VehicleSpec|null $existing */
+                /** @var VehicleSpec|null $existing */
                 $existing = $existingSpecs->get($key);
 
                 if ($existing !== null) {
@@ -181,11 +182,27 @@ final class VehicleCatalogService
             'year_from' => $model->year_from,
             'year_to' => $model->year_to,
             'engine' => $model->engine,
+            'engine_displacement' => $model->engine_displacement !== null ? (int) $model->engine_displacement : null,
             'fuel_type' => $model->fuel_type,
             'tank_capacity' => $model->tank_capacity !== null ? Money::normalize($model->tank_capacity) : null,
+            'tank_capacity_liters' => $model->tank_capacity !== null ? Money::normalize($model->tank_capacity) : null,
+            'tank_capacity_gallons' => $this->tankCapacityGallonsPayload($model),
             'specs_count' => $model->specs_count ?? $model->specs()->count(),
             'rules_count' => $model->rules_count ?? $model->rules()->count(),
         ];
+    }
+
+    private function tankCapacityGallonsPayload(VehicleCatalogModel $model): ?string
+    {
+        if ($model->tank_capacity_gallons !== null) {
+            return rtrim(rtrim(Money::normalize($model->tank_capacity_gallons), '0'), '.');
+        }
+
+        if ($model->tank_capacity === null) {
+            return null;
+        }
+
+        return number_format((float) $model->tank_capacity / 3.785411784, 1, '.', '');
     }
 
     /**
