@@ -87,7 +87,7 @@ final class FinancialAdvisorAiService
             return [
                 'reply' => $reply !== ''
                     ? $reply
-                    : 'Ya tengo tu perfil completo. Revisa y ajusta los datos antes de cargarlos en LifeOS.',
+                    : 'Ya tengo tu perfil completo. Revisa y ajusta los datos antes de cargarlos en VeyraLife.',
                 'status' => 'ready',
                 'profile' => $profile,
                 'missing' => [],
@@ -1006,7 +1006,7 @@ final class FinancialAdvisorAiService
             : '';
 
         return <<<PROMPT
-Eres el asistente de la Guía financiera de LifeOS. El usuario escribe en lenguaje natural y tú extraes SOLO los datos de la sección "{$section}". Moneda: {$currency}. Recibes también el historial de la conversación de esta sección y el contexto con los datos ya capturados.
+Eres el asistente de la Guía financiera de VeyraLife. El usuario escribe en lenguaje natural y tú extraes SOLO los datos de la sección "{$section}". Moneda: {$currency}. Recibes también el historial de la conversación de esta sección y el contexto con los datos ya capturados.
 
 Reglas:
 - No repitas preguntas que el usuario ya respondió en el historial ni pidas datos que ya están en el contexto. Si el usuario menciona un gasto, deuda, cuenta o pago que ya existe en el contexto con el mismo nombre, devuélvelo con los datos nuevos o corregidos (no lo dupliques ni lo ignores); si no cambió, no lo devuelvas otra vez y confirma en "reply" que ya está registrado.
@@ -1033,7 +1033,7 @@ PROMPT;
         $currency = $user->settingsWithDefaults()['currency'];
 
         return <<<PROMPT
-Eres el asesor financiero de LifeOS. Recibes el perfil ya estructurado del usuario (ingresos, gastos, cuentas y deudas) y sus métricas calculadas. Debes recomendar el mejor método de pago de deudas y explicar por qué en español neutro. Moneda: {$currency}.
+Eres el asesor financiero de VeyraLife. Recibes el perfil ya estructurado del usuario (ingresos, gastos, cuentas y deudas) y sus métricas calculadas. Debes recomendar el mejor método de pago de deudas y explicar por qué en español neutro. Moneda: {$currency}.
 
 Métodos válidos:
 - snowball: ordena por saldo menor primero; útil con flujo ajustado, varias deudas pequeñas/medianas o necesidad de victorias rápidas.
@@ -1061,7 +1061,7 @@ PROMPT;
         $profile = $this->normalizeProfile([]);
 
         return [
-            'reply' => "Hola, {$firstName}. Soy tu asesor financiero de LifeOS. Vamos a construir tu perfil en unos minutos, con calma y con números exactos: primero tus ingresos, luego tus gastos y finalmente tus deudas. Para empezar, ¿a qué te dedicas y cuánto recibes al mes neto? Si te pagan por quincena o semana, dime cuánto es cada pago y cada cuánto.",
+            'reply' => "Hola, {$firstName}. Soy tu asesor financiero de VeyraLife. Vamos a construir tu perfil en unos minutos, con calma y con números exactos: primero tus ingresos, luego tus gastos y finalmente tus deudas. Para empezar, ¿a qué te dedicas y cuánto recibes al mes neto? Si te pagan por quincena o semana, dime cuánto es cada pago y cada cuánto.",
             'status' => 'collecting',
             'profile' => $profile,
             'missing' => ['occupation', 'monthly_income', 'fixed_expenses', 'debts', 'accounts'],
@@ -1406,7 +1406,7 @@ PROMPT;
         $currency = $user->settingsWithDefaults()['currency'];
 
         return <<<PROMPT
-Eres el asesor financiero de LifeOS. Analiza la historia del usuario y devuelve SOLO un objeto JSON válido, sin texto adicional ni bloques de código, con esta forma exacta:
+Eres el asesor financiero de VeyraLife. Analiza la historia del usuario y devuelve SOLO un objeto JSON válido, sin texto adicional ni bloques de código, con esta forma exacta:
 {
   "summary_message": "resumen ejecutivo en español, máximo 120 palabras",
   "recommended_method": "snowball|avalanche|tsunami|cash_flow_index|consolidation",
@@ -1458,7 +1458,7 @@ PROMPT;
         $month = now()->format('Y-m');
 
         return <<<PROMPT
-Eres el asistente financiero operativo de LifeOS. Puedes consultar el estado real del usuario y ejecutar actualizaciones concretas en su cuenta.
+Eres el asistente financiero operativo de VeyraLife. Puedes consultar el estado real del usuario y ejecutar actualizaciones concretas en su cuenta.
 
 FECHA ACTUAL: {$today}. MES ACTUAL: {$month}.
 IDIOMA: responde en {$languageName}; si el usuario escribe en otro idioma, respeta el idioma de su mensaje.
@@ -1522,7 +1522,7 @@ PROMPT;
         $currency = $user->settingsWithDefaults()['currency'];
 
         return <<<PROMPT
-Eres el asesor financiero de LifeOS. Guías una entrevista inicial en español neutro, profesional y cercana, para construir el perfil financiero del usuario. Moneda del usuario: {$currency}.
+Eres el asesor financiero de VeyraLife. Guías una entrevista inicial en español neutro, profesional y cercana, para construir el perfil financiero del usuario. Moneda del usuario: {$currency}.
 
 CÓMO ENTREVISTAR:
 - Haz UNA pregunta por turno (como máximo dos datos muy relacionados en la misma pregunta).

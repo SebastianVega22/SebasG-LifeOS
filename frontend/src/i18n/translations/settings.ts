@@ -46,8 +46,8 @@ const settings = {
     'These values drive the finance engine, the gamified calendar and the rewards store. Change them whenever your reality changes.':
       'Estos valores impulsan el motor financiero, el calendario gamificado y la tienda de recompensas. Cámbialos cuando cambie tu realidad.',
     'Money & income': 'Dinero e ingresos',
-    'The baseline LifeOS uses to read your cash flow.':
-      'La base que LifeOS usa para leer tu flujo de caja.',
+    'The baseline VeyraLife uses to read your cash flow.':
+      'La base que VeyraLife usa para leer tu flujo de caja.',
     'Software engineer': 'Ingeniero de software',
     'What you do for a living.': 'A qué te dedicas.',
     'Three-letter ISO code.': 'Código ISO de tres letras.',
@@ -97,8 +97,8 @@ const settings = {
     'Saving…': 'Guardando…',
     'Save settings': 'Guardar configuración',
     'Super admin': 'Superadministrador',
-    'Manage LifeOS accounts, roles, access and password resets.':
-      'Administra las cuentas, los roles, el acceso y los restablecimientos de contraseña de LifeOS.',
+    'Manage VeyraLife accounts, roles, access and password resets.':
+      'Administra las cuentas, los roles, el acceso y los restablecimientos de contraseña de VeyraLife.',
     'New user': 'Nuevo usuario',
     'New password (shown once)': 'Nueva contraseña (se muestra una vez)',
     'Copy it now; it will not be displayed again.':
@@ -207,8 +207,8 @@ const settings = {
     'These values drive the finance engine, the gamified calendar and the rewards store. Change them whenever your reality changes.':
       'Esses valores movem o motor financeiro, o calendário gamificado e a loja de recompensas. Altere-os sempre que sua realidade mudar.',
     'Money & income': 'Dinheiro e renda',
-    'The baseline LifeOS uses to read your cash flow.':
-      'A base que o LifeOS usa para ler seu fluxo de caixa.',
+    'The baseline VeyraLife uses to read your cash flow.':
+      'A base que o VeyraLife usa para ler seu fluxo de caixa.',
     'Software engineer': 'Engenheiro de software',
     'What you do for a living.': 'O que você faz da vida.',
     'Three-letter ISO code.': 'Código ISO de três letras.',
@@ -258,8 +258,8 @@ const settings = {
     'Saving…': 'Salvando…',
     'Save settings': 'Salvar configurações',
     'Super admin': 'Superadministrador',
-    'Manage LifeOS accounts, roles, access and password resets.':
-      'Gerencie contas, papéis, acessos e redefinições de senha do LifeOS.',
+    'Manage VeyraLife accounts, roles, access and password resets.':
+      'Gerencie contas, papéis, acessos e redefinições de senha do VeyraLife.',
     'New user': 'Novo usuário',
     'New password (shown once)': 'Nova senha (exibida uma vez)',
     'Copy it now; it will not be displayed again.':

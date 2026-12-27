@@ -1,4 +1,4 @@
-# 🚀 LifeOS: Plataforma Integral de Finanzas y Productividad Gamificada
+# 🚀 VeyraLife: Plataforma Integral de Finanzas y Productividad Gamificada
 
 **Documentación de Producto, Requerimientos Funcionales y Arquitectura Técnica**
 
@@ -8,7 +8,7 @@
 
 ## 1. Visión del Producto y Principios de Diseño
 
-**LifeOS** es una aplicación web multi-usuario diseñada bajo una filosofía **100% parametrizable**. Su propósito es eliminar la fricción en la toma de decisiones diarias conectando dos pilares fundamentales de la vida adulta:
+**VeyraLife** es una aplicación web multi-usuario diseñada bajo una filosofía **100% parametrizable**. Su propósito es eliminar la fricción en la toma de decisiones diarias conectando dos pilares fundamentales de la vida adulta:
 
 1. **Control Financiero y Liquidación de Deudas:** Un motor matemático que calcula el flujo de caja libre real, proyecta la fecha exacta de libertad de deudas y controla el gasto emocional.
 2. **Ejecución Diaria y Gamificación (RPG de Vida):** Un calendario semanal por bloques de tiempo donde cada hábito o tarea cumplida otorga puntos según su dificultad, permitiendo redimir **bonos de autosatisfacción** sin culpa y respetando el presupuesto financiero.

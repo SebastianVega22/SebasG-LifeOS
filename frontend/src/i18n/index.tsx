@@ -23,7 +23,7 @@ interface TranslationBundle {
   pt?: TranslationMap
 }
 
-const STORAGE_KEY = 'lifeos-language'
+const STORAGE_KEY = 'veyralife-language'
 
 const modules = import.meta.glob<{ default: TranslationBundle }>('./translations/*.ts', {
   eager: true,
@@ -117,13 +117,13 @@ export function I18nProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     document.documentElement.lang = language
-    document.title = `LifeOS | ${translate('Finance and discipline', undefined, language)}`
+    document.title = `VeyraLife | ${translate('Finance and discipline', undefined, language)}`
     const description = document.querySelector('meta[name="description"]')
     if (description) {
       description.setAttribute(
         'content',
         translate(
-          'LifeOS brings your cash flow and daily discipline into one calm, configurable workspace.',
+          'VeyraLife brings your cash flow and daily discipline into one calm, configurable workspace.',
           undefined,
           language,
         ),

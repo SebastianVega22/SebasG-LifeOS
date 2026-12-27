@@ -102,7 +102,9 @@ final class FuelLogService
             'is_full_tank' => (bool) ($data['is_full_tank'] ?? true),
             'station' => $data['station'] ?? null,
             'fuel_grade' => $data['fuel_grade'] ?? null,
-            'source' => 'app',
+            'source' => in_array($data['source'] ?? 'app', ['app', 'telegram'], true)
+                ? (string) ($data['source'] ?? 'app')
+                : 'app',
         ];
     }
 }

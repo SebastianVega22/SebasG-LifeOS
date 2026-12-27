@@ -488,6 +488,36 @@ export interface FuelLog {
   source: string
 }
 
+export interface TelegramIntegrationStatus {
+  configured: boolean
+  linked: boolean
+  linked_at: string | null
+  bot_username: string | null
+  webhook_path: string
+}
+
+export interface TelegramLinkToken {
+  token: string
+  url: string | null
+  expires_in: number
+  configured: boolean
+  bot_username: string | null
+}
+
+export interface ReceiptScanResult {
+  plate: string | null
+  date: string | null
+  odometer: string | null
+  volume: string | null
+  unit_price: string | null
+  total_cost: string | null
+  is_full_tank: boolean
+  station: string | null
+  fuel_grade: string | null
+  matched_vehicle_id: number | null
+  volume_unit: VolumeUnit
+}
+
 export interface MaintenanceRuleStatus {
   id: number
   title: string

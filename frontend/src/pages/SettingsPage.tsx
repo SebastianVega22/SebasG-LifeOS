@@ -132,7 +132,7 @@ export function SettingsPage() {
 
       <Section
         title={t('Money & income')}
-        description={t('The baseline LifeOS uses to read your cash flow.')}
+        description={t('The baseline VeyraLife uses to read your cash flow.')}
       >
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
           <div>
@@ -537,8 +537,8 @@ export function SettingsPage() {
 
       {form.vehicle && (
         <Section
-          title="Vehículo"
-          description="Umbrales del semáforo de mantenimiento, alertas legales, llantas y checklist antes de viajar. Todo el módulo Mi Vehículo lee estos valores."
+          title="VeyraLife Auto"
+          description="Umbrales del semáforo de mantenimiento, alertas legales, llantas y checklist antes de viajar. Todo el módulo VeyraLife Auto lee estos valores."
         >
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             <div>

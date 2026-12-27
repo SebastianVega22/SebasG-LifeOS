@@ -1,4 +1,4 @@
-# 🚀 LifeOS V2: Plataforma Integral de Finanzas, IA Financiera y Productividad Gamificada
+# 🚀 VeyraLife V2: Plataforma Integral de Finanzas, IA Financiera y Productividad Gamificada
 
 **Especificación Técnica, Requerimientos Funcionales y Arquitectura V2**
 
@@ -8,7 +8,7 @@
 
 ## 1. Evolución de V1 a V2 (¿Qué hay de nuevo?)
 
-La versión 2 transforma **LifeOS** de una herramienta de registro manual a un **copiloto financiero y de hábitos impulsado por IA**, manteniendo la filosofía 100% parametrizable y la velocidad de respuesta en milisegundos.
+La versión 2 transforma **VeyraLife** de una herramienta de registro manual a un **copiloto financiero y de hábitos impulsado por IA**, manteniendo la filosofía 100% parametrizable y la velocidad de respuesta en milisegundos.
 
 | Capacidad | V1 (Base) | V2 (Actual) |
 | :--- | :--- | :--- |
@@ -205,7 +205,7 @@ Cada inversión devuelve rendimiento anual estimado, valor actual, ganancia no r
 * **Móvil:** tablas convertidas en tarjetas, modales con scroll, objetivos táctiles de 44 px, inputs de 16 px para evitar zoom en iOS, safe areas y navegación horizontal deslizable.
 * **Super admin:** panel `/admin/users` para gestionar usuarios, roles, estado y contraseñas.
 * **Finanzas:** secciones separadas y navegables mediante submenú, con formularios de registro de movimientos, deudas, cuentas y presupuestos en sus propias secciones.
-* **Acerca de LifeOS:** página `/about` con guía de inicio y tarjetas por módulo (Resumen, Finanzas con enlaces a sus secciones, Simulador, Agenda, Recompensas, Configuración, Guía y Administración para super admin).
+* **Acerca de VeyraLife:** página `/about` con guía de inicio y tarjetas por módulo (Resumen, Finanzas con enlaces a sus secciones, Simulador, Agenda, Recompensas, Configuración, Guía y Administración para super admin).
 
 ### 8.5 Endpoints agregados en esta actualización
 
@@ -220,7 +220,7 @@ Cada inversión devuelve rendimiento anual estimado, valor actual, ganancia no r
 
 ### 8.6 Guía financiera: contexto y primas
 
-* El borrador de la Guía y el historial de cada sección se guardan en el navegador por usuario (`lifeos:guide:v3:{userId}`) y se envían al backend junto con el contexto actual de la sección.
+* El borrador de la Guía y el historial de cada sección se guardan en el navegador por usuario (`veyralife:guide:v3:{userId}`) y se envían al backend junto con el contexto actual de la sección.
 * El asistente de la Guía no repite preguntas ya respondidas ni solicita datos que ya están en el contexto o historial.
 * En la sección de ingresos detecta primas, bonificaciones o "mitad del salario en junio y diciembre": calcula la mitad del salario mensual y la registra como ingreso extraordinario/prima.
 * Si ya hay cargo e ingreso mensual pero no se ha mencionado prima o bono, la Guía pregunta obligatoriamente si recibe prima, bonificación o ingreso extraordinario.

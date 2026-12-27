@@ -40,11 +40,9 @@ export function AuthShell({ title, subtitle, children, footer }: AuthShellProps)
           to="/"
           className="relative flex w-fit items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/20"
         >
-          <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-white/10 text-base font-semibold text-white">
-            L
-          </span>
+          <img src="/logo-mark.png" alt="VeyraLife" className="flex h-10 w-10 items-center justify-center rounded-lg object-cover" />
           <span>
-            <span className="block text-sm font-semibold tracking-tight">LifeOS</span>
+            <span className="block text-sm font-semibold tracking-tight">VeyraLife</span>
             <span className="block text-xs text-white/60">{t('Finance and discipline')}</span>
           </span>
         </Link>
@@ -57,7 +55,7 @@ export function AuthShell({ title, subtitle, children, footer }: AuthShellProps)
             {t('Money clarity and daily discipline, in one place.')}
           </p>
           <p className="mt-5 text-sm leading-6 text-white/75">
-            {t('Set your rules once. LifeOS keeps your cash flow, streaks and rewards aligned with them.')}
+            {t('Set your rules once. VeyraLife keeps your cash flow, streaks and rewards aligned with them.')}
           </p>
 
           <ul className="mt-10 space-y-4 border-t border-white/15 pt-8 text-sm leading-6 text-white/80">
@@ -82,11 +80,9 @@ export function AuthShell({ title, subtitle, children, footer }: AuthShellProps)
               to="/"
               className="flex w-fit items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/15"
             >
-              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand text-base font-semibold text-brand-contrast">
-                L
-              </span>
+              <img src="/logo-mark.png" alt="VeyraLife" className="flex h-9 w-9 items-center justify-center rounded-lg object-cover" />
               <span>
-                <span className="block text-sm font-semibold tracking-tight text-ink">LifeOS</span>
+                <span className="block text-sm font-semibold tracking-tight text-ink">VeyraLife</span>
                 <span className="block text-xs text-muted">{t('Finance and discipline')}</span>
               </span>
             </Link>

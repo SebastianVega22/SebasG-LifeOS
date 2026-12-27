@@ -2,11 +2,12 @@
 
 namespace App\Notifications;
 
+use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
 /**
- * In-app vehicle alert. Only the database channel is wired today; Telegram and
- * Resend/email channels will be added on top of the same payload later.
+ * Vehicle alert delivered in-app (database) and by email (Resend in production).
+ * Telegram delivery is handled by VehicleAlertService for linked users.
  */
 class VehicleAlertNotification extends Notification
 {
@@ -22,7 +23,13 @@ class VehicleAlertNotification extends Notification
      */
     public function via(object $notifiable): array
     {
-        return ['database'];
+        $channels = ['database'];
+
+        if (trim((string) ($notifiable->email ?? '')) !== '') {
+            $channels[] = 'mail';
+        }
+
+        return $channels;
     }
 
     /**
@@ -39,5 +46,26 @@ class VehicleAlertNotification extends Notification
     public function toDatabase(object $notifiable): array
     {
         return $this->payload;
+    }
+
+    public function toMail(object $notifiable): MailMessage
+    {
+        $title = (string) ($this->payload['title'] ?? 'Alerta vehicular');
+        $message = (string) ($this->payload['message'] ?? '');
+        $vehicle = (string) ($this->payload['vehicle_label'] ?? '');
+
+        $mail = (new MailMessage)
+            ->subject('[VeyraLife Auto] '.$title)
+            ->line($title)
+            ->line($message);
+
+        if ($vehicle !== '') {
+            $mail->line('Vehículo: '.$vehicle);
+        }
+
+        return $mail->action(
+            'Abrir VeyraLife Auto',
+            rtrim((string) config('app.url'), '/').'/vehicles',
+        );
     }
 }

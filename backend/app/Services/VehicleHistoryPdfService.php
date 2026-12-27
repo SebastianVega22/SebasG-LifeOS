@@ -40,7 +40,7 @@ final class VehicleHistoryPdfService
 
         $pdf->heading('HOJA DE VIDA DEL VEHÍCULO');
         $pdf->paragraph($label.' · Placa '.$plate, 12, true);
-        $pdf->paragraph('Generado el '.Carbon::now()->format('d/m/Y H:i').' desde LifeOS.', 8.5);
+        $pdf->paragraph('Generado el '.Carbon::now()->format('d/m/Y H:i').' desde VeyraLife Auto.', 8.5);
         $pdf->spacer(2);
 
         $pdf->heading('1. Datos del vehículo');
@@ -269,7 +269,7 @@ final class VehicleHistoryPdfService
 
         $pdf->spacer(6);
         $pdf->rule();
-        $pdf->paragraph('Documento generado automáticamente por LifeOS a partir de los registros del propietario. Úsalo como soporte al momento de vender o negociar el vehículo.', 8);
+        $pdf->paragraph('Documento generado automáticamente por VeyraLife Auto a partir de los registros del propietario. Úsalo como soporte al momento de vender o negociar el vehículo.', 8);
 
         return $pdf->build();
     }

@@ -1,10 +1,10 @@
 const about = {
   es: {
     About: 'Acerca de',
-    'About LifeOS': 'Acerca de LifeOS',
-    'Your guide to every module in LifeOS.': 'Tu guía para conocer cada módulo de LifeOS.',
-    'LifeOS brings your finances, debt strategy, daily routine and rewards into one place. Here is what each module does and where to start.':
-      'LifeOS reúne tus finanzas, estrategia de deudas, rutina diaria y recompensas en un solo lugar. Esto es lo que hace cada módulo y por dónde empezar.',
+    'About VeyraLife': 'Acerca de VeyraLife',
+    'Your guide to every module in VeyraLife.': 'Tu guía para conocer cada módulo de VeyraLife.',
+    'VeyraLife brings your finances, debt strategy, daily routine and rewards into one place. Here is what each module does and where to start.':
+      'VeyraLife reúne tus finanzas, estrategia de deudas, rutina diaria y recompensas en un solo lugar. Esto es lo que hace cada módulo y por dónde empezar.',
     'Start here': 'Empieza aquí',
     '1. Complete the initial Guide to load your accounts, expenses, debts and monthly payments.':
       '1. Completa la Guía inicial para cargar tus cuentas, gastos, deudas y pagos mensuales.',
@@ -15,8 +15,8 @@ const about = {
     '4. Keep your routine in Schedule and redeem your points in Rewards.':
       '4. Mantén tu rutina en Agenda y canjea tus puntos en Recompensas.',
     Modules: 'Módulos',
-    'Open any card to jump straight to that part of LifeOS.':
-      'Abre cualquier tarjeta para ir directamente a esa parte de LifeOS.',
+    'Open any card to jump straight to that part of VeyraLife.':
+      'Abre cualquier tarjeta para ir directamente a esa parte de VeyraLife.',
     Locked: 'Bloqueada',
     'Onboarding only': 'Solo onboarding',
     'Open Guide': 'Abrir guía',
@@ -48,10 +48,10 @@ const about = {
   },
   pt: {
     About: 'Sobre',
-    'About LifeOS': 'Sobre o LifeOS',
-    'Your guide to every module in LifeOS.': 'Seu guia para conhecer cada módulo do LifeOS.',
-    'LifeOS brings your finances, debt strategy, daily routine and rewards into one place. Here is what each module does and where to start.':
-      'O LifeOS reúne suas finanças, estratégia de dívidas, rotina diária e recompensas em um só lugar. Veja o que cada módulo faz e por onde começar.',
+    'About VeyraLife': 'Sobre o VeyraLife',
+    'Your guide to every module in VeyraLife.': 'Seu guia para conhecer cada módulo do VeyraLife.',
+    'VeyraLife brings your finances, debt strategy, daily routine and rewards into one place. Here is what each module does and where to start.':
+      'O VeyraLife reúne suas finanças, estratégia de dívidas, rotina diária e recompensas em um só lugar. Veja o que cada módulo faz e por onde começar.',
     'Start here': 'Comece aqui',
     '1. Complete the initial Guide to load your accounts, expenses, debts and monthly payments.':
       '1. Complete o Guia inicial para carregar suas contas, despesas, dívidas e pagamentos mensais.',
@@ -62,8 +62,8 @@ const about = {
     '4. Keep your routine in Schedule and redeem your points in Rewards.':
       '4. Mantenha sua rotina em Agenda e resgate seus pontos em Recompensas.',
     Modules: 'Módulos',
-    'Open any card to jump straight to that part of LifeOS.':
-      'Abra qualquer cartão para ir diretamente para essa parte do LifeOS.',
+    'Open any card to jump straight to that part of VeyraLife.':
+      'Abra qualquer cartão para ir diretamente para essa parte do VeyraLife.',
     Locked: 'Bloqueada',
     'Onboarding only': 'Somente onboarding',
     'Open Guide': 'Abrir guia',

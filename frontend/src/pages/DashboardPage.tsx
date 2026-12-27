@@ -224,7 +224,7 @@ export function DashboardPage() {
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-4 py-4 sm:px-6">
           <div className="min-w-0">
             <h2 className={sectionHeadingClass}>{t('Operating rules')}</h2>
-            <p className={sectionCopyClass}>{t('A quick read of how LifeOS runs your plan.')}</p>
+            <p className={sectionCopyClass}>{t('A quick read of how VeyraLife runs your plan.')}</p>
           </div>
           <Link to="/settings" className={`${secondaryButtonClass} w-full sm:w-auto`}>
             {t('Review settings')}

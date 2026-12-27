@@ -23,7 +23,7 @@ final class PdfWriter
     private float $y;
 
     public function __construct(
-        private readonly string $title = 'LifeOS',
+        private readonly string $title = 'VeyraLife',
     ) {
         $this->y = self::HEIGHT - self::MARGIN;
     }
@@ -170,7 +170,7 @@ final class PdfWriter
         }
 
         $infoId = max(array_keys($objects)) + 1;
-        $objects[$infoId] = '<< /Title ('.$this->escape($this->title).') /Producer (LifeOS) >>';
+        $objects[$infoId] = '<< /Title ('.$this->escape($this->title).') /Producer (VeyraLife Auto) >>';
 
         ksort($objects);
 

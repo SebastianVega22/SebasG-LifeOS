@@ -1,0 +1,182 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1;
+
+use App\Exceptions\AiNotConfiguredException;
+use App\Http\Controllers\Controller;
+use App\Mail\VehicleHistoryMail;
+use App\Models\User;
+use App\Models\Vehicle;
+use App\Services\TelegramBotService;
+use App\Services\TelegramLinkService;
+use App\Services\VehicleHistoryPdfService;
+use App\Services\VehicleReceiptExtractorService;
+use App\Support\VehiclePayload;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\RequestException;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Mail;
+
+class VehicleIntegrationController extends Controller
+{
+    public function __construct(
+        private readonly TelegramBotService $telegram,
+        private readonly TelegramLinkService $links,
+    ) {}
+
+    public function telegramStatus(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        return response()->json([
+            'data' => [
+                'configured' => $this->telegram->configured(),
+                'linked' => $user->telegram_chat_id !== null && $user->telegram_chat_id !== '',
+                'linked_at' => $user->telegram_linked_at?->toIso8601String(),
+                'bot_username' => $this->telegram->username(),
+                'webhook_path' => '/api/v1/telegram/webhook',
+            ],
+        ]);
+    }
+
+    public function telegramLink(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        if (! $this->telegram->configured()) {
+            return response()->json([
+                'message' => 'Telegram no está configurado en el servidor (falta TELEGRAM_BOT_TOKEN).',
+            ], 503);
+        }
+
+        $link = $this->links->create($user);
+
+        return response()->json([
+            'data' => $link + [
+                'configured' => true,
+                'bot_username' => $this->telegram->username(),
+            ],
+        ]);
+    }
+
+    public function telegramUnlink(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $this->links->unlink($user);
+
+        return response()->json([
+            'data' => [
+                'linked' => false,
+                'linked_at' => null,
+            ],
+        ]);
+    }
+
+    public function scanReceipt(Request $request, VehicleReceiptExtractorService $extractor): JsonResponse
+    {
+        $user = $request->user();
+
+        $data = $request->validate([
+            'image' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
+            'vehicle_id' => ['sometimes', 'nullable', 'integer'],
+            'caption' => ['sometimes', 'nullable', 'string', 'max:1000'],
+        ]);
+
+        $vehicle = null;
+
+        if (! empty($data['vehicle_id'])) {
+            $vehicle = $user->vehicles()->findOrFail((int) $data['vehicle_id']);
+        } else {
+            $vehicle = $user->vehicles()->orderBy('id')->first();
+        }
+
+        $file = $request->file('image');
+        $binary = (string) $file->get();
+        $mime = (string) ($file->getMimeType() ?: $file->getClientMimeType() ?: 'image/jpeg');
+
+        try {
+            $extracted = $extractor->extractFromImage($user, $vehicle, $binary, $mime, $data['caption'] ?? null);
+        } catch (AiNotConfiguredException) {
+            return response()->json([
+                'message' => 'El lector con IA no está configurado. Agrega NVIDIA_API_KEY al backend.',
+            ], 503);
+        } catch (ConnectionException) {
+            return response()->json([
+                'message' => 'La IA no respondió a tiempo. Intenta de nuevo en un momento.',
+            ], 504);
+        } catch (RequestException $exception) {
+            return response()->json([
+                'message' => 'La IA rechazó la solicitud.',
+                'status' => $exception->response->status(),
+            ], 502);
+        } catch (\RuntimeException $exception) {
+            return response()->json(['message' => $exception->getMessage()], 502);
+        }
+
+        $matched = $this->matchVehicleByPlate($user, isset($extracted['plate']) ? (string) $extracted['plate'] : null)
+            ?? $vehicle;
+
+        return response()->json([
+            'data' => $extracted + [
+                'matched_vehicle_id' => $matched?->id,
+                'volume_unit' => $matched?->volume_unit ?? 'gal',
+            ],
+        ]);
+    }
+
+    public function emailHistoryPdf(
+        Request $request,
+        int $vehicleId,
+        VehicleHistoryPdfService $historyPdf,
+    ): JsonResponse {
+        $user = $request->user();
+        $vehicle = $user->vehicles()->findOrFail($vehicleId);
+
+        $data = $request->validate([
+            'email' => ['sometimes', 'nullable', 'email', 'max:255'],
+        ]);
+
+        $recipient = trim((string) ($data['email'] ?? '')) ?: (string) $user->email;
+
+        if ($recipient === '') {
+            return response()->json([
+                'message' => 'Tu cuenta no tiene un correo configurado.',
+            ], 422);
+        }
+
+        $pdf = $historyPdf->generate($vehicle);
+        $filename = 'hoja-de-vida-'.preg_replace('/[^A-Za-z0-9_-]/', '', $vehicle->plate).'.pdf';
+
+        try {
+            Mail::to($recipient)->send(new VehicleHistoryMail($vehicle->loadMissing('user'), $pdf, $filename));
+        } catch (\Throwable $exception) {
+            report($exception);
+
+            return response()->json([
+                'message' => 'No pude enviar el correo en este momento. Revisa la configuración de Resend.',
+            ], 502);
+        }
+
+        return response()->json([
+            'data' => [
+                'sent_to' => $recipient,
+                'filename' => $filename,
+                'vehicle' => VehiclePayload::vehicle($vehicle),
+            ],
+        ]);
+    }
+
+    private function matchVehicleByPlate(User $user, ?string $plate): ?Vehicle
+    {
+        if ($plate === null || trim($plate) === '') {
+            return null;
+        }
+
+        $normalized = strtoupper((string) preg_replace('/[^A-Za-z0-9]/', '', $plate));
+
+        return $user->vehicles()->get()->first(
+            fn (Vehicle $vehicle): bool => strtoupper((string) preg_replace('/[^A-Za-z0-9]/', '', $vehicle->plate)) === $normalized,
+        );
+    }
+}

@@ -3,7 +3,7 @@
 namespace App\Enums;
 
 /**
- * Authorization roles available to LifeOS accounts.
+ * Authorization roles available to VeyraLife accounts.
  */
 enum UserRole: string
 {

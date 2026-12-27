@@ -98,13 +98,13 @@ export function AboutPage() {
     <div className="space-y-6">
       <header className="flex flex-col gap-4 rounded-xl border border-line bg-surface p-5 sm:p-6">
         <div className="max-w-3xl">
-          <p className="text-sm font-medium text-brand">{t('About LifeOS')}</p>
+          <p className="text-sm font-medium text-brand">{t('About VeyraLife')}</p>
           <h1 className="mt-1 text-balance text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
-            {t('Your guide to every module in LifeOS.')}
+            {t('Your guide to every module in VeyraLife.')}
           </h1>
           <p className="mt-2 text-sm leading-6 text-muted">
             {t(
-              'LifeOS brings your finances, debt strategy, daily routine and rewards into one place. Here is what each module does and where to start.',
+              'VeyraLife brings your finances, debt strategy, daily routine and rewards into one place. Here is what each module does and where to start.',
             )}
           </p>
         </div>
@@ -134,7 +134,7 @@ export function AboutPage() {
           <div>
             <h2 className="text-lg font-semibold tracking-tight text-ink">{t('Modules')}</h2>
             <p className="mt-1 text-sm leading-6 text-muted">
-              {t('Open any card to jump straight to that part of LifeOS.')}
+              {t('Open any card to jump straight to that part of VeyraLife.')}
             </p>
           </div>
         </div>

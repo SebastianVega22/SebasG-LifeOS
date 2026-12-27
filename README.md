@@ -1,4 +1,4 @@
-# LifeOS
+# VeyraLife
 
 Sistema operativo personal para **finanzas, inversiones, IA financiera y disciplina diaria**. Monorepo con backend Laravel (API REST en `/api/v1`) y frontend React + TypeScript.
 
@@ -18,7 +18,7 @@ La especificación de producto está en [`docs/product-spec-v2.md`](docs/product
 | Asistente IA en Resumen | Listo | Chat con acciones reales: registrar ingresos/gastos/pagos, pagar recibos y cuotas, crear/actualizar cuentas, deudas, presupuestos y configuración. |
 | Memoria vectorial IA | Listo | Historial del chat con vectores locales para recuperar contexto relevante; cada consulta incluye el estado financiero actual del usuario. |
 | Guía con IA | Listo | Onboarding por pasos con extracción de ingresos, gastos, deudas, cuentas y pagos; captura si el pago es mensual o quincenal y los días de pago editables, asigna cada pago a una quincena, guarda contexto e historial por sección, pregunta campos faltantes (incluidas primas/bonos) y recomienda método de deuda. Al cargar el perfil, la Guía queda bloqueada automáticamente. |
-| Acerca de LifeOS | Listo | Sección `/about` con guía de inicio y explicación de cada módulo: Resumen, Finanzas, Simulador, Agenda, Recompensas, Configuración, Guía y Administración. |
+| Acerca de VeyraLife | Listo | Sección `/about` con guía de inicio y explicación de cada módulo: Resumen, Finanzas, Simulador, Agenda, Recompensas, Configuración, Guía y Administración. |
 | Recomendaciones dinámicas | Listo | Reporte en vivo que cambia con saldos, deudas, presupuestos e inversiones. |
 | Inversiones | Listo | Submenú dentro de Finanzas para CDT, Acciones y ETF con cálculos de rendimiento anual y proyecciones. |
 | Calendario y rachas | Listo | Plantilla semanal por pilares, tareas diarias, check-in, ventana de gracia, puntos y multiplicadores. |
@@ -27,6 +27,7 @@ La especificación de producto está en [`docs/product-spec-v2.md`](docs/product
 | Idiomas | Listo | Selector English / Español / Português en toda la interfaz; preferencia local y en `users.settings.language`. |
 | Diseño móvil | Listo | Navegación y formularios adaptados a celular, tarjetas en lugar de tablas, modales con scroll, botones táctiles y safe areas. |
 | Caché Valkey | Listo | Dashboard, proyecciones, calendario, recompensas y candados anti-duplicado con invalidación al escribir. |
+| VeyraLife Auto | Listo | Módulo vehicular: tanqueadas con rendimiento full-to-full, odómetro maestro, mantenimiento con repuestos y reglas, bóveda legal, llantas, hoja de vida en PDF, checklist y alertas. Integra bot de Telegram con confirmación inline, correo con Resend y OCR de facturas con NVIDIA NIM. |
 
 ---
 
@@ -208,7 +209,7 @@ Cada inversión devuelve valor actual, rendimiento anual estimado, proyección a
 - Requiere `NVIDIA_API_KEY`; por defecto usa `NVIDIA_MODEL=nvidia/nemotron-3.5-lightning-30b-a3b` y desactiva razonamiento con `NVIDIA_ENABLE_THINKING=false`.
 
 ### Guía financiera con IA
-- Borrador e historial por sección guardados en el navegador (`lifeos:guide:v3:{userId}`) y enviados como contexto en cada mensaje.
+- Borrador e historial por sección guardados en el navegador (`veyralife:guide:v3:{userId}`) y enviados como contexto en cada mensaje.
 - No repite preguntas respondidas ni pide datos que ya están en el contexto.
 - En ingresos reconoce primas/bonos y “mitad del salario en junio y diciembre”: calcula la mitad del salario mensual como prima/ingreso extraordinario.
 - Si ya hay cargo e ingreso pero no se ha hablado de primas, pregunta obligatoriamente si recibe prima, bonificación o ingreso extraordinario.
@@ -272,12 +273,21 @@ docker compose exec app php artisan key:generate
 docker compose exec app php artisan migrate
 docker compose exec app php artisan db:seed --class=PersonalDataSeeder
 
-# Configurar IA en backend/.env
+# Configurar IA, correo y Telegram en backend/.env (ver backend/.env.example)
+# APP_NAME=VeyraLife
 # NVIDIA_API_KEY=...
 # NVIDIA_MODEL=nvidia/nemotron-3.5-lightning-30b-a3b
+# NVIDIA_VISION_MODEL=meta/llama-3.2-90b-vision-instruct
 # NVIDIA_ENABLE_THINKING=false
+# MAIL_MAILER=resend
+# MAIL_FROM_ADDRESS=alertas@veyradev.uk
+# MAIL_FROM_NAME="VeyraLife"
+# RESEND_API_KEY=...
+# TELEGRAM_BOT_TOKEN=...
+# TELEGRAM_WEBHOOK_SECRET=...
+# php artisan telegram:set-webhook --url=https://tu-dominio/api/v1/telegram/webhook
 
-# Frontend dentro de Docker
+# Frontend dentro de Docker (Bun)
 docker compose --profile dev up -d node
 ```
 
@@ -296,8 +306,8 @@ docker compose exec app php artisan migrate:fresh --seed
 docker compose exec app ./vendor/bin/pint
 
 # Frontend
-docker compose exec node npm run typecheck
-docker compose exec node npm run build
+docker compose exec node bun run typecheck
+docker compose exec node bun run build
 ```
 
 La suite backend cubre autenticación, settings, motor financiero, proyecciones de deuda, pagos recurrentes y cuotas, pagos quincenales por `paycheck`, bloqueo de la Guía cuando el perfil ya está cargado, asistente IA con acciones y memoria vectorial, aislamiento por usuario, recomendaciones dinámicas (incluida sobrecarga por quincena), inversiones, Guía con contexto y primas, vinculación de pagos con gastos y deudas registrados, calendario, recompensas, administración y seeder personal. La suite usa una base `lifeos_test`.

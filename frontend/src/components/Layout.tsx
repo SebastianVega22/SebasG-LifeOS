@@ -168,11 +168,9 @@ export function Layout() {
             to="/"
             className="flex w-fit items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/15"
           >
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand text-base font-semibold text-brand-contrast">
-              L
-            </span>
+            <img src="/logo-mark.png" alt="VeyraLife" className="flex h-9 w-9 items-center justify-center rounded-lg object-cover" />
             <span>
-              <span className="block text-sm font-semibold tracking-tight text-ink">LifeOS</span>
+              <span className="block text-sm font-semibold tracking-tight text-ink">VeyraLife</span>
               <span className="block text-xs text-muted">{t('Finance and discipline')}</span>
             </span>
           </Link>
@@ -251,11 +249,9 @@ export function Layout() {
               to="/"
               className="flex w-fit items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/15"
             >
-              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand text-sm font-semibold text-brand-contrast">
-                L
-              </span>
+              <img src="/logo-mark.png" alt="VeyraLife" className="flex h-9 w-9 items-center justify-center rounded-lg object-cover" />
               <span className="hidden text-sm font-semibold tracking-tight text-ink sm:inline">
-                LifeOS
+                VeyraLife
               </span>
             </Link>
 

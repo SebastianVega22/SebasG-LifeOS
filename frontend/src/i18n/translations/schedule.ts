@@ -3,8 +3,8 @@ const schedule = {
     'Week template saved. Today’s pending tasks will follow the new blocks.':
       'Plantilla de la semana guardada. Las tareas pendientes de hoy seguirán los nuevos bloques.',
     'Build the week. Check off the day.': 'Arma tu semana. Marca el día.',
-    'Your ideal week is a template. Each morning LifeOS instantiates today’s tasks from it, so check-ins earn points and keep the streak alive.':
-      'Tu semana ideal es una plantilla. Cada mañana LifeOS genera las tareas de hoy a partir de ella, para que los check-ins den puntos y mantengan viva la racha.',
+    'Your ideal week is a template. Each morning VeyraLife instantiates today’s tasks from it, so check-ins earn points and keep the streak alive.':
+      'Tu semana ideal es una plantilla. Cada mañana VeyraLife genera las tareas de hoy a partir de ella, para que los check-ins den puntos y mantengan viva la racha.',
     Today: 'Hoy',
     '← Prev': '← Anterior',
     'Next →': 'Siguiente →',
@@ -76,8 +76,8 @@ const schedule = {
     'Week template saved. Today’s pending tasks will follow the new blocks.':
       'Modelo da semana salvo. As tarefas pendentes de hoje vão seguir os novos blocos.',
     'Build the week. Check off the day.': 'Monte sua semana. Marque o dia.',
-    'Your ideal week is a template. Each morning LifeOS instantiates today’s tasks from it, so check-ins earn points and keep the streak alive.':
-      'Sua semana ideal é um modelo. Todas as manhãs o LifeOS gera as tarefas de hoje a partir dele, para que os check-ins rendam pontos e mantenham a sequência ativa.',
+    'Your ideal week is a template. Each morning VeyraLife instantiates today’s tasks from it, so check-ins earn points and keep the streak alive.':
+      'Sua semana ideal é um modelo. Todas as manhãs o VeyraLife gera as tarefas de hoje a partir dele, para que os check-ins rendam pontos e mantenham a sequência ativa.',
     Today: 'Hoje',
     '← Prev': '← Anterior',
     'Next →': 'Próximo →',

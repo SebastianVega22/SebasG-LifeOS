@@ -45,8 +45,8 @@ const dashboard = {
     'AI advisor': 'Asesor IA',
     'Tell your story and extract your plan.': 'Cuenta tu historia y extrae tu plan.',
     'Operating rules': 'Reglas de operación',
-    'A quick read of how LifeOS runs your plan.':
-      'Un vistazo rápido de cómo LifeOS ejecuta tu plan.',
+    'A quick read of how VeyraLife runs your plan.':
+      'Un vistazo rápido de cómo VeyraLife ejecuta tu plan.',
     'Review settings': 'Revisar configuración',
   },
   pt: {
@@ -95,8 +95,8 @@ const dashboard = {
     'AI advisor': 'Consultor de IA',
     'Tell your story and extract your plan.': 'Conte sua história e extraia seu plano.',
     'Operating rules': 'Regras de operação',
-    'A quick read of how LifeOS runs your plan.':
-      'Uma leitura rápida de como o LifeOS executa seu plano.',
+    'A quick read of how VeyraLife runs your plan.':
+      'Uma leitura rápida de como o VeyraLife executa seu plano.',
     'Review settings': 'Revisar configurações',
   },
 }

@@ -14,7 +14,7 @@ class CreateSuperAdmin extends Command
         {--name= : Name used when creating a new account}
         {--password= : Password used when creating a new account (random if omitted)}';
 
-    protected $description = 'Create or promote a LifeOS user to super admin';
+    protected $description = 'Create or promote a VeyraLife user to super admin';
 
     public function handle(): int
     {

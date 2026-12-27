@@ -10,7 +10,7 @@ import {
 
 export type Theme = 'light' | 'dark'
 
-const STORAGE_KEY = 'lifeos-theme'
+const STORAGE_KEY = 'veyralife-theme'
 
 function getInitialTheme(): Theme {
   if (typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark') {

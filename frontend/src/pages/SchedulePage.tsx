@@ -151,7 +151,7 @@ export function SchedulePage() {
         eyebrow={t('Schedule')}
         title={t('Build the week. Check off the day.')}
         description={t(
-          'Your ideal week is a template. Each morning LifeOS instantiates today’s tasks from it, so check-ins earn points and keep the streak alive.',
+          'Your ideal week is a template. Each morning VeyraLife instantiates today’s tasks from it, so check-ins earn points and keep the streak alive.',
         )}
       />
 

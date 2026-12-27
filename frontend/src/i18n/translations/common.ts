@@ -12,13 +12,13 @@ const common = {
     'Sign out': 'Cerrar sesión',
     'Skip to content': 'Saltar al contenido',
     'Finance and discipline': 'Finanzas y disciplina',
-    'LifeOS brings your cash flow and daily discipline into one calm, configurable workspace.':
-      'LifeOS reúne tu flujo de caja y tu disciplina diaria en un espacio de trabajo sereno y configurable.',
+    'VeyraLife brings your cash flow and daily discipline into one calm, configurable workspace.':
+      'VeyraLife reúne tu flujo de caja y tu disciplina diaria en un espacio de trabajo sereno y configurable.',
     Points: 'Puntos',
     Streak: 'Racha',
     days: 'días',
     Primary: 'Principal',
-    'Loading LifeOS...': 'Cargando LifeOS...',
+    'Loading VeyraLife...': 'Cargando VeyraLife...',
     Progress: 'Progreso',
     'Your session expired. Please sign in again.':
       'Tu sesión expiró. Inicia sesión de nuevo.',
@@ -39,7 +39,7 @@ const common = {
     'Signing in...': 'Iniciando sesión...',
     'Sign in': 'Iniciar sesión',
     'Create your account': 'Crea tu cuenta',
-    'Set up your LifeOS in under a minute.': 'Configura tu LifeOS en menos de un minuto.',
+    'Set up your VeyraLife in under a minute.': 'Configura tu VeyraLife en menos de un minuto.',
     'Already have an account?': '¿Ya tienes cuenta?',
     Name: 'Nombre',
     'At least 8 characters': 'Al menos 8 caracteres',
@@ -52,8 +52,8 @@ const common = {
       'Un sistema operativo más tranquilo para la vida adulta',
     'Money clarity and daily discipline, in one place.':
       'Claridad con tu dinero y disciplina diaria, en un solo lugar.',
-    'Set your rules once. LifeOS keeps your cash flow, streaks and rewards aligned with them.':
-      'Define tus reglas una vez. LifeOS mantiene tu flujo de caja, tus rachas y tus recompensas alineadas con ellas.',
+    'Set your rules once. VeyraLife keeps your cash flow, streaks and rewards aligned with them.':
+      'Define tus reglas una vez. VeyraLife mantiene tu flujo de caja, tus rachas y tus recompensas alineadas con ellas.',
     'Every value is configurable to your reality.':
       'Cada valor es configurable según tu realidad.',
     'Your cash flow and daily habits share one plan.':
@@ -120,13 +120,13 @@ const common = {
     'Sign out': 'Sair',
     'Skip to content': 'Pular para o conteúdo',
     'Finance and discipline': 'Finanças e disciplina',
-    'LifeOS brings your cash flow and daily discipline into one calm, configurable workspace.':
-      'O LifeOS reúne seu fluxo de caixa e sua disciplina diária em um espaço de trabalho calmo e configurável.',
+    'VeyraLife brings your cash flow and daily discipline into one calm, configurable workspace.':
+      'O VeyraLife reúne seu fluxo de caixa e sua disciplina diária em um espaço de trabalho calmo e configurável.',
     Points: 'Pontos',
     Streak: 'Sequência',
     days: 'dias',
     Primary: 'Principal',
-    'Loading LifeOS...': 'Carregando o LifeOS...',
+    'Loading VeyraLife...': 'Carregando o VeyraLife...',
     Progress: 'Progresso',
     'Your session expired. Please sign in again.':
       'Sua sessão expirou. Entre novamente.',
@@ -147,7 +147,7 @@ const common = {
     'Signing in...': 'Entrando...',
     'Sign in': 'Entrar',
     'Create your account': 'Crie sua conta',
-    'Set up your LifeOS in under a minute.': 'Configure seu LifeOS em menos de um minuto.',
+    'Set up your VeyraLife in under a minute.': 'Configure seu VeyraLife em menos de um minuto.',
     'Already have an account?': 'Já tem uma conta?',
     Name: 'Nome',
     'At least 8 characters': 'Pelo menos 8 caracteres',
@@ -160,8 +160,8 @@ const common = {
       'Um sistema operacional mais tranquilo para a vida adulta',
     'Money clarity and daily discipline, in one place.':
       'Clareza financeira e disciplina diária em um só lugar.',
-    'Set your rules once. LifeOS keeps your cash flow, streaks and rewards aligned with them.':
-      'Defina suas regras uma vez. O LifeOS mantém seu fluxo de caixa, suas sequências e recompensas alinhados a elas.',
+    'Set your rules once. VeyraLife keeps your cash flow, streaks and rewards aligned with them.':
+      'Defina suas regras uma vez. O VeyraLife mantém seu fluxo de caixa, suas sequências e recompensas alinhados a elas.',
     'Every value is configurable to your reality.':
       'Cada valor é configurável para a sua realidade.',
     'Your cash flow and daily habits share one plan.':

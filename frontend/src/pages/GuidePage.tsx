@@ -27,7 +27,7 @@ import type {
   CreditorType,
 } from '../lib/types'
 
-const guideStoragePrefix = 'lifeos:guide:v3'
+const guideStoragePrefix = 'veyralife:guide:v3'
 
 const steps = [
   { title: 'Income', short: 'Salary and role' },
@@ -1139,11 +1139,9 @@ export function GuidePage() {
         <header className="border-b border-line bg-surface">
           <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
             <div className="flex items-center gap-3">
-              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand text-base font-semibold text-brand-contrast">
-                L
-              </span>
+              <img src="/logo-mark.png" alt="VeyraLife" className="flex h-9 w-9 items-center justify-center rounded-lg object-cover" />
               <span>
-                <span className="block text-sm font-semibold tracking-tight text-ink">LifeOS</span>
+                <span className="block text-sm font-semibold tracking-tight text-ink">VeyraLife</span>
                 <span className="block text-xs text-muted">{t('Financial guide')}</span>
               </span>
             </div>
@@ -1159,9 +1157,7 @@ export function GuidePage() {
 
         <main className="mx-auto flex max-w-3xl justify-center px-4 py-12 sm:px-6 lg:py-20">
           <section className="w-full rounded-2xl border border-line bg-surface p-6 text-center shadow-sm sm:p-10">
-            <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-brand text-lg font-semibold text-brand-contrast">
-              L
-            </span>
+            <img src="/logo-mark.png" alt="VeyraLife" className="flex h-12 w-12 items-center justify-center rounded-xl object-cover" />
             <div className="mt-4 flex justify-center">
               <Badge tone="brand">{t('Financial guide')}</Badge>
             </div>
@@ -1195,11 +1191,9 @@ export function GuidePage() {
       <header className="border-b border-line bg-surface">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3">
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand text-base font-semibold text-brand-contrast">
-              L
-            </span>
+            <img src="/logo-mark.png" alt="VeyraLife" className="flex h-9 w-9 items-center justify-center rounded-lg object-cover" />
             <span>
-              <span className="block text-sm font-semibold tracking-tight text-ink">LifeOS</span>
+              <span className="block text-sm font-semibold tracking-tight text-ink">VeyraLife</span>
               <span className="block text-xs text-muted">{t('Financial guide')}</span>
             </span>
           </div>

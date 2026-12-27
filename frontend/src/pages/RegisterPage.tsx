@@ -39,7 +39,7 @@ export function RegisterPage() {
   return (
     <AuthShell
       title={t('Create your account')}
-      subtitle={t('Set up your LifeOS in under a minute.')}
+      subtitle={t('Set up your VeyraLife in under a minute.')}
       footer={
         <>
           {t('Already have an account?')}{' '}

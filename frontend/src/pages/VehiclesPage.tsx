@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { api, getErrorMessage } from '../lib/api'
 import { formatDate, formatDateTime, formatMoney, isoDate } from '../lib/format'
@@ -18,6 +18,9 @@ import type {
   MaintenanceItem,
   MaintenanceLog,
   MaintenanceRuleStatus,
+  ReceiptScanResult,
+  TelegramIntegrationStatus,
+  TelegramLinkToken,
   TireLog,
   TireStatus,
   UserSettings,
@@ -211,6 +214,11 @@ async function fetchPrediction(vehicleId: number): Promise<VehiclePrediction> {
   return response.data.data
 }
 
+async function fetchTelegramStatus(): Promise<TelegramIntegrationStatus> {
+  const response = await api.get<{ data: TelegramIntegrationStatus }>('/integrations/telegram')
+  return response.data.data
+}
+
 async function fetchChecklist(vehicleId: number): Promise<VehicleChecklist> {
   const response = await api.get<{ data: VehicleChecklist }>(`/vehicles/${vehicleId}/checklist`)
   return response.data.data
@@ -300,7 +308,7 @@ export function VehiclesPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Mi vehículo"
+        eyebrow="VeyraLife Auto"
         title="Odómetro maestro, consumo real y mantenimiento al día."
         description="Registra tus tanqueadas y mantenimientos. El odómetro maestro se actualiza solo y el semáforo te avisa qué toca pronto o ya está vencido."
       />
@@ -697,6 +705,11 @@ function OverviewTab({
     queryKey: ['vehicles', vehicleId, 'prediction'],
     queryFn: () => fetchPrediction(vehicleId),
   })
+  const [telegramLink, setTelegramLink] = useState<TelegramLinkToken | null>(null)
+  const telegramQuery = useQuery({
+    queryKey: ['integrations', 'telegram'],
+    queryFn: fetchTelegramStatus,
+  })
   const historyPdf = useMutation({
     mutationFn: async (plate: string) => {
       await downloadVehicleFile(
@@ -707,6 +720,47 @@ function OverviewTab({
     onSuccess: () => notify('success', 'Hoja de vida descargada en PDF.'),
     onError: (error) => notify('error', getErrorMessage(error)),
   })
+  const emailHistoryPdf = useMutation({
+    mutationFn: async () => {
+      const response = await api.post<{ data: { sent_to: string } }>(
+        `/vehicles/${vehicleId}/history-pdf/email`,
+      )
+      return response.data.data
+    },
+    onSuccess: (data) => notify('success', `Hoja de vida enviada a ${data.sent_to}.`),
+    onError: (error) => notify('error', getErrorMessage(error)),
+  })
+  const linkTelegram = useMutation({
+    mutationFn: async () => {
+      const response = await api.post<{ data: TelegramLinkToken }>('/integrations/telegram/link')
+      return response.data.data
+    },
+    onSuccess: (data) => {
+      setTelegramLink(data)
+      if (data.url) {
+        window.open(data.url, '_blank', 'noopener,noreferrer')
+      }
+      notify(
+        'success',
+        data.url
+          ? 'Abre el enlace de Telegram para vincular tu chat. El código vence en 15 minutos.'
+          : 'Código generado. Envía /start y el código al bot de Telegram.',
+      )
+    },
+    onError: (error) => notify('error', getErrorMessage(error)),
+  })
+  const unlinkTelegram = useMutation({
+    mutationFn: async () => {
+      await api.delete('/integrations/telegram/link')
+    },
+    onSuccess: () => {
+      setTelegramLink(null)
+      telegramQuery.refetch()
+      notify('success', 'Telegram desconectado de tu cuenta.')
+    },
+    onError: (error) => notify('error', getErrorMessage(error)),
+  })
+  const telegram = telegramQuery.data
 
   const markNotificationRead = useMutation({
     mutationFn: async (notificationId: string) => {
@@ -844,7 +898,7 @@ function OverviewTab({
 
       <Section
         title="Avisos del vehículo"
-        description="Alertas generadas por el escáner diario: vencimientos legales, mantenimiento, consumo, llantas y odómetro. Telegram y correo quedan pendientes de conectar."
+        description="Alertas generadas por el escáner diario: vencimientos legales, mantenimiento, consumo, llantas y odómetro. Se entregan en la app, por correo (Resend) y por Telegram si vinculaste tu chat."
       >
         {notifications.length === 0 ? (
           <p className={helperClass}>
@@ -898,6 +952,97 @@ function OverviewTab({
       </Section>
 
       <Section
+        title="Integraciones — VeyraLife Auto"
+        description="Conecta Telegram para registrar tanqueadas por texto o foto con confirmación, y envía la hoja de vida o las alertas a tu correo con Resend."
+      >
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div className="rounded-lg border border-line p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="font-semibold text-ink">Bot de Telegram</p>
+                <p className={helperClass}>
+                  Escribe una tanqueada o envía la foto de la factura. La IA extrae los datos y tú
+                  confirmas con Guardar / Corregir / Cancelar.
+                </p>
+              </div>
+              {telegram?.linked ? (
+                <Badge tone="success">Conectado</Badge>
+              ) : (
+                <Badge>Sin conectar</Badge>
+              )}
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              {telegram?.linked ? (
+                <>
+                  {telegram.linked_at ? (
+                    <span className="text-xs text-muted">
+                      Vinculado el {formatDateTime(telegram.linked_at)}
+                    </span>
+                  ) : null}
+                  <button
+                    type="button"
+                    disabled={unlinkTelegram.isPending}
+                    className={secondaryButtonClass}
+                    onClick={() => unlinkTelegram.mutate()}
+                  >
+                    {unlinkTelegram.isPending ? 'Desconectando…' : 'Desconectar Telegram'}
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  disabled={linkTelegram.isPending || telegram?.configured === false}
+                  className={primaryButtonClass}
+                  onClick={() => linkTelegram.mutate()}
+                >
+                  {linkTelegram.isPending ? 'Generando enlace…' : 'Conectar Telegram'}
+                </button>
+              )}
+              {telegram?.configured === false ? (
+                <span className="text-xs text-danger">
+                  Telegram no está configurado en el servidor.
+                </span>
+              ) : null}
+            </div>
+            {telegramLink?.url ? (
+              <p className="mt-3 text-sm">
+                <a
+                  href={telegramLink.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-medium text-brand hover:underline"
+                >
+                  Abrir chat con {telegramLink.bot_username ?? 'el bot'} y vincular
+                </a>
+              </p>
+            ) : null}
+          </div>
+
+          <div className="rounded-lg border border-line p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="font-semibold text-ink">Correo con Resend</p>
+                <p className={helperClass}>
+                  Las alertas del vehículo y la hoja de vida en PDF se envían al correo de tu cuenta.
+                </p>
+              </div>
+              <Badge tone="brand">Email</Badge>
+            </div>
+            <div className="mt-3">
+              <button
+                type="button"
+                disabled={emailHistoryPdf.isPending}
+                className={secondaryButtonClass}
+                onClick={() => emailHistoryPdf.mutate()}
+              >
+                {emailHistoryPdf.isPending ? 'Enviando correo…' : 'Enviar hoja de vida por correo'}
+              </button>
+            </div>
+          </div>
+        </div>
+      </Section>
+
+      <Section
         title="Semáforo de mantenimiento"
         description="Lo que ocurra primero: kilómetros o meses. Verde al día, amarillo próximo (menos del 10% de km o 30 días) y rojo vencido."
         action={
@@ -909,6 +1054,14 @@ function OverviewTab({
               onClick={() => historyPdf.mutate(vehicle.plate)}
             >
               {historyPdf.isPending ? 'Generando PDF…' : 'Descargar hoja de vida (PDF)'}
+            </button>
+            <button
+              type="button"
+              disabled={emailHistoryPdf.isPending}
+              className={secondaryButtonClass}
+              onClick={() => emailHistoryPdf.mutate()}
+            >
+              {emailHistoryPdf.isPending ? 'Enviando…' : 'Enviar PDF por correo'}
             </button>
             <button
               type="button"
@@ -1041,6 +1194,7 @@ function FuelTab({
   onChanged: () => void
 }) {
   const queryClient = useQueryClient()
+  const formRef = useRef<HTMLFormElement>(null)
   const fuelQuery = useQuery({
     queryKey: ['vehicles', vehicleId, 'fuel-logs'],
     queryFn: () => fetchFuelLogs(vehicleId),
@@ -1065,6 +1219,42 @@ function FuelTab({
     onSuccess: () => {
       notify('success', 'Tanqueada eliminada.')
       onChanged()
+    },
+    onError: (error) => notify('error', getErrorMessage(error)),
+  })
+
+  const scanReceipt = useMutation({
+    mutationFn: async (file: File) => {
+      const data = new FormData()
+      data.append('image', file)
+      data.append('vehicle_id', String(vehicleId))
+      const response = await api.post<{ data: ReceiptScanResult }>('/vehicles/receipts/scan', data)
+      return response.data.data
+    },
+    onSuccess: (data) => {
+      const form = formRef.current
+      if (form) {
+        const setField = (name: string, value: string | null) => {
+          const field = form.elements.namedItem(name)
+          if (field instanceof HTMLInputElement || field instanceof HTMLSelectElement) {
+            field.value = value ?? ''
+          }
+        }
+        setField('date', data.date ?? isoDate(new Date()))
+        setField('odometer', data.odometer)
+        setField('volume', data.volume)
+        setField('unit_price', data.unit_price)
+        setField('total_cost', data.total_cost)
+        setField('station', data.station)
+        if (data.fuel_grade && settings.fuel_grades.includes(data.fuel_grade)) {
+          setField('fuel_grade', data.fuel_grade)
+        }
+        const fullTank = form.elements.namedItem('is_full_tank')
+        if (fullTank instanceof HTMLInputElement) {
+          fullTank.checked = data.is_full_tank
+        }
+      }
+      notify('success', 'Factura leída con IA. Revisa los datos y guarda la tanqueada.')
     },
     onError: (error) => notify('error', getErrorMessage(error)),
   })
@@ -1125,7 +1315,42 @@ function FuelTab({
         title="Registrar tanqueada"
         description={`Marca “Tanque lleno” para cerrar un tramo exacto. Las tanqueadas parciales acumulan su volumen hasta la próxima llena. Unidad del vehículo: ${volumeUnit === 'l' ? 'litros' : 'galones'}.`}
       >
-        <form onSubmit={handleSubmit} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mb-4 rounded-lg border border-dashed border-line bg-paper p-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="text-sm font-semibold text-ink">Escanear factura con IA (NVIDIA NIM)</p>
+              <p className={helperClass}>
+                Sube una foto de la factura (JPG, PNG o WEBP). La IA extrae fecha, odómetro, volumen,
+                precio y estación, y rellena el formulario para que lo revises antes de guardar.
+              </p>
+            </div>
+            {scanReceipt.isPending ? <Badge tone="brand">Leyendo factura…</Badge> : null}
+          </div>
+          <div className="mt-3">
+            <label className={labelClass} htmlFor="fuel-receipt-scan">
+              Foto de la factura o recibo
+            </label>
+            <input
+              id="fuel-receipt-scan"
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              disabled={scanReceipt.isPending}
+              className={inputClass}
+              onChange={(event) => {
+                const file = event.target.files?.[0]
+                if (file) {
+                  scanReceipt.mutate(file)
+                }
+                event.target.value = ''
+              }}
+            />
+          </div>
+        </div>
+        <form
+          ref={formRef}
+          onSubmit={handleSubmit}
+          className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
+        >
           <div>
             <label className={labelClass} htmlFor="fuel-date">
               Fecha
@@ -1272,6 +1497,7 @@ function FuelTab({
                     <td className="py-2.5 pr-3 text-muted">
                       {log.station ?? '—'}
                       {log.fuel_grade ? ` · ${labelFor(fuelGradeLabels, log.fuel_grade)}` : ''}
+                      {log.source === 'telegram' ? ' · Telegram' : ''}
                     </td>
                     <td className="py-2.5 text-right">
                       <button

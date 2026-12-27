@@ -12,10 +12,12 @@ use App\Http\Controllers\Api\V1\MonthlyPaymentController;
 use App\Http\Controllers\Api\V1\RewardsController;
 use App\Http\Controllers\Api\V1\ScheduleController;
 use App\Http\Controllers\Api\V1\SettingsController;
+use App\Http\Controllers\Api\V1\TelegramWebhookController;
 use App\Http\Controllers\Api\V1\TireLogController;
 use App\Http\Controllers\Api\V1\VehicleCatalogController;
 use App\Http\Controllers\Api\V1\VehicleController;
 use App\Http\Controllers\Api\V1\VehicleDocumentController;
+use App\Http\Controllers\Api\V1\VehicleIntegrationController;
 use App\Http\Controllers\Api\V1\VehicleIntelligenceController;
 use App\Http\Controllers\Api\V1\VehicleNotificationController;
 use App\Http\Controllers\Api\V1\VehicleSpecController;
@@ -29,6 +31,7 @@ Route::prefix('v1')->group(function (): void {
 
     Route::post('/auth/register', [AuthController::class, 'register']);
     Route::post('/auth/login', [AuthController::class, 'login']);
+    Route::post('/telegram/webhook', TelegramWebhookController::class);
 
     Route::middleware('auth:sanctum')->group(function (): void {
         Route::get('/me', [AuthController::class, 'me']);
@@ -105,9 +108,16 @@ Route::prefix('v1')->group(function (): void {
                 Route::delete('/users/{user}', [AdminUserController::class, 'destroy']);
             });
 
+        Route::prefix('integrations')->group(function (): void {
+            Route::get('/telegram', [VehicleIntegrationController::class, 'telegramStatus']);
+            Route::post('/telegram/link', [VehicleIntegrationController::class, 'telegramLink']);
+            Route::delete('/telegram/link', [VehicleIntegrationController::class, 'telegramUnlink']);
+        });
+
         Route::prefix('vehicles')->group(function (): void {
             Route::get('/', [VehicleController::class, 'index']);
             Route::post('/', [VehicleController::class, 'store']);
+            Route::post('/receipts/scan', [VehicleIntegrationController::class, 'scanReceipt']);
             Route::get('/{vehicleId}', [VehicleController::class, 'show']);
             Route::patch('/{vehicleId}', [VehicleController::class, 'update']);
             Route::delete('/{vehicleId}', [VehicleController::class, 'destroy']);
@@ -116,6 +126,7 @@ Route::prefix('v1')->group(function (): void {
             Route::get('/{vehicleId}/prediction', [VehicleIntelligenceController::class, 'prediction']);
             Route::get('/{vehicleId}/checklist', [VehicleIntelligenceController::class, 'checklist']);
             Route::get('/{vehicleId}/history-pdf', [VehicleIntelligenceController::class, 'historyPdf']);
+            Route::post('/{vehicleId}/history-pdf/email', [VehicleIntegrationController::class, 'emailHistoryPdf']);
 
             Route::get('/{vehicleId}/specs', [VehicleSpecController::class, 'index']);
             Route::post('/{vehicleId}/specs', [VehicleSpecController::class, 'store']);

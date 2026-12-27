@@ -214,7 +214,7 @@ export function AdminUsersPage() {
       <PageHeader
         eyebrow={t('Super admin')}
         title={t('Users')}
-        description={t('Manage LifeOS accounts, roles, access and password resets.')}
+        description={t('Manage VeyraLife accounts, roles, access and password resets.')}
         actions={
           <button
             type="button"

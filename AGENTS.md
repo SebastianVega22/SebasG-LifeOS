@@ -4,7 +4,7 @@ Guía para agentes que trabajen en este repositorio. **Leer estas reglas antes d
 
 ## Contexto
 
-LifeOS es un monorepo con un backend Laravel (API) y un frontend React. La especificación vigente es [`docs/product-spec-v2.md`](docs/product-spec-v2.md) (IA financiera, 5 métodos de deuda, calendario gamificado y recompensas); [`docs/product-spec.md`](docs/product-spec.md) queda como referencia de la V1.
+VeyraLife es un monorepo con un backend Laravel (API) y un frontend React. Incluye el módulo vehicular **VeyraLife Auto** (combustible, mantenimiento, documentos legales, llantas y alertas) con integraciones de Telegram, correo con Resend y OCR multimodal con NVIDIA NIM. La especificación vigente es [`docs/product-spec-v2.md`](docs/product-spec-v2.md) (IA financiera, 5 métodos de deuda, calendario gamificado y recompensas); [`docs/product-spec.md`](docs/product-spec.md) queda como referencia de la V1.
 
 ## Reglas del proyecto
 
@@ -67,10 +67,10 @@ docker compose exec app php artisan test
 docker compose exec app php artisan migrate:fresh --seed
 
 cd frontend
-npm install
-npm run dev
-npm run typecheck
-npm run build
+bun install
+bun run dev
+bun run typecheck
+bun run build
 ```
 
 ## Flujo de trabajo
@@ -78,4 +78,4 @@ npm run build
 - `main` es producción y `dev` integración. Solo se mantienen esas dos ramas permanentes.
 - Cada sprint se desarrolla en un worktree propio con rama `feat/<sprint>` que sale de `dev`; al integrar el sprint se elimina la rama temporal.
 - Commits en formato Conventional Commits (`feat:`, `fix:`, `chore:`, `test:`, `docs:`).
-- Antes de cerrar un sprint: `docker compose exec app php artisan test`, `npm run typecheck` y `npm run build` en verde.
+- Antes de cerrar un sprint: `docker compose exec app php artisan test`, `bun run typecheck` y `bun run build` en verde.

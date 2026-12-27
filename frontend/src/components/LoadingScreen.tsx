@@ -10,7 +10,7 @@ export function LoadingScreen() {
           className="h-5 w-5 animate-spin rounded-full border-2 border-line-strong border-t-brand"
           aria-hidden="true"
         />
-        <span className="text-sm">{t('Loading LifeOS...')}</span>
+        <span className="text-sm">{t('Loading VeyraLife...')}</span>
       </div>
     </div>
   )

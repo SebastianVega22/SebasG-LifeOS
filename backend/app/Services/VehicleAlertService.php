@@ -2,16 +2,18 @@
 
 namespace App\Services;
 
+use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\VehicleDocument;
 use App\Notifications\VehicleAlertNotification;
 use App\Support\CacheKeys;
 use App\Support\Money;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Log;
 
 /**
- * Generates in-app vehicle alerts. The same payload is ready for Telegram and
- * email channels once those providers are enabled.
+ * Generates vehicle alerts delivered in-app, by email (Resend) and by Telegram
+ * for linked users.
  */
 final class VehicleAlertService
 {
@@ -19,6 +21,7 @@ final class VehicleAlertService
         private readonly MaintenanceScheduleService $schedule,
         private readonly FuelConsumptionService $consumption,
         private readonly TireService $tires,
+        private readonly TelegramBotService $telegram,
     ) {}
 
     public function scanAll(): int
@@ -310,7 +313,31 @@ final class VehicleAlertService
             'vehicle_label' => trim("{$vehicle->brand} {$vehicle->model} {$vehicle->plate}"),
         ]));
 
+        $this->sendTelegramAlert($user, $vehicle, $title, $message);
+
         return 1;
+    }
+
+    private function sendTelegramAlert(User $user, Vehicle $vehicle, string $title, string $message): void
+    {
+        $chatId = trim((string) ($user->telegram_chat_id ?? ''));
+
+        if ($chatId === '' || ! $this->telegram->configured()) {
+            return;
+        }
+
+        try {
+            $this->telegram->sendMessage(
+                $chatId,
+                "🚗 VeyraLife Auto · {$vehicle->plate}\n*{$title}*\n{$message}",
+            );
+        } catch (\Throwable $exception) {
+            Log::warning('Telegram vehicle alert failed', [
+                'user_id' => $user->id,
+                'vehicle_id' => $vehicle->id,
+                'error' => $exception->getMessage(),
+            ]);
+        }
     }
 
     private function daysUntil(Carbon $date, Carbon $today): int
