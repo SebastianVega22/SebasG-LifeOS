@@ -10,6 +10,7 @@ use App\Support\SafeLogger;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 
 /**
  * Extracts fuel-log or maintenance-invoice fields from text or a receipt
@@ -17,9 +18,16 @@ use Illuminate\Support\Facades\Http;
  */
 final class VehicleReceiptExtractorService
 {
+    private ?string $lastSourceText = null;
+
     public function __construct(
         private readonly TesseractOcrService $tesseract,
     ) {}
+
+    public function lastSourceText(): ?string
+    {
+        return $this->lastSourceText;
+    }
 
     /**
      * @return array<string, mixed>
@@ -57,6 +65,7 @@ final class VehicleReceiptExtractorService
         ?string $hint = null,
     ): array {
         $this->ensureConfigured();
+        $this->lastSourceText = null;
 
         $prompt = 'Analiza esta factura o recibo de vehículo. Responde SOLO con el JSON solicitado.';
 
@@ -143,7 +152,14 @@ final class VehicleReceiptExtractorService
                     throw new \RuntimeException('La IA no devolvió un JSON válido para la factura OCR.');
                 }
 
-                return $this->normalizeReceipt($decoded, $user, $vehicle, $hint);
+                $this->lastSourceText = $ocrText;
+                $normalized = $this->normalizeReceipt($decoded, $user, $vehicle, $hint);
+
+                if (($normalized['document_type'] ?? 'unknown') === 'maintenance') {
+                    $normalized = $this->applyInvoiceTextToMaintenance($normalized, $ocrText);
+                }
+
+                return $normalized;
             } catch (\Throwable $exception) {
                 $ocrError = $exception;
                 SafeLogger::warning('Tesseract receipt OCR fallback failed', [
@@ -177,6 +193,7 @@ final class VehicleReceiptExtractorService
     {
         $this->ensureConfigured();
 
+        $invoiceText = trim((string) ($context['invoice_text'] ?? ''));
         $existing = [
             'date' => $context['date'] ?? null,
             'odometer' => $context['odometer'] ?? null,
@@ -190,15 +207,19 @@ final class VehicleReceiptExtractorService
             'items' => $context['items'] ?? [],
         ];
 
-        $system = 'Eres el asistente de mantenimiento de VeyraLife Auto. Recibes un mantenimiento pendiente en JSON y una corrección o agregado del usuario. Devuelve SOLO JSON válido con la misma forma: {"document_type":"maintenance","date":"YYYY-MM-DD"|null,"odometer":number|null,"shop_name":string|null,"maintenance_category":string|null,"labor_cost":number|null,"parts_cost":number|null,"services_cost":number|null,"total_cost":number|null,"notes":string|null,"items":[{"kind":"part"|"service","part_name":string,"brand":string|null,"part_number":string|null,"quantity":number,"unit_cost":number}]}. Conserva todos los ítems existentes y agrega los nuevos servicios o repuestos mencionados por el usuario; si el usuario dice que un servicio ya se hizo, agrégalo con kind "service". Recalcula parts_cost, services_cost y total_cost sumando todos los ítems. No borres ítems existentes salvo que el usuario pida eliminarlos. No inventes precios si no se mencionan.';
+        $system = 'Eres el asistente de mantenimiento de VeyraLife Auto. Recibes un mantenimiento pendiente en JSON, el texto OCR de la factura original (si existe) y una corrección, valor o agregado del usuario. Devuelve SOLO JSON válido con la misma forma: {"document_type":"maintenance","date":"YYYY-MM-DD"|null,"odometer":number|null,"shop_name":string|null,"maintenance_category":string|null,"labor_cost":number|null,"parts_cost":number|null,"services_cost":number|null,"total_cost":number|null,"notes":string|null,"items":[{"kind":"part"|"service","part_name":string,"brand":string|null,"part_number":string|null,"quantity":number,"unit_cost":number}]}. Reglas: conserva todos los ítems existentes y agrega los nuevos servicios o repuestos mencionados por el usuario; si el usuario dice que un servicio ya se hizo, agrégalo con kind "service"; si el usuario menciona un servicio o repuesto sin precio, busca su cantidad y valor en el texto OCR de la factura original y usa esos valores; si el usuario responde un valor para un ítem pendiente, asígnalo a ese ítem; si no encuentras un precio ni el usuario lo dice, deja unit_cost en 0 y no inventes valores. Recalcula parts_cost, services_cost y total_cost sumando todos los ítems. No borres ítems existentes salvo que el usuario pida eliminarlos.';
+
+        $userContent = "Mantenimiento pendiente actual:\n".json_encode($existing, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+        if ($invoiceText !== '') {
+            $userContent .= "\n\nTexto OCR de la factura original:\n".$invoiceText;
+        }
+
+        $userContent .= "\n\nCorrección/agregado del usuario:\n".trim($text);
 
         $content = $this->completeText([
             ['role' => 'system', 'content' => $system],
-            [
-                'role' => 'user',
-                'content' => "Mantenimiento pendiente actual:\n".json_encode($existing, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
-                    ."\n\nCorrección/agregado del usuario:\n".trim($text),
-            ],
+            ['role' => 'user', 'content' => $userContent],
         ]);
 
         $decoded = $this->decodeJson($content);
@@ -207,33 +228,491 @@ final class VehicleReceiptExtractorService
             throw new \RuntimeException('La IA no devolvió un JSON válido para actualizar el mantenimiento.');
         }
 
-        if ($context !== []) {
-            $decoded = array_merge([
-                'document_type' => 'maintenance',
-                'date' => $context['date'] ?? null,
-                'odometer' => $context['odometer'] ?? null,
-                'shop_name' => $context['shop_name'] ?? null,
-                'maintenance_category' => $context['category'] ?? null,
-                'labor_cost' => $context['labor_cost'] ?? null,
-                'parts_cost' => $context['parts_cost'] ?? null,
-                'services_cost' => $context['services_cost'] ?? null,
-                'notes' => $context['notes'] ?? null,
-                'items' => is_array($context['items'] ?? null) ? $context['items'] : [],
-            ], array_filter(
-                $decoded,
-                static fn (mixed $value): bool => $value !== null && $value !== '' && $value !== [],
-            ));
-
-            if (! is_array($decoded['items'] ?? null) || $decoded['items'] === []) {
-                $decoded['items'] = is_array($context['items'] ?? null) ? $context['items'] : [];
-            }
-
-            $decoded['document_type'] = 'maintenance';
-        }
-
         $normalized = $this->normalizeReceipt($decoded, $user, $vehicle, 'maintenance');
 
+        return $this->mergeMaintenanceUpdate($context, $normalized, $text, $invoiceText);
+    }
+
+    /**
+     * Merge an existing maintenance draft (for example described by audio or
+     * text) with a photo extraction, recovering prices from the invoice OCR.
+     *
+     * @param  array<string, mixed>  $draft
+     * @param  array<string, mixed>  $extracted
+     * @return array<string, mixed>
+     */
+    public function mergeMaintenanceDraft(array $draft, array $extracted, ?string $ocrText = null, ?string $userText = null): array
+    {
+        $merged = $extracted;
+        $merged['document_type'] = 'maintenance';
+        $fields = ['date', 'odometer', 'shop_name', 'category', 'labor_cost', 'parts_cost', 'services_cost', 'notes'];
+
+        foreach ($fields as $field) {
+            if (($merged[$field] ?? null) === null || $merged[$field] === '') {
+                $merged[$field] = $draft[$field] ?? null;
+            }
+        }
+
+        if (($merged['category'] ?? 'other') === 'other' && ($draft['category'] ?? 'other') !== 'other') {
+            $merged['category'] = $draft['category'];
+        }
+
+        $merged['items'] = $this->mergeItems(
+            is_array($draft['items'] ?? null) ? $draft['items'] : [],
+            is_array($extracted['items'] ?? null) ? $extracted['items'] : [],
+        );
+
+        if ($ocrText !== null && trim($ocrText) !== '') {
+            $merged = $this->applyInvoiceTextToMaintenance($merged, $ocrText);
+        }
+
+        if ($userText !== null && trim($userText) !== '') {
+            $merged = $this->addServiceMentions($merged, $userText, $ocrText);
+        }
+
+        if (($merged['items'] ?? []) !== []) {
+            $merged = $this->recalculateMaintenanceCosts($merged);
+        }
+
+        return $merged;
+    }
+
+    /**
+     * @param  array<string, mixed>  $context
+     * @param  array<string, mixed>  $normalized
+     * @return array<string, mixed>
+     */
+    private function mergeMaintenanceUpdate(array $context, array $normalized, string $userText, string $invoiceText): array
+    {
+        $normalized['document_type'] = 'maintenance';
+        $normalized['items'] = $this->mergeItems(
+            is_array($context['items'] ?? null) ? $context['items'] : [],
+            is_array($normalized['items'] ?? null) ? $normalized['items'] : [],
+        );
+
+        $fieldMap = [
+            'date' => 'date',
+            'odometer' => 'odometer',
+            'shop_name' => 'shop_name',
+            'category' => 'category',
+            'labor_cost' => 'labor_cost',
+            'parts_cost' => 'parts_cost',
+            'services_cost' => 'services_cost',
+            'notes' => 'notes',
+        ];
+
+        foreach ($fieldMap as $contextKey => $outputKey) {
+            $value = $normalized[$outputKey] ?? null;
+
+            if (($value === null || $value === '') && array_key_exists($contextKey, $context)) {
+                $normalized[$outputKey] = $context[$contextKey];
+            }
+        }
+
+        if (($normalized['category'] ?? 'other') === 'other' && ($context['category'] ?? 'other') !== 'other') {
+            $normalized['category'] = $context['category'];
+        }
+
+        if ($invoiceText !== '') {
+            $normalized = $this->applyInvoiceTextToMaintenance($normalized, $invoiceText);
+        }
+
+        $normalized = $this->addServiceMentions($normalized, $userText, $invoiceText);
+
+        if (($normalized['items'] ?? []) !== []) {
+            $normalized = $this->recalculateMaintenanceCosts($normalized);
+        }
+
         return $normalized;
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $first
+     * @param  array<int, array<string, mixed>>  $second
+     * @return array<int, array<string, mixed>>
+     */
+    private function mergeItems(array $first, array $second): array
+    {
+        $merged = [];
+
+        foreach (array_merge($first, $second) as $item) {
+            if (! is_array($item)) {
+                continue;
+            }
+
+            $name = trim((string) ($item['part_name'] ?? ''));
+
+            if ($name === '') {
+                continue;
+            }
+
+            $normalizedItem = [
+                'kind' => ($item['kind'] ?? 'part') === 'service' ? 'service' : 'part',
+                'part_name' => $name,
+                'brand' => $item['brand'] ?? null,
+                'part_number' => $item['part_number'] ?? null,
+                'quantity' => bcadd((string) ($this->number($item['quantity'] ?? 1) ?? '1'), '0', 2),
+                'unit_cost' => Money::normalize((string) ($this->number($item['unit_cost'] ?? 0) ?? '0')),
+            ];
+
+            $key = $this->normalizeText($name);
+
+            if (! isset($merged[$key])) {
+                $merged[$key] = $normalizedItem;
+
+                continue;
+            }
+
+            $existing = $merged[$key];
+            $existingCost = Money::normalize($existing['unit_cost']);
+            $newCost = Money::normalize($normalizedItem['unit_cost']);
+
+            if (bccomp($existingCost, '0', 2) > 0 && bccomp($newCost, '0', 2) <= 0) {
+                $normalizedItem['unit_cost'] = $existingCost;
+            }
+
+            if ($existing['quantity'] !== '1.00' && $normalizedItem['quantity'] === '1.00') {
+                $normalizedItem['quantity'] = $existing['quantity'];
+            }
+
+            if (($existing['kind'] ?? '') === 'service') {
+                $normalizedItem['kind'] = 'service';
+            }
+
+            $merged[$key] = $normalizedItem;
+        }
+
+        return array_values($merged);
+    }
+
+    /**
+     * @param  array<string, mixed>  $normalized
+     * @return array<string, mixed>
+     */
+    private function recalculateMaintenanceCosts(array $normalized): array
+    {
+        $items = is_array($normalized['items'] ?? null) ? array_values($normalized['items']) : [];
+        $parts = '0.00';
+        $services = '0.00';
+        $hasServiceLabor = false;
+
+        foreach ($items as $item) {
+            if (! is_array($item)) {
+                continue;
+            }
+
+            $quantity = bcadd((string) ($this->number($item['quantity'] ?? 1) ?? '1'), '0', 2);
+            $unitCost = Money::normalize((string) ($this->number($item['unit_cost'] ?? 0) ?? '0'));
+            $lineTotal = Money::normalize(bcmul($quantity, $unitCost, 2));
+            $kind = ($item['kind'] ?? 'part') === 'service' ? 'service' : 'part';
+
+            if ($kind === 'service') {
+                $services = Money::add($services, $lineTotal);
+                $name = $this->normalizeText((string) ($item['part_name'] ?? ''));
+
+                if (str_contains($name, 'mano de obra') || str_contains($name, 'labor')) {
+                    $hasServiceLabor = true;
+                }
+            } else {
+                $parts = Money::add($parts, $lineTotal);
+            }
+        }
+
+        $labor = Money::normalize((string) ($this->number($normalized['labor_cost'] ?? 0) ?? '0'));
+
+        if ($items !== [] && $hasServiceLabor) {
+            $labor = '0.00';
+        }
+
+        $normalized['items'] = $items;
+
+        if ($items !== []) {
+            $normalized['parts_cost'] = $parts;
+            $normalized['services_cost'] = $services;
+            $normalized['labor_cost'] = $labor;
+            $normalized['total_cost'] = Money::add($labor, Money::add($parts, $services));
+        }
+
+        return $normalized;
+    }
+
+    /**
+     * @param  array<string, mixed>  $normalized
+     * @return array<string, mixed>
+     */
+    private function applyInvoiceTextToMaintenance(array $normalized, string $ocrText): array
+    {
+        $items = is_array($normalized['items'] ?? null) ? array_values($normalized['items']) : [];
+        $changed = false;
+
+        foreach ($items as $index => $item) {
+            if (! is_array($item)) {
+                continue;
+            }
+
+            $unitCost = Money::normalize((string) ($this->number($item['unit_cost'] ?? 0) ?? '0'));
+
+            if (bccomp($unitCost, '0', 2) > 0) {
+                continue;
+            }
+
+            $keyword = $this->keywordForItem((string) ($item['part_name'] ?? ''));
+
+            if ($keyword === null) {
+                continue;
+            }
+
+            $parsed = $this->findServiceInText($ocrText, $keyword);
+
+            if ($parsed === null) {
+                continue;
+            }
+
+            $items[$index]['quantity'] = $parsed['quantity'];
+            $items[$index]['unit_cost'] = $parsed['unit_cost'];
+            $changed = true;
+        }
+
+        $normalized['items'] = $items;
+
+        foreach ($this->serviceKeywordMap() as $keyword => $canonical) {
+            if ($this->itemsContainKeyword($normalized['items'], $keyword)) {
+                continue;
+            }
+
+            $parsed = $this->findServiceInText($ocrText, $keyword);
+
+            if ($parsed === null) {
+                continue;
+            }
+
+            $normalized['items'][] = [
+                'kind' => 'service',
+                'part_name' => $parsed['name'],
+                'brand' => null,
+                'part_number' => null,
+                'quantity' => $parsed['quantity'],
+                'unit_cost' => Money::normalize($parsed['unit_cost']),
+            ];
+            $changed = true;
+        }
+
+        if (! $changed) {
+            return $normalized;
+        }
+
+        return $this->recalculateMaintenanceCosts($normalized);
+    }
+
+    /**
+     * @param  array<string, mixed>  $normalized
+     * @return array<string, mixed>
+     */
+    private function addServiceMentions(array $normalized, string $userText, ?string $ocrText = null): array
+    {
+        $normalizedText = $this->normalizeText($userText);
+        $items = is_array($normalized['items'] ?? null) ? array_values($normalized['items']) : [];
+
+        foreach ($this->serviceKeywordMap() as $keyword => $canonical) {
+            if (! str_contains($normalizedText, $keyword) || $this->itemsContainKeyword($items, $keyword)) {
+                continue;
+            }
+
+            $parsed = $ocrText !== null && trim($ocrText) !== ''
+                ? $this->findServiceInText($ocrText, $keyword)
+                : null;
+
+            $items[] = [
+                'kind' => 'service',
+                'part_name' => $parsed['name'] ?? $canonical,
+                'brand' => null,
+                'part_number' => null,
+                'quantity' => $parsed['quantity'] ?? '1.00',
+                'unit_cost' => $parsed !== null ? Money::normalize($parsed['unit_cost']) : '0.00',
+            ];
+        }
+
+        $normalized['items'] = $items;
+
+        return $normalized;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function serviceKeywordMap(): array
+    {
+        return [
+            'balanceo' => 'Balanceo',
+            'alineacion' => 'Alineación',
+            'mano de obra' => 'Mano de obra',
+            'revision' => 'Revisión',
+            'diagnostico' => 'Diagnóstico',
+            'engrase' => 'Engrase',
+            'lavado' => 'Lavado',
+            'rotacion' => 'Rotación',
+        ];
+    }
+
+    private function normalizeText(string $text): string
+    {
+        return mb_strtolower(Str::ascii($text));
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $items
+     */
+    private function itemsContainKeyword(array $items, string $keyword): bool
+    {
+        foreach ($items as $item) {
+            if (is_array($item) && str_contains($this->normalizeText((string) ($item['part_name'] ?? '')), $keyword)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function keywordForItem(string $name): ?string
+    {
+        $normalized = $this->normalizeText($name);
+
+        foreach (array_keys($this->serviceKeywordMap()) as $keyword) {
+            if (str_contains($normalized, $keyword)) {
+                return $keyword;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @return array{name: string, quantity: string, unit_cost: string}|null
+     */
+    private function findServiceInText(string $text, string $keyword): ?array
+    {
+        $lines = preg_split('/\R/', $text) ?: [];
+
+        foreach ($lines as $index => $line) {
+            $normalizedLine = $this->normalizeText($line);
+
+            if (! str_contains($normalizedLine, $keyword)) {
+                continue;
+            }
+
+            $keywordMatches = 0;
+
+            foreach (array_keys($this->serviceKeywordMap()) as $candidate) {
+                if (str_contains($normalizedLine, $candidate)) {
+                    $keywordMatches++;
+                }
+            }
+
+            if ($keywordMatches > 1) {
+                continue;
+            }
+
+            $numbers = $this->extractNumbersFromLine($line);
+            $sourceLine = $line;
+
+            if ($numbers === [] && isset($lines[$index + 1])) {
+                $nextNumbers = $this->extractNumbersFromLine($lines[$index + 1]);
+
+                if ($nextNumbers !== []) {
+                    $numbers = $nextNumbers;
+                    $sourceLine = $line;
+                }
+            }
+
+            if ($numbers === []) {
+                continue;
+            }
+
+            $name = $this->serviceNameFromLine($sourceLine, $keyword);
+            $quantity = '1.00';
+            $unitCost = '0.00';
+
+            if (count($numbers) >= 2) {
+                $first = $numbers[0];
+                $second = $numbers[1];
+
+                if (bccomp($first, '0', 2) > 0 && bccomp($first, '100', 2) <= 0 && bccomp($second, $first, 2) > 0) {
+                    $quantity = bcadd($first, '0', 2);
+                    $unitCost = Money::normalize($second);
+                } else {
+                    $largest = $numbers[0];
+
+                    foreach ($numbers as $number) {
+                        if (bccomp($number, $largest, 2) > 0) {
+                            $largest = $number;
+                        }
+                    }
+
+                    $unitCost = Money::normalize($largest);
+                }
+            } else {
+                $unitCost = Money::normalize($numbers[0]);
+            }
+
+            return [
+                'name' => $name,
+                'quantity' => $quantity,
+                'unit_cost' => $unitCost,
+            ];
+        }
+
+        return null;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function extractNumbersFromLine(string $line): array
+    {
+        if (preg_match_all('/\d[\d.,]*/', $line, $matches) < 1) {
+            return [];
+        }
+
+        $numbers = [];
+
+        foreach ($matches[0] as $token) {
+            $token = rtrim($token, '.,');
+
+            if ($token === '') {
+                continue;
+            }
+
+            $parsed = $this->number($token);
+
+            if ($parsed !== null) {
+                $numbers[] = $parsed;
+            }
+        }
+
+        return $numbers;
+    }
+
+    private function serviceNameFromLine(string $line, string $keyword): string
+    {
+        $name = $line;
+
+        if (preg_match('/(\d[\d.,]*)/', $line, $match, PREG_OFFSET_CAPTURE) === 1) {
+            $prefix = substr($line, 0, (int) $match[0][1]);
+            $prefix = trim($prefix, " \t\n\r\0\x0B.-:•*#");
+
+            if ($prefix !== '' && count(preg_split('/\s+/', $prefix) ?: []) <= 6) {
+                $name = $prefix;
+            }
+        }
+
+        $name = trim(preg_replace('/\s+/', ' ', $name) ?? $name);
+
+        if ($name === '' || strlen($name) > 150 || is_numeric($name)) {
+            $map = $this->serviceKeywordMap();
+            $name = $map[$keyword] ?? ucfirst($keyword);
+        }
+
+        return mb_substr($name, 0, 150);
     }
 
     private function ensureConfigured(): void

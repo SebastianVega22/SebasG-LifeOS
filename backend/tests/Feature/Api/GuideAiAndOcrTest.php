@@ -782,6 +782,522 @@ class GuideAiAndOcrTest extends TestCase
             && str_contains((string) ($request->data()['text'] ?? ''), '25.000 km'));
     }
 
+    public function test_telegram_greeting_offers_maintenance_and_fuel_buttons_without_creating_an_empty_record(): void
+    {
+        Http::fake(fn () => Http::response(['ok' => true, 'result' => []]));
+
+        $user = User::factory()->create();
+        $this->createVehicle($user, ['current_odometer' => 88750]);
+        $user->forceFill(['telegram_chat_id' => '889001', 'telegram_linked_at' => now()])->save();
+        $headers = ['X-Telegram-Bot-Api-Secret-Token' => 'webhook-secret-123'];
+
+        $this->withHeaders($headers)->postJson('/api/v1/telegram/webhook', [
+            'update_id' => 701,
+            'message' => [
+                'message_id' => 80,
+                'chat' => ['id' => 889001],
+                'text' => 'Hola',
+            ],
+        ])->assertOk();
+
+        Http::assertSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/sendMessage')
+            && str_contains((string) ($request->data()['text'] ?? ''), '¡Hola! ¿Qué quieres registrar en VeyraLife Auto?')
+            && str_starts_with((string) ($request->data()['reply_markup']['inline_keyboard'][0][0]['callback_data'] ?? ''), 'intent:maint:')
+            && str_starts_with((string) ($request->data()['reply_markup']['inline_keyboard'][0][1]['callback_data'] ?? ''), 'intent:fuel:'));
+
+        $token = $this->telegramCallbackData('intent:maint:');
+        $this->assertNotNull($token);
+
+        $this->withHeaders($headers)->postJson('/api/v1/telegram/webhook', [
+            'update_id' => 702,
+            'callback_query' => [
+                'id' => 'cb-greeting-maint',
+                'data' => $token,
+                'message' => ['message_id' => 80, 'chat' => ['id' => 889001]],
+            ],
+        ])->assertOk();
+
+        Http::assertSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/sendMessage')
+            && str_contains((string) ($request->data()['text'] ?? ''), 'Está bien. Cuéntame por audio o mensaje qué mantenimiento le hiciste al carro')
+            && str_contains((string) ($request->data()['text'] ?? ''), 'combinar la factura con un audio o mensaje'));
+
+        // Saying "Hola" again after choosing maintenance must repeat the prompt, not extract a zero maintenance.
+        $this->withHeaders($headers)->postJson('/api/v1/telegram/webhook', [
+            'update_id' => 703,
+            'message' => [
+                'message_id' => 81,
+                'chat' => ['id' => 889001],
+                'text' => 'Hola',
+            ],
+        ])->assertOk();
+
+        Http::assertNotSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/chat/completions'));
+        Http::assertNotSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/sendMessage')
+            && str_contains((string) ($request->data()['text'] ?? ''), 'Revisa tu mantenimiento antes de guardar'));
+        $this->assertDatabaseCount('maintenance_logs', 0);
+    }
+
+    public function test_telegram_greeting_fuel_choice_sends_fuel_prompt_with_audio_and_invoice_options(): void
+    {
+        Http::fake(fn () => Http::response(['ok' => true, 'result' => []]));
+
+        $user = User::factory()->create();
+        $this->createVehicle($user);
+        $user->forceFill(['telegram_chat_id' => '889002', 'telegram_linked_at' => now()])->save();
+        $headers = ['X-Telegram-Bot-Api-Secret-Token' => 'webhook-secret-123'];
+
+        $this->withHeaders($headers)->postJson('/api/v1/telegram/webhook', [
+            'update_id' => 711,
+            'message' => [
+                'message_id' => 82,
+                'chat' => ['id' => 889002],
+                'text' => 'Buenas tardes',
+            ],
+        ])->assertOk();
+
+        $token = $this->telegramCallbackData('intent:fuel:');
+        $this->assertNotNull($token);
+
+        $this->withHeaders($headers)->postJson('/api/v1/telegram/webhook', [
+            'update_id' => 712,
+            'callback_query' => [
+                'id' => 'cb-greeting-fuel',
+                'data' => $token,
+                'message' => ['message_id' => 82, 'chat' => ['id' => 889002]],
+            ],
+        ])->assertOk();
+
+        Http::assertSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/sendMessage')
+            && (string) ($request->data()['text'] ?? '') === 'Perfecto. Cuéntame por audio o mensaje la tanqueada (galones, valor y odómetro), o mándame directamente la factura.');
+
+        Http::assertNotSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/chat/completions'));
+    }
+
+    public function test_telegram_fuel_voice_note_is_transcribed_and_prepared_for_confirmation(): void
+    {
+        Http::fake(function (ClientRequest $request) {
+            $url = $request->url();
+
+            if (str_contains($url, '/audio/transcriptions')) {
+                return Http::response(['text' => 'Tanqueé 10 galones a 16.500 en Terpel, odómetro 24.300']);
+            }
+
+            if (str_contains($url, '/chat/completions')) {
+                return $this->aiResponse([
+                    'document_type' => 'fuel',
+                    'plate' => 'ABC123',
+                    'date' => '2026-12-26',
+                    'odometer' => 0,
+                    'volume' => 10,
+                    'unit_price' => 16500,
+                    'total_cost' => 165000,
+                    'is_full_tank' => true,
+                    'station' => 'Terpel',
+                    'fuel_grade' => 'corriente',
+                ]);
+            }
+
+            if (str_contains($url, '/getFile')) {
+                return Http::response(['ok' => true, 'result' => ['file_id' => 'voice-fuel', 'file_path' => 'voice/fuel.oga']]);
+            }
+
+            if (str_contains($url, '/file/bot')) {
+                return Http::response('OggSfake-audio', 200, ['Content-Type' => 'audio/ogg']);
+            }
+
+            return Http::response(['ok' => true, 'result' => []]);
+        });
+
+        $user = User::factory()->create();
+        $this->createVehicle($user, ['current_odometer' => 24300]);
+        $user->forceFill(['telegram_chat_id' => '889003', 'telegram_linked_at' => now()])->save();
+        $headers = ['X-Telegram-Bot-Api-Secret-Token' => 'webhook-secret-123'];
+
+        $this->withHeaders($headers)->postJson('/api/v1/telegram/webhook', [
+            'update_id' => 721,
+            'message' => [
+                'message_id' => 83,
+                'chat' => ['id' => 889003],
+                'voice' => ['file_id' => 'voice-fuel', 'duration' => 6, 'mime_type' => 'audio/ogg'],
+            ],
+        ])->assertOk();
+
+        Http::assertSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/audio/transcriptions')
+            && str_contains((string) json_encode($request->data(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'openai/whisper-large-v3'));
+
+        Http::assertSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/sendMessage')
+            && str_contains((string) ($request->data()['text'] ?? ''), 'Revisa tu tanqueada antes de guardar')
+            && str_contains((string) ($request->data()['text'] ?? ''), '24.300 km (actual del vehículo)'));
+    }
+
+    public function test_telegram_maintenance_text_without_prices_asks_for_each_missing_value_before_confirming(): void
+    {
+        Http::fake(function (ClientRequest $request) {
+            if (str_contains($request->url(), '/chat/completions')) {
+                return $this->aiResponse([
+                    'document_type' => 'maintenance',
+                    'plate' => 'ABC123',
+                    'date' => '2026-12-27',
+                    'odometer' => 0,
+                    'shop_name' => null,
+                    'maintenance_category' => 'tires',
+                    'labor_cost' => 0,
+                    'parts_cost' => 0,
+                    'services_cost' => 0,
+                    'total_cost' => 0,
+                    'notes' => null,
+                    'items' => [],
+                ]);
+            }
+
+            return Http::response(['ok' => true, 'result' => []]);
+        });
+
+        $user = User::factory()->create();
+        $this->createVehicle($user, ['current_odometer' => 88750]);
+        $user->forceFill(['telegram_chat_id' => '889004', 'telegram_linked_at' => now()])->save();
+        $headers = ['X-Telegram-Bot-Api-Secret-Token' => 'webhook-secret-123'];
+
+        $this->withHeaders($headers)->postJson('/api/v1/telegram/webhook', [
+            'update_id' => 731,
+            'message' => [
+                'message_id' => 84,
+                'chat' => ['id' => 889004],
+                'text' => 'Le hice balanceo y alineación al carro',
+            ],
+        ])->assertOk();
+
+        Http::assertSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/sendMessage')
+            && str_contains((string) ($request->data()['text'] ?? ''), 'Me falta el valor de Balanceo. ¿Cuánto costó?'));
+        Http::assertNotSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/sendMessage')
+            && str_contains((string) ($request->data()['text'] ?? ''), 'Revisa tu mantenimiento antes de guardar'));
+
+        $this->withHeaders($headers)->postJson('/api/v1/telegram/webhook', [
+            'update_id' => 732,
+            'message' => [
+                'message_id' => 85,
+                'chat' => ['id' => 889004],
+                'text' => '70.000',
+            ],
+        ])->assertOk();
+
+        Http::assertSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/sendMessage')
+            && str_contains((string) ($request->data()['text'] ?? ''), 'Me falta el valor de Alineación. ¿Cuánto costó?'));
+
+        $this->withHeaders($headers)->postJson('/api/v1/telegram/webhook', [
+            'update_id' => 733,
+            'message' => [
+                'message_id' => 86,
+                'chat' => ['id' => 889004],
+                'text' => '70 mil',
+            ],
+        ])->assertOk();
+
+        Http::assertSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/sendMessage')
+            && str_contains((string) ($request->data()['text'] ?? ''), 'Revisa tu mantenimiento antes de guardar')
+            && str_contains((string) ($request->data()['text'] ?? ''), 'Total: COP 140.000'));
+
+        $callbackData = $this->telegramCallbackData('maint:save:');
+        $this->assertNotNull($callbackData);
+
+        $this->withHeaders($headers)->postJson('/api/v1/telegram/webhook', [
+            'update_id' => 734,
+            'callback_query' => [
+                'id' => 'cb-maintenance-values',
+                'data' => $callbackData,
+                'message' => ['message_id' => 86, 'chat' => ['id' => 889004]],
+            ],
+        ])->assertOk();
+
+        $vehicle = $user->vehicles()->firstOrFail();
+        $this->assertDatabaseHas('maintenance_logs', [
+            'vehicle_id' => $vehicle->id,
+            'odometer' => '88750.00',
+            'parts_cost' => '0.00',
+            'services_cost' => '140000.00',
+            'total_cost' => '140000.00',
+        ]);
+        $this->assertDatabaseHas('maintenance_items', ['part_name' => 'Balanceo', 'kind' => 'service', 'unit_cost' => '70000.00']);
+        $this->assertDatabaseHas('maintenance_items', ['part_name' => 'Alineación', 'kind' => 'service', 'unit_cost' => '70000.00']);
+    }
+
+    public function test_telegram_photo_recovers_services_from_ocr_and_audio_follow_up_completes_labor(): void
+    {
+        config(['services.nvidia.ocr_driver' => 'tesseract']);
+        Process::fake([
+            'tesseract --version' => Process::result(output: 'tesseract 5.4.0'),
+            'tesseract *' => Process::result(output: "STARKE\nPASTILLAS/BANDAS FRENO 1 180.000\nBALANCEO 4 17.500 70.000\nALINEACIÓN 70.000\nTOTAL 390.000"),
+        ]);
+
+        Http::fake(function (ClientRequest $request) {
+            $url = $request->url();
+
+            if (str_contains($url, '/audio/transcriptions')) {
+                return Http::response(['text' => 'También le hicieron mano de obra por 70 mil']);
+            }
+
+            if (str_contains($url, '/getFile')) {
+                return Http::response(['ok' => true, 'result' => ['file_id' => 'photo-or-voice', 'file_path' => 'photos/factura.jpg']]);
+            }
+
+            if (str_contains($url, '/file/bot')) {
+                return Http::response("\xFF\xD8\xFF\xE0fake", 200, ['Content-Type' => 'image/jpeg']);
+            }
+
+            if (str_contains($url, '/chat/completions')) {
+                $encoded = (string) json_encode($request->data(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+                if (str_contains($encoded, 'Corrección/agregado del usuario')) {
+                    return $this->aiResponse([
+                        'document_type' => 'maintenance',
+                        'plate' => 'ABC123',
+                        'date' => '2026-12-26',
+                        'odometer' => 88750,
+                        'shop_name' => 'STARKE',
+                        'maintenance_category' => 'brakes',
+                        'labor_cost' => 0,
+                        'parts_cost' => 180000,
+                        'services_cost' => 210000,
+                        'total_cost' => 390000,
+                        'notes' => 'Pastillas y servicios',
+                        'items' => [
+                            ['kind' => 'part', 'part_name' => 'PASTILLAS/BANDAS FRENO', 'quantity' => 1, 'unit_cost' => 180000],
+                            ['kind' => 'service', 'part_name' => 'BALANCEO', 'quantity' => 4, 'unit_cost' => 17500],
+                            ['kind' => 'service', 'part_name' => 'ALINEACIÓN', 'quantity' => 1, 'unit_cost' => 70000],
+                            ['kind' => 'service', 'part_name' => 'MANO DE OBRA FRENOS', 'quantity' => 1, 'unit_cost' => 70000],
+                        ],
+                    ]);
+                }
+
+                return $this->aiResponse([
+                    'document_type' => 'maintenance',
+                    'plate' => 'ABC123',
+                    'date' => '2026-12-26',
+                    'odometer' => 0,
+                    'shop_name' => 'STARKE',
+                    'maintenance_category' => 'brakes',
+                    'labor_cost' => 0,
+                    'parts_cost' => 180000,
+                    'services_cost' => 0,
+                    'total_cost' => 390000,
+                    'notes' => 'Pastillas',
+                    'items' => [
+                        ['kind' => 'part', 'part_name' => 'PASTILLAS/BANDAS FRENO', 'quantity' => 1, 'unit_cost' => 180000],
+                    ],
+                ]);
+            }
+
+            return Http::response(['ok' => true, 'result' => []]);
+        });
+
+        $user = User::factory()->create();
+        $this->createVehicle($user, ['current_odometer' => 88750]);
+        $user->forceFill(['telegram_chat_id' => '889005', 'telegram_linked_at' => now()])->save();
+        $headers = ['X-Telegram-Bot-Api-Secret-Token' => 'webhook-secret-123'];
+
+        $this->withHeaders($headers)->postJson('/api/v1/telegram/webhook', [
+            'update_id' => 741,
+            'message' => [
+                'message_id' => 87,
+                'chat' => ['id' => 889005],
+                'photo' => [['file_id' => 'photo-or-voice', 'width' => 1280, 'height' => 1280]],
+            ],
+        ])->assertOk();
+
+        Http::assertSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/sendMessage')
+            && str_contains((string) ($request->data()['text'] ?? ''), 'BALANCEO')
+            && str_contains((string) ($request->data()['text'] ?? ''), 'ALINEACIÓN')
+            && str_contains((string) ($request->data()['text'] ?? ''), 'Total: COP 320.000'));
+
+        $this->withHeaders($headers)->postJson('/api/v1/telegram/webhook', [
+            'update_id' => 742,
+            'message' => [
+                'message_id' => 88,
+                'chat' => ['id' => 889005],
+                'voice' => ['file_id' => 'photo-or-voice', 'duration' => 5, 'mime_type' => 'audio/ogg'],
+            ],
+        ])->assertOk();
+
+        Http::assertSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/audio/transcriptions'));
+        Http::assertSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/sendMessage')
+            && str_contains((string) ($request->data()['text'] ?? ''), 'MANO DE OBRA FRENOS')
+            && str_contains((string) ($request->data()['text'] ?? ''), 'Total: COP 390.000'));
+
+        $callbackData = $this->telegramCallbackData('maint:save:');
+        $this->assertNotNull($callbackData);
+
+        $this->withHeaders($headers)->postJson('/api/v1/telegram/webhook', [
+            'update_id' => 743,
+            'callback_query' => [
+                'id' => 'cb-photo-audio',
+                'data' => $callbackData,
+                'message' => ['message_id' => 88, 'chat' => ['id' => 889005]],
+            ],
+        ])->assertOk();
+
+        $this->assertDatabaseHas('maintenance_logs', [
+            'vehicle_id' => $user->vehicles()->firstOrFail()->id,
+            'parts_cost' => '180000.00',
+            'services_cost' => '210000.00',
+            'total_cost' => '390000.00',
+        ]);
+        $this->assertDatabaseHas('maintenance_items', ['part_name' => 'BALANCEO', 'kind' => 'service', 'quantity' => '4.00']);
+    }
+
+    public function test_telegram_maintenance_draft_by_text_is_completed_when_invoice_photo_arrives(): void
+    {
+        config(['services.nvidia.ocr_driver' => 'tesseract']);
+        Process::fake([
+            'tesseract --version' => Process::result(output: 'tesseract 5.4.0'),
+            'tesseract *' => Process::result(output: "STARKE\nPASTILLAS FRENO 1 180.000\nBALANCEO 4 17.500\nALINEACIÓN 70.000"),
+        ]);
+
+        Http::fake(function (ClientRequest $request) {
+            $url = $request->url();
+
+            if (str_contains($url, '/getFile')) {
+                return Http::response(['ok' => true, 'result' => ['file_id' => 'draft-photo', 'file_path' => 'photos/factura.jpg']]);
+            }
+
+            if (str_contains($url, '/file/bot')) {
+                return Http::response("\xFF\xD8\xFF\xE0fake", 200, ['Content-Type' => 'image/jpeg']);
+            }
+
+            if (str_contains($url, '/chat/completions')) {
+                $encoded = (string) json_encode($request->data(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+                if (str_contains($encoded, 'Texto extraído por OCR')) {
+                    return $this->aiResponse([
+                        'document_type' => 'maintenance',
+                        'plate' => 'ABC123',
+                        'date' => '2026-12-27',
+                        'odometer' => 0,
+                        'shop_name' => 'STARKE',
+                        'maintenance_category' => 'brakes',
+                        'labor_cost' => 0,
+                        'parts_cost' => 180000,
+                        'services_cost' => 0,
+                        'total_cost' => 320000,
+                        'notes' => 'Pastillas',
+                        'items' => [
+                            ['kind' => 'part', 'part_name' => 'PASTILLAS FRENO', 'quantity' => 1, 'unit_cost' => 180000],
+                        ],
+                    ]);
+                }
+
+                return $this->aiResponse([
+                    'document_type' => 'maintenance',
+                    'plate' => null,
+                    'date' => '2026-12-27',
+                    'odometer' => 0,
+                    'shop_name' => null,
+                    'maintenance_category' => 'tires',
+                    'labor_cost' => 0,
+                    'parts_cost' => 0,
+                    'services_cost' => 0,
+                    'total_cost' => 0,
+                    'notes' => null,
+                    'items' => [],
+                ]);
+            }
+
+            return Http::response(['ok' => true, 'result' => []]);
+        });
+
+        $user = User::factory()->create();
+        $this->createVehicle($user, ['current_odometer' => 88750]);
+        $user->forceFill(['telegram_chat_id' => '889006', 'telegram_linked_at' => now()])->save();
+        $headers = ['X-Telegram-Bot-Api-Secret-Token' => 'webhook-secret-123'];
+
+        $this->withHeaders($headers)->postJson('/api/v1/telegram/webhook', [
+            'update_id' => 751,
+            'message' => [
+                'message_id' => 89,
+                'chat' => ['id' => 889006],
+                'text' => 'Le hice balanceo y alineación al carro',
+            ],
+        ])->assertOk();
+
+        Http::assertSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/sendMessage')
+            && str_contains((string) ($request->data()['text'] ?? ''), 'Me falta el valor de Balanceo. ¿Cuánto costó?'));
+
+        $this->withHeaders($headers)->postJson('/api/v1/telegram/webhook', [
+            'update_id' => 752,
+            'message' => [
+                'message_id' => 90,
+                'chat' => ['id' => 889006],
+                'photo' => [['file_id' => 'draft-photo', 'width' => 1280, 'height' => 1280]],
+            ],
+        ])->assertOk();
+
+        Http::assertSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/sendMessage')
+            && str_contains((string) ($request->data()['text'] ?? ''), 'Revisa tu mantenimiento antes de guardar')
+            && str_contains((string) ($request->data()['text'] ?? ''), 'BALANCEO')
+            && str_contains((string) ($request->data()['text'] ?? ''), 'Total: COP 320.000'));
+
+        $callbackData = $this->telegramCallbackData('maint:save:');
+        $this->assertNotNull($callbackData);
+
+        $this->withHeaders($headers)->postJson('/api/v1/telegram/webhook', [
+            'update_id' => 753,
+            'callback_query' => [
+                'id' => 'cb-draft-photo',
+                'data' => $callbackData,
+                'message' => ['message_id' => 90, 'chat' => ['id' => 889006]],
+            ],
+        ])->assertOk();
+
+        $this->assertDatabaseHas('maintenance_logs', [
+            'vehicle_id' => $user->vehicles()->firstOrFail()->id,
+            'parts_cost' => '180000.00',
+            'services_cost' => '140000.00',
+            'total_cost' => '320000.00',
+        ]);
+        $this->assertDatabaseHas('maintenance_items', ['part_name' => 'BALANCEO', 'kind' => 'service', 'quantity' => '4.00', 'unit_cost' => '17500.00']);
+        $this->assertDatabaseHas('maintenance_items', ['part_name' => 'ALINEACIÓN', 'kind' => 'service', 'quantity' => '1.00', 'unit_cost' => '70000.00']);
+    }
+
+    public function test_telegram_audio_failure_shows_friendly_message_without_technical_details(): void
+    {
+        Http::fake(function (ClientRequest $request) {
+            $url = $request->url();
+
+            if (str_contains($url, '/audio/transcriptions')) {
+                return Http::response(['error' => 'provider down 503'], 503);
+            }
+
+            if (str_contains($url, '/getFile')) {
+                return Http::response(['ok' => true, 'result' => ['file_id' => 'broken-voice', 'file_path' => 'voice/broken.oga']]);
+            }
+
+            if (str_contains($url, '/file/bot')) {
+                return Http::response('OggSfake-audio', 200, ['Content-Type' => 'audio/ogg']);
+            }
+
+            return Http::response(['ok' => true, 'result' => []]);
+        });
+
+        $user = User::factory()->create();
+        $this->createVehicle($user);
+        $user->forceFill(['telegram_chat_id' => '889007', 'telegram_linked_at' => now()])->save();
+        $headers = ['X-Telegram-Bot-Api-Secret-Token' => 'webhook-secret-123'];
+
+        $this->withHeaders($headers)->postJson('/api/v1/telegram/webhook', [
+            'update_id' => 761,
+            'message' => [
+                'message_id' => 91,
+                'chat' => ['id' => 889007],
+                'voice' => ['file_id' => 'broken-voice', 'duration' => 4, 'mime_type' => 'audio/ogg'],
+            ],
+        ])->assertOk();
+
+        Http::assertSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/sendMessage')
+            && str_contains((string) ($request->data()['text'] ?? ''), 'No pude escuchar el audio. ¿Me lo escribes o me envías la factura?'));
+        Http::assertNotSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/sendMessage')
+            && (str_contains((string) ($request->data()['text'] ?? ''), '503')
+                || str_contains((string) ($request->data()['text'] ?? ''), 'provider down')));
+    }
+
     private function telegramCallbackData(string $prefix): ?string
     {
         foreach (Http::recorded() as [$request]) {
