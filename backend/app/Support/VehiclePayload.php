@@ -31,6 +31,7 @@ final class VehiclePayload
             'volume_unit' => $vehicle->volume_unit,
             'current_odometer' => Money::normalize($vehicle->current_odometer),
             'city_pico_placa' => $vehicle->city_pico_placa,
+            'pico_placa_city_id' => $vehicle->pico_placa_city_id,
         ];
     }
 

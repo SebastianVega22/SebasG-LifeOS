@@ -39,6 +39,7 @@ class SecurityAndConsentTest extends TestCase
                 'password' => 'secret-password',
                 'password_confirmation' => 'secret-password',
                 'accept_terms' => true,
+            'modules' => ['finance', 'auto', 'calendar'],
             ])
             ->assertCreated();
 

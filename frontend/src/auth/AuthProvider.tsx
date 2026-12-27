@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import axios from 'axios'
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from 'react'
 import { api, ensureCsrfCookie } from '../lib/api'
-import type { User } from '../lib/types'
+import type { ModuleKey, User } from '../lib/types'
 
 export interface LoginPayload {
   email: string
@@ -16,6 +16,7 @@ export interface RegisterPayload {
   password: string
   password_confirmation: string
   accept_terms: boolean
+  modules: ModuleKey[]
 }
 
 interface AuthContextValue {
@@ -25,6 +26,7 @@ interface AuthContextValue {
   register: (payload: RegisterPayload) => Promise<User>
   logout: () => Promise<void>
   deleteAccount: (payload: { password: string; confirm_delete: boolean }) => Promise<void>
+  completeGuide: (module: ModuleKey, status?: 'completed' | 'skipped') => Promise<User>
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -77,6 +79,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     queryClient.setQueryData(['me'], null)
   }, [queryClient])
 
+  const completeGuide = useCallback(
+    async (module: ModuleKey, status: 'completed' | 'skipped' = 'completed') => {
+      const response = await api.post<{ data: { user: User } }>(`/guides/${module}/${status}`)
+      const updated = response.data.data.user
+      queryClient.setQueryData(['me'], updated)
+      return updated
+    },
+    [queryClient],
+  )
+
   const deleteAccount = useCallback(
     async (payload: { password: string; confirm_delete: boolean }) => {
       await ensureCsrfCookie()
@@ -88,8 +100,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   )
 
   const value = useMemo<AuthContextValue>(
-    () => ({ user: data ?? null, isLoading, login, register, logout, deleteAccount }),
-    [data, isLoading, login, register, logout, deleteAccount],
+    () => ({ user: data ?? null, isLoading, login, register, logout, deleteAccount, completeGuide }),
+    [data, isLoading, login, register, logout, deleteAccount, completeGuide],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

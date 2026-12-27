@@ -12,7 +12,8 @@ import {
   secondaryButtonClass,
   successClass,
 } from '../lib/styles'
-import type { UserRole } from '../lib/types'
+import { MODULE_DEFINITIONS } from '../lib/modules'
+import type { ModuleKey, UserRole } from '../lib/types'
 import { Badge, EmptyState, PageHeader } from '../components/ui'
 
 interface AdminUser {
@@ -27,6 +28,8 @@ interface AdminUser {
   accounts_count: number
   debts_count: number
   tasks_count: number
+  modules?: ModuleKey[]
+  guides?: Record<string, string>
   created_at: string | null
 }
 
@@ -45,15 +48,18 @@ interface CreateForm {
   email: string
   password: string
   role: UserRole
+  modules: ModuleKey[]
 }
 
 interface EditForm {
   name: string
   email: string
   role: UserRole
+  modules: ModuleKey[]
 }
 
-const emptyCreateForm: CreateForm = { name: '', email: '', password: '', role: 'user' }
+const ALL_MODULES: ModuleKey[] = ['finance', 'auto', 'calendar']
+const emptyCreateForm: CreateForm = { name: '', email: '', password: '', role: 'user', modules: [...ALL_MODULES] }
 
 export function AdminUsersPage() {
   const { t } = useI18n()
@@ -63,7 +69,7 @@ export function AdminUsersPage() {
   const [showCreate, setShowCreate] = useState(false)
   const [createForm, setCreateForm] = useState<CreateForm>(emptyCreateForm)
   const [editing, setEditing] = useState<AdminUser | null>(null)
-  const [editForm, setEditForm] = useState<EditForm>({ name: '', email: '', role: 'user' })
+  const [editForm, setEditForm] = useState<EditForm>({ name: '', email: '', role: 'user', modules: [...ALL_MODULES] })
   const [resetting, setResetting] = useState<AdminUser | null>(null)
   const [resetPassword, setResetPassword] = useState('')
   const [temporaryPassword, setTemporaryPassword] = useState<string | null>(null)
@@ -165,7 +171,64 @@ export function AdminUsersPage() {
   function openEdit(user: AdminUser) {
     clearFeedback()
     setEditing(user)
-    setEditForm({ name: user.name, email: user.email, role: user.role })
+    setEditForm({
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      modules: user.modules && user.modules.length > 0 ? [...user.modules] : [...ALL_MODULES],
+    })
+  }
+
+  function toggleFormModule(
+    modules: ModuleKey[],
+    key: ModuleKey,
+  ): ModuleKey[] {
+    return modules.includes(key) ? modules.filter((item) => item !== key) : [...modules, key]
+  }
+
+  function ModulePicker({
+    value,
+    onChange,
+  }: {
+    value: ModuleKey[]
+    onChange: (modules: ModuleKey[]) => void
+  }) {
+    return (
+      <div>
+        <p className={labelClass}>{t('Enabled modules')}</p>
+        <p className={helperClass}>
+          {t('Check modules in the order the user should complete their guides.')}
+        </p>
+        <div className="mt-2 grid gap-2">
+          {MODULE_DEFINITIONS.map((module) => {
+            const index = value.indexOf(module.key)
+            const checked = index >= 0
+            return (
+              <label
+                key={module.key}
+                className={`flex cursor-pointer items-start gap-3 rounded-lg border p-2.5 text-sm ${
+                  checked ? 'border-brand bg-brand-soft/50' : 'border-line bg-surface'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  onChange={() => onChange(toggleFormModule(value, module.key))}
+                  className="mt-1 h-4 w-4 rounded border-line-strong accent-brand"
+                />
+                <span className="flex-1">
+                  <span className="flex items-center justify-between gap-2 font-medium text-ink">
+                    <span>{module.icon} {t(module.labelKey)}</span>
+                    {checked ? <span className="rounded-full bg-brand px-2 py-0.5 text-[11px] text-brand-contrast">{index + 1}</span> : null}
+                  </span>
+                  <span className="mt-0.5 block text-xs leading-5 text-muted">{t(module.descriptionKey)}</span>
+                </span>
+              </label>
+            )
+          })}
+        </div>
+      </div>
+    )
   }
 
   function openReset(user: AdminUser) {
@@ -521,6 +584,10 @@ export function AdminUsersPage() {
                   <option value="super_admin">{t('Super admin')}</option>
                 </select>
               </div>
+              <ModulePicker
+                value={createForm.modules}
+                onChange={(modules) => setCreateForm({ ...createForm, modules })}
+              />
               <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                 <button type="button" className={secondaryButtonClass} onClick={() => setShowCreate(false)}>
                   {t('Cancel')}
@@ -580,6 +647,10 @@ export function AdminUsersPage() {
                   <option value="super_admin">{t('Super admin')}</option>
                 </select>
               </div>
+              <ModulePicker
+                value={editForm.modules}
+                onChange={(modules) => setEditForm({ ...editForm, modules })}
+              />
               <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                 <button type="button" className={secondaryButtonClass} onClick={() => setEditing(null)}>
                   {t('Cancel')}

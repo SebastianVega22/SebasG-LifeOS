@@ -1,8 +1,9 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { Layout } from './components/Layout'
-import { ProtectedRoute, SuperAdminRoute } from './components/ProtectedRoute'
+import { ModuleRoute, ProtectedRoute, SuperAdminRoute } from './components/ProtectedRoute'
 import { AdminUsersPage } from './pages/AdminUsersPage'
 import { AboutPage } from './pages/AboutPage'
+import { CalendarGuidePage } from './pages/CalendarGuidePage'
 import { DashboardPage } from './pages/DashboardPage'
 import { FinancePage } from './pages/FinancePage'
 import { FinanceInvestmentsPage } from './pages/FinanceInvestmentsPage'
@@ -17,6 +18,7 @@ import { SchedulePage } from './pages/SchedulePage'
 import { SettingsPage } from './pages/SettingsPage'
 import { SimulatorPage } from './pages/SimulatorPage'
 import { TermsPage } from './pages/TermsPage'
+import { VehicleGuidePage } from './pages/VehicleGuidePage'
 import { VehiclesPage } from './pages/VehiclesPage'
 
 export default function App() {
@@ -30,16 +32,31 @@ export default function App() {
       <Route path="/terminos" element={<TermsPage />} />
 
       <Route element={<ProtectedRoute />}>
-        <Route path="guia" element={<GuidePage />} />
+        <Route element={<ModuleRoute module="finance" />}>
+          <Route path="guia" element={<GuidePage />} />
+          <Route path="guia/finanzas" element={<GuidePage />} />
+        </Route>
+        <Route element={<ModuleRoute module="auto" />}>
+          <Route path="guia/auto" element={<VehicleGuidePage />} />
+        </Route>
+        <Route element={<ModuleRoute module="calendar" />}>
+          <Route path="guia/calendario" element={<CalendarGuidePage />} />
+        </Route>
         <Route path="onboarding" element={<Navigate to="/guia" replace />} />
         <Route element={<Layout />}>
           <Route index element={<DashboardPage />} />
-          <Route path="finance" element={<FinancePage />} />
-          <Route path="finance/investments" element={<FinanceInvestmentsPage />} />
-          <Route path="vehicles" element={<VehiclesPage />} />
-          <Route path="simulator" element={<SimulatorPage />} />
-          <Route path="schedule" element={<SchedulePage />} />
-          <Route path="rewards" element={<RewardsPage />} />
+          <Route element={<ModuleRoute module="finance" />}>
+            <Route path="finance" element={<FinancePage />} />
+            <Route path="finance/investments" element={<FinanceInvestmentsPage />} />
+            <Route path="simulator" element={<SimulatorPage />} />
+          </Route>
+          <Route element={<ModuleRoute module="auto" />}>
+            <Route path="vehicles" element={<VehiclesPage />} />
+          </Route>
+          <Route element={<ModuleRoute module="calendar" />}>
+            <Route path="schedule" element={<SchedulePage />} />
+            <Route path="rewards" element={<RewardsPage />} />
+          </Route>
           <Route path="about" element={<AboutPage />} />
           <Route path="advisor" element={<Navigate to="/guia" replace />} />
           <Route path="settings" element={<SettingsPage />} />

@@ -5,8 +5,10 @@ namespace App\Http\Controllers\Api\V1;
 use App\Exceptions\AiNotConfiguredException;
 use App\Http\Controllers\Controller;
 use App\Mail\VehicleHistoryMail;
+use App\Models\PicoPlacaCity;
 use App\Models\User;
 use App\Models\Vehicle;
+use App\Services\PicoPlacaService;
 use App\Services\TelegramBotService;
 use App\Services\TelegramLinkService;
 use App\Services\VehicleHistoryPdfService;
@@ -81,6 +83,7 @@ class VehicleIntegrationController extends Controller
             'image' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
             'vehicle_id' => ['sometimes', 'nullable', 'integer'],
             'caption' => ['sometimes', 'nullable', 'string', 'max:1000'],
+            'kind' => ['sometimes', 'nullable', 'in:auto,fuel,maintenance'],
         ]);
 
         $vehicle = null;
@@ -95,8 +98,14 @@ class VehicleIntegrationController extends Controller
         $binary = (string) $file->get();
         $mime = (string) ($file->getMimeType() ?: $file->getClientMimeType() ?: 'image/jpeg');
 
+        $hint = match ($data['kind'] ?? null) {
+            'fuel' => 'fuel',
+            'maintenance' => 'maintenance',
+            default => null,
+        };
+
         try {
-            $extracted = $extractor->extractFromImage($user, $vehicle, $binary, $mime, $data['caption'] ?? null);
+            $extracted = $extractor->extractFromImage($user, $vehicle, $binary, $mime, $data['caption'] ?? null, $hint);
         } catch (AiNotConfiguredException) {
             return response()->json([
                 'message' => 'El lector con IA no está configurado. Agrega NVIDIA_API_KEY al backend.',
@@ -122,6 +131,41 @@ class VehicleIntegrationController extends Controller
                 'matched_vehicle_id' => $matched?->id,
                 'volume_unit' => $matched?->volume_unit ?? 'gal',
             ],
+        ]);
+    }
+
+    public function picoPlacaCities(): JsonResponse
+    {
+        $cities = PicoPlacaCity::query()
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get()
+            ->map(fn (PicoPlacaCity $city): array => [
+                'id' => $city->id,
+                'name' => $city->name,
+                'slug' => $city->slug,
+                'department' => $city->department,
+                'timezone' => $city->timezone,
+                'digits_by_weekday' => $city->digits_by_weekday,
+                'active_hours' => $city->active_hours,
+                'source_url' => $city->source_url,
+                'verified_at' => $city->verified_at?->toIso8601String(),
+                'notes' => $city->notes,
+            ])
+            ->all();
+
+        return response()->json(['data' => $cities]);
+    }
+
+    public function picoPlacaStatus(Request $request, int $vehicleId, PicoPlacaService $picoPlaca): JsonResponse
+    {
+        $vehicle = $request->user()->vehicles()->findOrFail($vehicleId);
+        $data = $request->validate([
+            'date' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
+        ]);
+
+        return response()->json([
+            'data' => $picoPlaca->status($vehicle, $data['date'] ?? null),
         ]);
     }
 

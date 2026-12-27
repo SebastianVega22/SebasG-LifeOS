@@ -30,12 +30,14 @@ export function PageHeader({
 }
 
 export function Section({
+  id,
   title,
   description,
   action,
   children,
   className = '',
 }: {
+  id?: string
   title: string
   description?: string
   action?: ReactNode
@@ -43,7 +45,7 @@ export function Section({
   className?: string
 }) {
   return (
-    <section className={`min-w-0 rounded-xl border border-line bg-surface ${className}`}>
+    <section id={id} className={`min-w-0 scroll-mt-24 rounded-xl border border-line bg-surface ${className}`}>
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-4 py-4 sm:px-6">
         <div className="min-w-0">
           <h2 className="text-base font-semibold tracking-tight text-ink sm:text-lg">{title}</h2>

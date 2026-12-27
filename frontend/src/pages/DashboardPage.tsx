@@ -4,6 +4,8 @@ import { DashboardAssistant } from '../components/DashboardAssistant'
 import { FinanceRecommendations } from '../components/FinanceRecommendations'
 import { useI18n } from '../i18n'
 import { formatMoney, formatPoints, strategyLabels } from '../lib/format'
+import { MODULE_DEFINITIONS, guideStatus, nextPendingGuide } from '../lib/modules'
+import type { ModuleKey, User } from '../lib/types'
 import {
   cardClass,
   panelClass,
@@ -54,9 +56,35 @@ export function DashboardPage() {
     return null
   }
 
-  if (user.needs_onboarding) {
-    return <Navigate to={user.role === 'super_admin' ? '/admin/users' : '/guia'} replace />
+  if (user.role === 'super_admin' && user.needs_onboarding) {
+    return <Navigate to="/admin/users" replace />
   }
+
+  const pendingGuide = nextPendingGuide(user)
+
+  if (pendingGuide) {
+    return <Navigate to={pendingGuide} replace />
+  }
+
+  if (!user.modules?.includes('finance')) {
+    return <ModuleDashboard user={user} />
+  }
+
+  if (user.needs_onboarding) {
+    return <Navigate to="/guia/finanzas" replace />
+  }
+
+  const quickModule: Record<string, ModuleKey | undefined> = {
+    '/finance': 'finance',
+    '/simulator': 'finance',
+    '/schedule': 'calendar',
+    '/rewards': 'calendar',
+    '/advisor': 'finance',
+  }
+  const visibleQuickLinks = quickLinks.filter((item) => {
+    const required = quickModule[item.to]
+    return !required || user.modules.includes(required)
+  })
 
   const firstName = user.name.trim().split(/\s+/)[0] || user.name
   const todayLabel = new Intl.DateTimeFormat(locale, {
@@ -208,7 +236,7 @@ export function DashboardPage() {
       </div>
 
       <section className="grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-5">
-        {quickLinks.map((item) => (
+        {visibleQuickLinks.map((item) => (
           <Link
             key={item.to}
             to={item.to}
@@ -240,6 +268,58 @@ export function DashboardPage() {
             </div>
           ))}
         </dl>
+      </section>
+    </div>
+  )
+}
+
+function ModuleDashboard({ user }: { user: User }) {
+  const { t } = useI18n()
+  const firstName = user.name.trim().split(/\s+/)[0] || user.name
+  const enabled = MODULE_DEFINITIONS.filter((item) => user.modules?.includes(item.key))
+
+  return (
+    <div className="space-y-6">
+      <header>
+        <p className="text-sm font-medium text-brand">{t('Overview')}</p>
+        <h1 className="mt-1 text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
+          {t('Good to see you, {name}.', { name: firstName })}
+        </h1>
+        <p className="mt-2 max-w-2xl text-sm leading-6 text-muted">
+          {t('Your enabled modules are ready. Open a module or complete its guide to configure it.')}
+        </p>
+      </header>
+
+      <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {enabled.map((module) => {
+          const status = guideStatus(user, module.key)
+          const guidePending = status !== 'completed' && status !== 'skipped'
+
+          return (
+            <article key={module.key} className={cardClass}>
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-2xl" aria-hidden="true">{module.icon}</p>
+                  <h2 className="mt-2 text-base font-semibold text-ink">{t(module.labelKey)}</h2>
+                </div>
+                {guidePending ? (
+                  <span className="rounded-full bg-brand-soft px-2.5 py-1 text-[11px] font-semibold text-brand">
+                    {t('Guide pending')}
+                  </span>
+                ) : null}
+              </div>
+              <p className="mt-2 text-sm leading-6 text-muted">{t(module.descriptionKey)}</p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <Link to={module.homePath} className={secondaryButtonClass}>
+                  {t('Open module')}
+                </Link>
+                <Link to={module.guidePath} className={secondaryButtonClass}>
+                  {t('Open guide')}
+                </Link>
+              </div>
+            </article>
+          )
+        })}
       </section>
     </div>
   )

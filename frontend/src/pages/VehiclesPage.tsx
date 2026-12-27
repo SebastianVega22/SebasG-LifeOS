@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { api, getErrorMessage } from '../lib/api'
 import { formatDate, formatDateTime, formatMoney, isoDate } from '../lib/format'
 import {
@@ -18,6 +19,8 @@ import type {
   MaintenanceItem,
   MaintenanceLog,
   MaintenanceRuleStatus,
+  PicoPlacaCity,
+  ReceiptScanItem,
   ReceiptScanResult,
   TelegramIntegrationStatus,
   TelegramLinkToken,
@@ -231,6 +234,11 @@ async function fetchPrediction(vehicleId: number): Promise<VehiclePrediction> {
   return response.data.data
 }
 
+async function fetchPicoPlacaCities(): Promise<PicoPlacaCity[]> {
+  const response = await api.get<{ data: PicoPlacaCity[] }>('/vehicles/pico-placa-cities')
+  return response.data.data
+}
+
 async function fetchTelegramStatus(): Promise<TelegramIntegrationStatus> {
   const response = await api.get<{ data: TelegramIntegrationStatus }>('/integrations/telegram')
   return response.data.data
@@ -276,9 +284,27 @@ async function downloadVehicleFile(url: string, filename: string): Promise<void>
 
 export function VehiclesPage() {
   const queryClient = useQueryClient()
+  const [searchParams, setSearchParams] = useSearchParams()
   const [selectedId, setSelectedId] = useState<number | null>(null)
-  const [tab, setTab] = useState<Tab>('overview')
+  const [tab, setTab] = useState<Tab>(() => {
+    const section = searchParams.get('section')
+    return tabs.some((item) => item.id === section) ? (section as Tab) : 'overview'
+  })
   const [message, setMessage] = useState<{ tone: 'error' | 'success'; text: string } | null>(null)
+
+  useEffect(() => {
+    const section = searchParams.get('section')
+    if (section && tabs.some((item) => item.id === section)) {
+      setTab(section as Tab)
+    }
+  }, [searchParams])
+
+  function selectTab(next: Tab) {
+    setTab(next)
+    const params = new URLSearchParams(searchParams)
+    params.set('section', next)
+    setSearchParams(params, { replace: true })
+  }
 
   const vehiclesQuery = useQuery({ queryKey: ['vehicles'], queryFn: fetchVehicles })
   const settingsQuery = useQuery({ queryKey: ['settings'], queryFn: fetchSettings })
@@ -385,7 +411,7 @@ export function VehiclesPage() {
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setTab(item.id)}
+                onClick={() => selectTab(item.id)}
                 className={
                   tab === item.id
                     ? 'rounded-lg bg-brand-soft px-3 py-2 text-sm font-semibold text-brand'
@@ -505,12 +531,18 @@ function VehicleCreateForm({
   const [tankCapacity, setTankCapacity] = useState('')
   const [volumeUnit, setVolumeUnit] = useState<VolumeUnit>(settings.default_volume_unit)
   const [currentOdometer, setCurrentOdometer] = useState('0')
+  const [picoPlacaCityId, setPicoPlacaCityId] = useState('')
 
   const catalogQuery = useQuery({
     queryKey: ['vehicle-catalog', 'all'],
     queryFn: () => searchCatalog({}),
   })
+  const picoCitiesQuery = useQuery({
+    queryKey: ['pico-placa-cities'],
+    queryFn: fetchPicoPlacaCities,
+  })
   const catalogModels = catalogQuery.data ?? []
+  const picoCities = picoCitiesQuery.data ?? []
   const selectedCatalog = catalogModels.find((item) => String(item.id) === catalogModelId) ?? null
   const effectiveBrand = brandChoice === OTHER_OPTION ? customBrand.trim() : brandChoice
   const brandModels = Array.from(
@@ -555,6 +587,7 @@ function VehicleCreateForm({
     setTankCapacity('')
     setVolumeUnit(settings.default_volume_unit)
     setCurrentOdometer('0')
+    setPicoPlacaCityId('')
   }
 
   function handleCatalogChange(value: string) {
@@ -638,6 +671,7 @@ function VehicleCreateForm({
         tank_capacity: tankCapacity.trim() === '' ? null : tankCapacity,
         volume_unit: volumeUnit,
         current_odometer: currentOdometer.trim() === '' ? '0' : currentOdometer,
+        pico_placa_city_id: picoPlacaCityId === '' ? null : Number(picoPlacaCityId),
       },
       {
         onSuccess: () => resetForm(),
@@ -899,6 +933,26 @@ function VehicleCreateForm({
           </div>
 
           <div>
+            <label className={labelClass} htmlFor="vehicle-pico-city">
+              Ciudad pico y placa
+            </label>
+            <select
+              id="vehicle-pico-city"
+              name="pico_placa_city_id"
+              value={picoPlacaCityId}
+              onChange={(event) => setPicoPlacaCityId(event.target.value)}
+              className={inputClass}
+            >
+              <option value="">Sin configurar</option>
+              {picoCities.map((city) => (
+                <option key={city.id} value={city.id}>
+                  {city.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
             <label className={labelClass} htmlFor="vehicle-odometer">
               Odómetro actual (km)
             </label>
@@ -945,9 +999,33 @@ function OverviewTab({
   onDeleted: () => Promise<void> | void
 }) {
   const [showCorrection, setShowCorrection] = useState(false)
+  const [picoCityId, setPicoCityId] = useState('')
   const overviewQuery = useQuery({
     queryKey: ['vehicles', vehicleId, 'overview'],
     queryFn: () => fetchOverview(vehicleId),
+  })
+  const picoCitiesQuery = useQuery({
+    queryKey: ['pico-placa-cities'],
+    queryFn: fetchPicoPlacaCities,
+  })
+
+  useEffect(() => {
+    const current = overviewQuery.data?.vehicle.pico_placa_city_id
+    setPicoCityId(current !== null && current !== undefined ? String(current) : '')
+  }, [overviewQuery.data?.vehicle.pico_placa_city_id])
+
+  const updatePicoCity = useMutation({
+    mutationFn: async () => {
+      await api.patch(`/vehicles/${vehicleId}`, {
+        pico_placa_city_id: picoCityId === '' ? null : Number(picoCityId),
+      })
+    },
+    onSuccess: async () => {
+      notify('success', 'Ciudad de pico y placa actualizada.')
+      await overviewQuery.refetch()
+      onChanged()
+    },
+    onError: (error) => notify('error', getErrorMessage(error)),
   })
   const notificationsQuery = useQuery({
     queryKey: ['vehicles', vehicleId, 'notifications'],
@@ -1052,7 +1130,8 @@ function OverviewTab({
     return <ErrorNote message={getErrorMessage(overviewQuery.error)} />
   }
 
-  const { vehicle, fuel_metrics: metrics, maintenance_rules: rules, summary } = overviewQuery.data
+  const { vehicle, fuel_metrics: metrics, pico_placa: picoPlaca, maintenance_rules: rules, summary } = overviewQuery.data
+  const picoCities = picoCitiesQuery.data ?? []
   const unit = metrics.efficiency_unit
   const notifications = notificationsQuery.data ?? []
   const prediction = predictionQuery.data
@@ -1101,6 +1180,76 @@ function OverviewTab({
           tone={summary.overdue_count > 0 ? 'danger' : summary.alerts_count > 0 ? 'accent' : 'neutral'}
         />
       </div>
+
+      <Section
+        title="Pico y placa"
+        description="Consulta la restricción vigente para la ciudad configurada. La información es orientativa y puede cambiar por decisión de la autoridad de movilidad."
+      >
+        <div className="grid gap-4 lg:grid-cols-[1fr_auto] lg:items-end">
+          <div>
+            <p className="text-sm font-medium text-ink">
+              {picoPlaca.configured ? `${picoPlaca.city?.name} · Placa ${vehicle.plate}` : 'Sin ciudad configurada'}
+            </p>
+            <p className="mt-1 text-sm leading-6 text-ink-soft">{picoPlaca.message}</p>
+            {picoPlaca.configured ? (
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <Badge tone={picoPlaca.currently_restricted ? 'danger' : picoPlaca.restricted ? 'accent' : 'success'}>
+                  {picoPlaca.currently_restricted
+                    ? 'Restringido ahora'
+                    : picoPlaca.restricted
+                      ? 'Aplica hoy'
+                      : 'Sin restricción hoy'}
+                </Badge>
+                {picoPlaca.hours ? (
+                  <span className="text-xs text-muted">
+                    Horario: {picoPlaca.hours.start}–{picoPlaca.hours.end}
+                  </span>
+                ) : null}
+                {picoPlaca.last_digit !== undefined ? (
+                  <span className="text-xs text-muted">Último dígito: {picoPlaca.last_digit}</span>
+                ) : null}
+                {picoPlaca.next_restriction ? (
+                  <span className="text-xs text-muted">
+                    Próxima: {formatDate(picoPlaca.next_restriction.date)}
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
+            {picoPlaca.disclaimer ? (
+              <p className="mt-2 text-xs text-muted">{picoPlaca.disclaimer}</p>
+            ) : null}
+          </div>
+
+          <div className="flex flex-wrap items-end gap-2">
+            <div>
+              <label className={labelClass} htmlFor="vehicle-pico-city-edit">
+                Ciudad
+              </label>
+              <select
+                id="vehicle-pico-city-edit"
+                value={picoCityId}
+                onChange={(event) => setPicoCityId(event.target.value)}
+                className={inputClass}
+              >
+                <option value="">Sin configurar</option>
+                {picoCities.map((city) => (
+                  <option key={city.id} value={city.id}>
+                    {city.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <button
+              type="button"
+              className={primaryButtonClass}
+              disabled={updatePicoCity.isPending}
+              onClick={() => updatePicoCity.mutate()}
+            >
+              {updatePicoCity.isPending ? 'Guardando…' : 'Guardar ciudad'}
+            </button>
+          </div>
+        </div>
+      </Section>
 
       <Section
         title="Predicción del próximo servicio"
@@ -1484,6 +1633,11 @@ function FuelTab({
       return response.data.data
     },
     onSuccess: (data) => {
+      if (data.document_type === 'maintenance') {
+        notify('error', 'Esta factura parece de mantenimiento. Escanéala en la pestaña Mantenimiento.')
+        return
+      }
+
       const form = formRef.current
       if (form) {
         const setField = (name: string, value: string | null) => {
@@ -1795,6 +1949,7 @@ function MaintenanceTab({
   onChanged: () => void
 }) {
   const [items, setItems] = useState<MaintenanceItem[]>([emptyItem()])
+  const formRef = useRef<HTMLFormElement>(null)
   const logsQuery = useQuery({
     queryKey: ['vehicles', vehicleId, 'maintenance-logs'],
     queryFn: () => fetchMaintenanceLogs(vehicleId),
@@ -1818,6 +1973,62 @@ function MaintenanceTab({
     onSuccess: () => {
       notify('success', 'Mantenimiento eliminado.')
       onChanged()
+    },
+    onError: (error) => notify('error', getErrorMessage(error)),
+  })
+
+  const scanReceipt = useMutation({
+    mutationFn: async (file: File) => {
+      const data = new FormData()
+      data.append('image', file)
+      data.append('vehicle_id', String(vehicleId))
+      data.append('kind', 'maintenance')
+      const response = await api.post<{ data: ReceiptScanResult }>('/vehicles/receipts/scan', data)
+      return response.data.data
+    },
+    onSuccess: (data) => {
+      if (data.document_type === 'fuel') {
+        notify('error', 'Esta factura parece de combustible. Escanéala en la pestaña Tanqueadas.')
+        return
+      }
+
+      const form = formRef.current
+      if (form) {
+        const setField = (name: string, value: string | null | undefined) => {
+          const field = form.elements.namedItem(name)
+          if (field instanceof HTMLInputElement || field instanceof HTMLSelectElement) {
+            field.value = value ?? ''
+          }
+        }
+        setField('date', data.date ?? isoDate(new Date()))
+        setField('odometer', data.odometer)
+        setField('shop_name', data.shop_name)
+        setField('labor_cost', data.labor_cost ?? '0')
+        setField('notes', data.notes ?? '')
+        if (data.category && settings.maintenance_categories.includes(data.category)) {
+          setField('category', data.category)
+        }
+        const typeField = form.elements.namedItem('type')
+        if (typeField instanceof HTMLSelectElement && settings.maintenance_types.includes('corrective')) {
+          typeField.value = 'corrective'
+        }
+      }
+
+      if (data.items.length > 0) {
+        setItems(
+          data.items.map((item: ReceiptScanItem) => ({
+            part_name: item.part_name,
+            brand: item.brand ?? '',
+            part_number: item.part_number ?? '',
+            quantity: item.quantity || '1',
+            unit_cost: item.unit_cost || '0',
+            warranty_months: null,
+            warranty_km: null,
+          })),
+        )
+      }
+
+      notify('success', 'Factura de mantenimiento leída con IA. Revisa los datos y guarda el registro.')
     },
     onError: (error) => notify('error', getErrorMessage(error)),
   })
@@ -1912,7 +2123,38 @@ function MaintenanceTab({
         title="Registrar mantenimiento"
         description="Preventivo o correctivo, con mano de obra y desglose de repuestos. Al guardar se actualiza la regla de su categoría si existe."
       >
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <div className="mb-4 rounded-lg border border-dashed border-line bg-paper p-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="text-sm font-semibold text-ink">Escanear factura u orden de taller con IA</p>
+              <p className={helperClass}>
+                Sube una foto de la factura (JPG, PNG o WEBP). La IA extrae taller, fecha, ítems,
+                mano de obra y costos, y rellena el formulario para que lo revises antes de guardar.
+              </p>
+            </div>
+            {scanReceipt.isPending ? <Badge tone="brand">Leyendo factura…</Badge> : null}
+          </div>
+          <div className="mt-3">
+            <label className={labelClass} htmlFor="maintenance-receipt-scan">
+              Foto de la factura u orden de trabajo
+            </label>
+            <input
+              id="maintenance-receipt-scan"
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              disabled={scanReceipt.isPending}
+              className={inputClass}
+              onChange={(event) => {
+                const file = event.target.files?.[0]
+                if (file) {
+                  scanReceipt.mutate(file)
+                }
+                event.target.value = ''
+              }}
+            />
+          </div>
+        </div>
+        <form ref={formRef} onSubmit={handleSubmit} className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div>
               <label className={labelClass} htmlFor="maintenance-date">

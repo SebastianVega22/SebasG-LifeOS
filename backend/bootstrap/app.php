@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsureModule;
 use App\Http\Middleware\EnsureSuperAdmin;
 use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Foundation\Application;
@@ -26,6 +27,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->trustProxies(at: $trustedProxies !== [] ? $trustedProxies : '127.0.0.1');
         $middleware->alias([
             'super_admin' => EnsureSuperAdmin::class,
+            'module' => EnsureModule::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

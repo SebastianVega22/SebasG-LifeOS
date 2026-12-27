@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Exceptions\AiNotConfiguredException;
 use App\Models\FuelLog;
+use App\Models\MaintenanceLog;
 use App\Models\User;
 use App\Models\Vehicle;
 use App\Support\CacheKeys;
@@ -29,6 +30,7 @@ final class TelegramWebhookService
         private readonly TelegramLinkService $links,
         private readonly VehicleReceiptExtractorService $extractor,
         private readonly FuelLogService $fuelLogs,
+        private readonly MaintenanceLogService $maintenanceLogs,
     ) {}
 
     /**
@@ -81,6 +83,7 @@ final class TelegramWebhookService
         $document = $message['document'] ?? null;
 
         if (is_array($photo) && $photo !== []) {
+            Cache::forget($this->awaitingKey($chatId));
             $largest = $photo[array_key_last($photo)];
             $fileId = (string) ($largest['file_id'] ?? '');
 
@@ -92,6 +95,7 @@ final class TelegramWebhookService
         }
 
         if (is_array($document) && str_starts_with((string) ($document['mime_type'] ?? ''), 'image/')) {
+            Cache::forget($this->awaitingKey($chatId));
             $fileId = (string) ($document['file_id'] ?? '');
 
             if ($fileId !== '') {
@@ -111,6 +115,34 @@ final class TelegramWebhookService
             $this->telegram->sendMessage(
                 $chatId,
                 'Envíame el texto de tu tanqueada o una foto de la factura. Ejemplo: «Tanqueé 10 galones a 16.500, odómetro 24.300, estación Terpel».',
+            );
+
+            return;
+        }
+
+        $awaiting = Cache::get($this->awaitingKey($chatId));
+
+        if (is_array($awaiting) && (int) ($awaiting['user_id'] ?? 0) === $user->id) {
+            if (preg_match('/(\d[\d.,]*)/', $text, $matches) === 1) {
+                $digits = preg_replace('/[^\d]/', '', $matches[1]) ?? '';
+
+                if ($digits !== '' && (int) $digits > 0) {
+                    Cache::forget($this->awaitingKey($chatId));
+                    $extracted = is_array($awaiting['extracted'] ?? null) ? $awaiting['extracted'] : [];
+                    $extracted['odometer'] = Money::normalize($digits);
+                    $contextVehicle = $user->vehicles()->orderBy('id')->first();
+
+                    if ($contextVehicle !== null) {
+                        $this->queueMaintenanceConfirmation($user, $chatId, $contextVehicle, $extracted);
+                    }
+
+                    return;
+                }
+            }
+
+            $this->telegram->sendMessage(
+                $chatId,
+                '🛣️ Envíame solo el odómetro actual en kilómetros (ejemplo: 85300). Si quieres cancelar, escribe /cancelar.',
             );
 
             return;
@@ -139,6 +171,13 @@ final class TelegramWebhookService
 
         if (in_array($command, ['/help', '/ayuda'], true)) {
             $this->sendHelp($chatId, $this->userForChat($chatId));
+
+            return;
+        }
+
+        if (in_array($command, ['/cancel', '/cancelar'], true)) {
+            Cache::forget($this->awaitingKey($chatId));
+            $this->telegram->sendMessage($chatId, '❌ Cancelé el registro pendiente.');
 
             return;
         }
@@ -185,7 +224,7 @@ final class TelegramWebhookService
             $chatId,
             "✅ ¡Hola, {$user->name}! Vinculé este chat con tu cuenta de VeyraLife.\n\n"
             ."VeyraLife Auto tiene {$vehicles} vehículo(s) registrado(s).\n"
-            .'Escríbeme una tanqueada o envíame la foto de la factura y yo preparo el registro para que lo confirmes.',
+            .'Escríbeme una tanqueada o envíame la foto de una factura de combustible o de taller y yo preparo el registro para que lo confirmes.',
         );
     }
 
@@ -206,7 +245,7 @@ final class TelegramWebhookService
             $chatId,
             "🚗 VeyraLife Auto te escucha.\n\n"
             ."• Texto: «Tanqueé 10 galones a 16.500, odómetro 24.300, Terpel»\n"
-            ."• Foto: envíame la factura y extraigo los datos con IA.\n"
+            ."• Foto: envíame una factura de combustible o de taller y extraigo los datos con IA.\n"
             ."• Confirmación: te muestro el resumen con botones Guardar / Corregir / Cancelar.\n"
             .'• /desvincular: desconecta este chat de tu cuenta.',
         );
@@ -259,7 +298,138 @@ final class TelegramWebhookService
             return;
         }
 
+        if (($extracted['document_type'] ?? 'fuel') === 'maintenance') {
+            $this->queueMaintenanceConfirmation($user, $chatId, $contextVehicle, $extracted);
+
+            return;
+        }
+
+        if (($extracted['document_type'] ?? 'fuel') === 'unknown') {
+            $this->telegram->sendMessage(
+                $chatId,
+                '🤔 No reconocí esta imagen como una factura de combustible o de taller. Intenta con una foto más nítida o envíame el texto de la tanqueada.',
+            );
+
+            return;
+        }
+
         $this->queueFuelConfirmation($user, $chatId, $contextVehicle, $extracted);
+    }
+
+    /**
+     * @param  array<string, mixed>  $extracted
+     */
+    private function queueMaintenanceConfirmation(User $user, string $chatId, Vehicle $contextVehicle, array $extracted): void
+    {
+        $vehicle = $this->resolveVehicle($user, $extracted['plate'] ?? null) ?? $contextVehicle;
+        $date = $extracted['date'] ?? Carbon::today()->toDateString();
+        $odometer = $extracted['odometer'] ?? null;
+
+        if ($odometer === null) {
+            Cache::put($this->awaitingKey($chatId), [
+                'user_id' => $user->id,
+                'vehicle_id' => $vehicle->id,
+                'chat_id' => $chatId,
+                'extracted' => $extracted,
+            ], now()->addMinutes(self::PENDING_TTL_MINUTES));
+
+            $this->telegram->sendMessage(
+                $chatId,
+                "🛠️ Leí tu factura de mantenimiento, pero no muestra el odómetro.\n"
+                .'¿Cuál es el odómetro actual del vehículo en km? Respóndeme solo con el número (ejemplo: 85300).',
+            );
+
+            return;
+        }
+
+        $categories = $user->settingsWithDefaults()['vehicle']['maintenance_categories'] ?? ['oil_filters', 'brakes', 'suspension', 'timing_belt', 'tires', 'electrical', 'bodywork', 'other'];
+        $category = (string) ($extracted['category'] ?? 'other');
+
+        if (! in_array($category, $categories, true)) {
+            $category = in_array('other', $categories, true) ? 'other' : (string) $categories[0];
+        }
+
+        $items = [];
+
+        foreach (is_array($extracted['items'] ?? null) ? $extracted['items'] : [] as $item) {
+            if (! is_array($item) || trim((string) ($item['part_name'] ?? '')) === '') {
+                continue;
+            }
+
+            $items[] = [
+                'part_name' => (string) $item['part_name'],
+                'brand' => $item['brand'] ?? null,
+                'part_number' => $item['part_number'] ?? null,
+                'quantity' => (string) ($item['quantity'] ?? '1'),
+                'unit_cost' => (string) ($item['unit_cost'] ?? '0'),
+            ];
+        }
+
+        $payload = [
+            'date' => $date,
+            'odometer' => Money::normalize($odometer),
+            'type' => 'corrective',
+            'category' => $category,
+            'shop_name' => $extracted['shop_name'] ?? null,
+            'labor_cost' => $extracted['labor_cost'] ?? '0.00',
+            'parts_cost' => $extracted['parts_cost'] ?? '0.00',
+            'notes' => $extracted['notes'] ?? null,
+            'items' => $items,
+            'manual_odometer_correction' => false,
+        ];
+
+        $pendingId = Str::random(24);
+        $key = $this->pendingKey($pendingId, 'maint');
+
+        Cache::put($key, [
+            'user_id' => $user->id,
+            'vehicle_id' => $vehicle->id,
+            'chat_id' => $chatId,
+            'payload' => $payload,
+        ], now()->addMinutes(self::PENDING_TTL_MINUTES));
+
+        $currency = (string) ($user->settingsWithDefaults()['currency'] ?? 'COP');
+        $total = bcadd(Money::normalize($payload['labor_cost']), Money::normalize($payload['parts_cost']), 2);
+        $lines = [
+            '🛠️ Revisa tu mantenimiento antes de guardar:',
+            '',
+            "🚗 {$vehicle->brand} {$vehicle->model} · {$vehicle->plate}",
+            "📅 Fecha: {$payload['date']}",
+            '🛣️ Odómetro: '.number_format((float) $payload['odometer'], 0, ',', '.').' km',
+            '🔧 Categoría: '.$this->maintenanceCategoryLabel($category),
+        ];
+
+        if ($payload['shop_name'] !== null) {
+            $lines[] = "🏪 Taller: {$payload['shop_name']}";
+        }
+
+        if ($items !== []) {
+            $lines[] = '';
+            $lines[] = '🧰 Ítems detectados:';
+            foreach ($items as $item) {
+                $lines[] = '• '.$item['part_name'].' × '.rtrim(rtrim((string) $item['quantity'], '0'), '.')
+                    .' — '.$currency.' '.number_format((float) $item['unit_cost'], 0, ',', '.');
+            }
+        }
+
+        $lines[] = '';
+        $lines[] = '💵 Mano de obra: '.$currency.' '.number_format((float) $payload['labor_cost'], 0, ',', '.');
+        $lines[] = '🧾 Repuestos: '.$currency.' '.number_format((float) $payload['parts_cost'], 0, ',', '.');
+        $lines[] = '💰 Total: '.$currency.' '.number_format((float) ($extracted['total_cost'] ?? $total), 0, ',', '.');
+        $lines[] = '';
+        $lines[] = '¿Lo guardo así?';
+
+        $this->telegram->sendMessage($chatId, implode("\n", $lines), [
+            'inline_keyboard' => [
+                [
+                    ['text' => '✅ Guardar', 'callback_data' => "maint:save:{$pendingId}"],
+                    ['text' => '✏️ Corregir', 'callback_data' => "maint:edit:{$pendingId}"],
+                ],
+                [
+                    ['text' => '❌ Cancelar', 'callback_data' => "maint:cancel:{$pendingId}"],
+                ],
+            ],
+        ]);
     }
 
     /**
@@ -306,7 +476,7 @@ final class TelegramWebhookService
         }
 
         $pendingId = Str::random(24);
-        $key = $this->pendingKey($pendingId);
+        $key = $this->pendingKey($pendingId, 'fuel');
 
         Cache::put($key, [
             'user_id' => $user->id,
@@ -365,7 +535,7 @@ final class TelegramWebhookService
         $chatId = (string) data_get($callback, 'message.chat.id', '');
         $messageId = (int) data_get($callback, 'message.message_id', 0);
 
-        if (! preg_match('/^fuel:(save|edit|cancel):([A-Za-z0-9]+)$/', $data, $matches)) {
+        if (! preg_match('/^(fuel|maint):(save|edit|cancel):([A-Za-z0-9]+)$/', $data, $matches)) {
             if ($callbackId !== '') {
                 $this->telegram->answerCallbackQuery($callbackId, 'Acción no reconocida.');
             }
@@ -373,14 +543,15 @@ final class TelegramWebhookService
             return;
         }
 
-        $action = $matches[1];
-        $pendingId = $matches[2];
-        $key = $this->pendingKey($pendingId);
+        $type = $matches[1];
+        $action = $matches[2];
+        $pendingId = $matches[3];
+        $key = $this->pendingKey($pendingId, $type);
         $pending = Cache::get($key);
 
         if (! is_array($pending) || (string) ($pending['chat_id'] ?? '') !== $chatId) {
             if ($callbackId !== '') {
-                $this->telegram->answerCallbackQuery($callbackId, 'Esta confirmación ya expiró. Envía la tanqueada de nuevo.', true);
+                $this->telegram->answerCallbackQuery($callbackId, 'Esta confirmación ya expiró. Envía el registro de nuevo.', true);
             }
 
             return;
@@ -396,7 +567,9 @@ final class TelegramWebhookService
 
             $this->telegram->sendMessage(
                 $chatId,
-                '✏️ Envíame de nuevo la tanqueada corregida (texto o foto) y preparo otro resumen.',
+                $type === 'maint'
+                    ? '✏️ Envíame de nuevo la factura de mantenimiento corregida y preparo otro resumen.'
+                    : '✏️ Envíame de nuevo la tanqueada corregida (texto o foto) y preparo otro resumen.',
             );
 
             return;
@@ -410,7 +583,10 @@ final class TelegramWebhookService
                 $this->telegram->answerCallbackQuery($callbackId);
             }
 
-            $this->telegram->sendMessage($chatId, '❌ Cancelé la tanqueada. No guardé nada.');
+            $this->telegram->sendMessage(
+                $chatId,
+                $type === 'maint' ? '❌ Cancelé el mantenimiento. No guardé nada.' : '❌ Cancelé la tanqueada. No guardé nada.',
+            );
 
             return;
         }
@@ -430,6 +606,13 @@ final class TelegramWebhookService
         }
 
         $payload = is_array($pending['payload'] ?? null) ? $pending['payload'] : [];
+
+        if ($type === 'maint') {
+            $this->saveMaintenancePending($user, $vehicle, $chatId, $messageId, $callbackId, $key, $payload);
+
+            return;
+        }
+
         $payload['source'] = 'telegram';
 
         try {
@@ -482,6 +665,80 @@ final class TelegramWebhookService
         );
     }
 
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function saveMaintenancePending(
+        User $user,
+        Vehicle $vehicle,
+        string $chatId,
+        int $messageId,
+        string $callbackId,
+        string $key,
+        array $payload,
+    ): void {
+        try {
+            /** @var MaintenanceLog $log */
+            $log = $this->maintenanceLogs->store($vehicle, $payload);
+        } catch (ValidationException $exception) {
+            Cache::forget($key);
+            $this->clearKeyboard($chatId, $messageId);
+            $message = (string) collect($exception->errors())->flatten()->first();
+
+            if ($callbackId !== '') {
+                $this->telegram->answerCallbackQuery($callbackId, $message, true);
+            }
+
+            $this->telegram->sendMessage(
+                $chatId,
+                "⚠️ No guardé el mantenimiento: {$message}\nEnvíame la factura corregida o registra el odómetro actualizado.",
+            );
+
+            return;
+        } catch (\Throwable $exception) {
+            Log::error('Telegram maintenance log save failed', ['error' => $exception->getMessage()]);
+
+            if ($callbackId !== '') {
+                $this->telegram->answerCallbackQuery($callbackId, 'No pude guardar el mantenimiento. Intenta de nuevo.', true);
+            }
+
+            return;
+        }
+
+        Cache::forget($key);
+        CacheKeys::forgetVehicle($user->id, $vehicle->id);
+        $this->clearKeyboard($chatId, $messageId);
+
+        if ($callbackId !== '') {
+            $this->telegram->answerCallbackQuery($callbackId, 'Mantenimiento guardado.');
+        }
+
+        $vehicle->refresh();
+        $currency = (string) ($user->settingsWithDefaults()['currency'] ?? 'COP');
+        $date = $log->date?->format('d/m/Y') ?? (string) $payload['date'];
+
+        $this->telegram->sendMessage(
+            $chatId,
+            "✅ Mantenimiento guardado para {$vehicle->brand} {$vehicle->model} ({$vehicle->plate}).\n"
+            ."📅 {$date} · 🛣️ ".Money::normalize($vehicle->current_odometer).' km actuales'
+            .' · 💵 '.$currency.' '.number_format((float) $log->total_cost, 0, ',', '.'),
+        );
+    }
+
+    private function maintenanceCategoryLabel(string $category): string
+    {
+        return match ($category) {
+            'oil_filters' => 'Aceite y filtros',
+            'brakes' => 'Frenos',
+            'suspension' => 'Suspensión',
+            'timing_belt' => 'Correas / distribución',
+            'tires' => 'Llantas',
+            'electrical' => 'Electricidad',
+            'bodywork' => 'Carrocería',
+            default => 'Otros',
+        };
+    }
+
     private function clearKeyboard(string $chatId, int $messageId): void
     {
         if ($messageId <= 0) {
@@ -531,8 +788,13 @@ final class TelegramWebhookService
         $this->telegram->sendMessage($chatId, '⚠️ '.$message);
     }
 
-    private function pendingKey(string $pendingId): string
+    private function pendingKey(string $pendingId, string $type = 'fuel'): string
     {
-        return 'telegram:fuel:pending:'.$pendingId;
+        return 'telegram:'.$type.':pending:'.$pendingId;
+    }
+
+    private function awaitingKey(string $chatId): string
+    {
+        return 'telegram:maintenance:awaiting:'.$chatId;
     }
 }

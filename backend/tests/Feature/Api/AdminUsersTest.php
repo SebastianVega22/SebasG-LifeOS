@@ -188,6 +188,7 @@ class AdminUsersTest extends TestCase
             'password' => 'secret-password',
             'password_confirmation' => 'secret-password',
             'accept_terms' => true,
+            'modules' => ['finance', 'auto', 'calendar'],
             'role' => 'super_admin',
         ])->assertCreated()
             ->assertJsonPath('data.role', 'user');

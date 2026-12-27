@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V1\AiController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\FinanceController;
 use App\Http\Controllers\Api\V1\FuelLogController;
+use App\Http\Controllers\Api\V1\GuideController;
 use App\Http\Controllers\Api\V1\InvestmentController;
 use App\Http\Controllers\Api\V1\MaintenanceLogController;
 use App\Http\Controllers\Api\V1\MaintenanceRuleController;
@@ -45,7 +46,11 @@ Route::prefix('v1')->group(function (): void {
         Route::get('/settings', [SettingsController::class, 'show']);
         Route::patch('/settings', [SettingsController::class, 'update']);
 
-        Route::prefix('finance')->group(function (): void {
+        Route::get('/guides', [GuideController::class, 'index']);
+        Route::post('/guides/{module}/complete', [GuideController::class, 'complete']);
+        Route::post('/guides/{module}/skip', [GuideController::class, 'skip']);
+
+        Route::prefix('finance')->middleware('module:finance')->group(function (): void {
             Route::get('/dashboard', [FinanceController::class, 'dashboard']);
             Route::get('/recommendations', [FinanceController::class, 'recommendations']);
 
@@ -76,7 +81,12 @@ Route::prefix('v1')->group(function (): void {
             Route::post('/installment-plans/{planId}/pay', [MonthlyPaymentController::class, 'payInstallment']);
         });
 
-        Route::prefix('ai')->middleware('throttle:ai')->group(function (): void {
+        Route::prefix('ai/guides')->middleware('throttle:ai')->group(function (): void {
+            Route::post('/auto', [AiController::class, 'autoGuide'])->middleware('module:auto');
+            Route::post('/calendar', [AiController::class, 'calendarGuide'])->middleware('module:calendar');
+        });
+
+        Route::prefix('ai')->middleware(['throttle:ai', 'module:finance'])->group(function (): void {
             Route::post('/onboarding/chat', [AiController::class, 'chat']);
             Route::post('/onboarding/analyze', [AiController::class, 'analyze']);
             Route::post('/onboarding/commit', [AiController::class, 'commit']);
@@ -87,7 +97,7 @@ Route::prefix('v1')->group(function (): void {
             Route::get('/history', [AiController::class, 'history']);
         });
 
-        Route::prefix('schedule')->group(function (): void {
+        Route::prefix('schedule')->middleware('module:calendar')->group(function (): void {
             Route::get('/week-template', [ScheduleController::class, 'weekTemplate']);
             Route::post('/week-template', [ScheduleController::class, 'updateWeekTemplate']);
             Route::get('/daily/{date}', [ScheduleController::class, 'daily']);
@@ -96,7 +106,7 @@ Route::prefix('v1')->group(function (): void {
             Route::post('/pillars', [ScheduleController::class, 'storePillar']);
         });
 
-        Route::prefix('rewards')->group(function (): void {
+        Route::prefix('rewards')->middleware('module:calendar')->group(function (): void {
             Route::get('/catalog', [RewardsController::class, 'catalog']);
             Route::post('/redeem/{rewardId}', [RewardsController::class, 'redeem']);
         });
@@ -113,15 +123,16 @@ Route::prefix('v1')->group(function (): void {
                 Route::delete('/users/{user}', [AdminUserController::class, 'destroy']);
             });
 
-        Route::prefix('integrations')->group(function (): void {
+        Route::prefix('integrations')->middleware('module:auto')->group(function (): void {
             Route::get('/telegram', [VehicleIntegrationController::class, 'telegramStatus']);
             Route::post('/telegram/link', [VehicleIntegrationController::class, 'telegramLink']);
             Route::delete('/telegram/link', [VehicleIntegrationController::class, 'telegramUnlink']);
         });
 
-        Route::prefix('vehicles')->group(function (): void {
+        Route::prefix('vehicles')->middleware('module:auto')->group(function (): void {
             Route::get('/', [VehicleController::class, 'index']);
             Route::post('/', [VehicleController::class, 'store']);
+            Route::get('/pico-placa-cities', [VehicleIntegrationController::class, 'picoPlacaCities']);
             Route::post('/receipts/scan', [VehicleIntegrationController::class, 'scanReceipt'])
                 ->middleware('throttle:ai');
             Route::get('/{vehicleId}', [VehicleController::class, 'show']);
@@ -132,6 +143,7 @@ Route::prefix('v1')->group(function (): void {
             Route::get('/{vehicleId}/prediction', [VehicleIntelligenceController::class, 'prediction']);
             Route::get('/{vehicleId}/checklist', [VehicleIntelligenceController::class, 'checklist']);
             Route::get('/{vehicleId}/history-pdf', [VehicleIntelligenceController::class, 'historyPdf']);
+            Route::get('/{vehicleId}/pico-y-placa', [VehicleIntegrationController::class, 'picoPlacaStatus']);
             Route::post('/{vehicleId}/history-pdf/email', [VehicleIntegrationController::class, 'emailHistoryPdf'])
                 ->middleware('throttle:ai');
 
@@ -168,7 +180,7 @@ Route::prefix('v1')->group(function (): void {
             Route::delete('/{vehicleId}/tire-logs/{tireLogId}', [TireLogController::class, 'destroy']);
         });
 
-        Route::prefix('vehicle-catalog')->group(function (): void {
+        Route::prefix('vehicle-catalog')->middleware('module:auto')->group(function (): void {
             Route::get('/', [VehicleCatalogController::class, 'index']);
             Route::get('/{catalogModelId}', [VehicleCatalogController::class, 'show']);
         });

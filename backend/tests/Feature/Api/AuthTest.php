@@ -23,6 +23,7 @@ class AuthTest extends TestCase
             'password' => 'secret-password',
             'password_confirmation' => 'secret-password',
             'accept_terms' => true,
+            'modules' => ['finance', 'auto', 'calendar'],
         ]);
 
         $response->assertCreated()
@@ -45,6 +46,7 @@ class AuthTest extends TestCase
             'password' => 'secret-password',
             'password_confirmation' => 'secret-password',
             'accept_terms' => true,
+            'modules' => ['finance', 'auto', 'calendar'],
         ])->assertUnprocessable()->assertJsonValidationErrors(['email']);
     }
 
@@ -56,6 +58,7 @@ class AuthTest extends TestCase
             'password' => 'secret-password',
             'password_confirmation' => 'different-password',
             'accept_terms' => true,
+            'modules' => ['finance', 'auto', 'calendar'],
         ])->assertUnprocessable()->assertJsonValidationErrors(['password']);
     }
 

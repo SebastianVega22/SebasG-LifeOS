@@ -5,7 +5,9 @@ import { useAuth } from '../auth/AuthProvider'
 import { translate, useI18n } from '../i18n'
 import { Badge, ErrorNote } from '../components/ui'
 import { LanguageSwitcher, ThemeToggle } from '../components/Preferences'
+import { VoiceDictation } from '../components/VoiceDictation'
 import { api, getErrorMessage } from '../lib/api'
+import { nextPendingGuide } from '../lib/modules'
 import {
   creditorLabels,
   formatMoney,
@@ -770,7 +772,7 @@ function validateStep(step: number, draft: GuideDraft): string | null {
 }
 
 export function GuidePage() {
-  const { user, logout } = useAuth()
+  const { user, logout, completeGuide } = useAuth()
   const { t } = useI18n()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -834,8 +836,9 @@ export function GuidePage() {
       queryClient.invalidateQueries({ queryKey: ['rewards'] })
       queryClient.invalidateQueries({ queryKey: ['schedule'] })
       queryClient.invalidateQueries({ queryKey: ['ai'] })
+      const updated = await completeGuide('finance').catch(() => null)
       await queryClient.refetchQueries({ queryKey: ['me'] })
-      navigate('/about', { replace: true })
+      navigate(updated ? (nextPendingGuide(updated) ?? '/about') : '/about', { replace: true })
     },
     onError: (requestError) => setError(getErrorMessage(requestError)),
   })
@@ -3202,6 +3205,9 @@ function AiAssistBox({
         >
           {extract.isPending ? t('Organizing…') : t('Organize with AI')}
         </button>
+        <VoiceDictation
+          onTranscript={(transcript) => setText((current) => `${current}${current ? ' ' : ''}${transcript}`)}
+        />
         <span className="text-xs text-muted">
           {t('Enter to send · Shift+Enter for a new line.')}
         </span>

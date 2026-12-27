@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, type FormEvent } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { api, getErrorMessage } from '../lib/api'
 import { useI18n } from '../i18n'
 import {
@@ -48,6 +49,7 @@ interface DraftBlock {
 export function SchedulePage() {
   const { t } = useI18n()
   const queryClient = useQueryClient()
+  const [searchParams] = useSearchParams()
   const [date, setDate] = useState(() => isoDate(new Date()))
   const [draft, setDraft] = useState<DraftBlock[] | null>(null)
   const [message, setMessage] = useState<{ tone: 'error' | 'success'; text: string } | null>(null)
@@ -56,6 +58,15 @@ export function SchedulePage() {
   const weekQuery = useQuery({ queryKey: ['schedule', 'week-template'], queryFn: fetchWeekTemplate })
   const pillarsQuery = useQuery({ queryKey: ['schedule', 'pillars'], queryFn: fetchPillars })
   const dayQuery = useQuery({ queryKey: ['schedule', 'daily', date], queryFn: () => fetchDay(date) })
+
+  useEffect(() => {
+    const section = searchParams.get('section')
+    if (!section) return
+    const timer = window.setTimeout(() => {
+      document.getElementById(section)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }, 120)
+    return () => window.clearTimeout(timer)
+  }, [searchParams])
 
   useEffect(() => {
     if (weekQuery.data && draft === null) {
@@ -167,6 +178,7 @@ export function SchedulePage() {
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
         <Section
+          id="today"
           title={t('Today')}
           description={formatDate(date)}
           action={
@@ -326,6 +338,7 @@ export function SchedulePage() {
         </Section>
 
         <Section
+          id="week-template"
           title={t('Week template')}
           description={t('Blocks are copied into daily tasks when a day starts.')}
           action={
@@ -352,6 +365,7 @@ export function SchedulePage() {
       <div className="grid gap-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
         <div>{pillarForm}</div>
         <Section
+          id="pillars"
           title={t('Pillars')}
           description={t('Life areas that group your tasks and color the calendar.')}
         >

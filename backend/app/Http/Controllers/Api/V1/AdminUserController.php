@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
 use App\Models\User;
 use App\Services\AccountDeletionService;
+use App\Services\UserGuideService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -19,6 +20,7 @@ class AdminUserController extends Controller
 {
     public function __construct(
         private readonly AccountDeletionService $deletions,
+        private readonly UserGuideService $guides,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -74,7 +76,13 @@ class AdminUserController extends Controller
             'password' => ['required', 'string', 'min:8'],
             'role' => ['sometimes', Rule::in(UserRole::values())],
             'is_active' => ['sometimes', 'boolean'],
+            'modules' => ['sometimes', 'array', 'min:1'],
+            'modules.*' => ['string', 'distinct', Rule::in($this->guides->allowedModules())],
         ]);
+
+        $modules = isset($data['modules'])
+            ? $this->guides->normalize($data['modules'])
+            : $this->guides->allowedModules();
 
         $user = User::create([
             'name' => $data['name'],
@@ -82,7 +90,9 @@ class AdminUserController extends Controller
             'password' => $data['password'],
             'role' => $data['role'] ?? UserRole::User->value,
             'is_active' => $data['is_active'] ?? true,
+            'enabled_modules' => $modules,
         ]);
+        $this->guides->initialize($user, $modules);
 
         return UserResource::make($user)
             ->response()
@@ -109,11 +119,24 @@ class AdminUserController extends Controller
             ],
             'role' => ['sometimes', Rule::in(UserRole::values())],
             'is_active' => ['sometimes', 'boolean'],
+            'modules' => ['sometimes', 'array', 'min:1'],
+            'modules.*' => ['string', 'distinct', Rule::in($this->guides->allowedModules())],
         ]);
 
         $this->guardLastSuperAdmin($user, $data);
 
+        $previousModules = $user->enabledModules();
+
+        if (array_key_exists('modules', $data)) {
+            $data['enabled_modules'] = $this->guides->normalize($data['modules']);
+            unset($data['modules']);
+        }
+
         $user->update($data);
+
+        if (array_key_exists('enabled_modules', $data)) {
+            $this->guides->syncForModules($user, $previousModules, $data['enabled_modules']);
+        }
 
         return UserResource::make($user->fresh());
     }
@@ -222,6 +245,8 @@ class AdminUserController extends Controller
             'accounts_count' => (int) ($user->financial_accounts_count ?? 0),
             'debts_count' => (int) ($user->debts_count ?? 0),
             'tasks_count' => (int) ($user->daily_tasks_count ?? 0),
+            'modules' => $user->enabledModules(),
+            'guides' => $user->guides()->pluck('status', 'module')->all(),
             'created_at' => $user->created_at?->toISOString(),
         ];
     }

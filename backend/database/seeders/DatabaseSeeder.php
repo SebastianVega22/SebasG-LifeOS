@@ -18,5 +18,6 @@ class DatabaseSeeder extends Seeder
 
         $this->call(PersonalDataSeeder::class);
         $this->call(VehicleCatalogSeeder::class);
+        $this->call(PicoPlacaCitySeeder::class);
     }
 }

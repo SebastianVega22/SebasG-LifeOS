@@ -3,10 +3,12 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\PicoPlacaCity;
 use App\Models\Vehicle;
 use App\Models\VehicleCatalogModel;
 use App\Services\FuelConsumptionService;
 use App\Services\MaintenanceScheduleService;
+use App\Services\PicoPlacaService;
 use App\Services\VehicleCatalogService;
 use App\Support\CacheKeys;
 use App\Support\Money;
@@ -25,6 +27,7 @@ class VehicleController extends Controller
         private readonly FuelConsumptionService $consumption,
         private readonly MaintenanceScheduleService $schedule,
         private readonly VehicleCatalogService $catalog,
+        private readonly PicoPlacaService $picoPlaca,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -59,6 +62,10 @@ class VehicleController extends Controller
             throw ValidationException::withMessages(['plate' => 'This plate is already registered.']);
         }
 
+        $picoCity = isset($data['pico_placa_city_id'])
+            ? PicoPlacaCity::query()->where('is_active', true)->find($data['pico_placa_city_id'])
+            : null;
+
         $vehicle = $user->vehicles()->create([
             'catalog_model_id' => $catalogModel?->id,
             'brand' => $catalogModel?->brand ?? Str::title(trim((string) $data['brand'])),
@@ -73,7 +80,8 @@ class VehicleController extends Controller
             'tank_capacity' => isset($data['tank_capacity']) ? Money::normalize($data['tank_capacity']) : null,
             'volume_unit' => $data['volume_unit'] ?? ($settings['default_volume_unit'] ?? 'gal'),
             'current_odometer' => Money::normalize($data['current_odometer'] ?? 0),
-            'city_pico_placa' => $data['city_pico_placa'] ?? null,
+            'city_pico_placa' => $picoCity?->name ?? ($data['city_pico_placa'] ?? null),
+            'pico_placa_city_id' => $picoCity?->id,
         ]);
 
         if ($catalogModel !== null) {
@@ -160,6 +168,14 @@ class VehicleController extends Controller
             $attributes['engine_number'] = $this->normalizeUpper($data['engine_number']);
         }
 
+        if (array_key_exists('pico_placa_city_id', $data)) {
+            $picoCity = $data['pico_placa_city_id'] !== null
+                ? PicoPlacaCity::query()->where('is_active', true)->find($data['pico_placa_city_id'])
+                : null;
+            $attributes['pico_placa_city_id'] = $picoCity?->id;
+            $attributes['city_pico_placa'] = $picoCity?->name;
+        }
+
         if (array_key_exists('plate', $data)) {
             $plate = $this->normalizePlate($data['plate']);
 
@@ -235,6 +251,7 @@ class VehicleController extends Controller
         return [
             'vehicle' => VehiclePayload::vehicle($vehicle),
             'fuel_metrics' => $this->consumption->metrics($vehicle),
+            'pico_placa' => $this->picoPlaca->status($vehicle),
             'maintenance_rules' => $rules,
             'summary' => [
                 'fuel_logs_count' => $vehicle->fuelLogs->count(),
@@ -272,6 +289,12 @@ class VehicleController extends Controller
             'current_odometer' => ['sometimes', 'numeric', 'min:0', 'max:9999999999'],
             'manual_odometer_correction' => ['sometimes', 'boolean'],
             'city_pico_placa' => ['sometimes', 'nullable', 'string', 'max:80'],
+            'pico_placa_city_id' => [
+                'sometimes',
+                'nullable',
+                'integer',
+                Rule::exists('pico_placa_cities', 'id')->where('is_active', true),
+            ],
         ];
     }
 

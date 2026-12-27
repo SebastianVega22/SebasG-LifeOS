@@ -27,6 +27,30 @@ const financeLinks: GuideLink[] = [
   { label: 'Investments', to: '/finance/investments' },
 ]
 
+const vehicleLinks: GuideLink[] = [
+  { label: 'Overview', to: '/vehicles?section=overview' },
+  { label: 'Fuel logs', to: '/vehicles?section=fuel' },
+  { label: 'Maintenance', to: '/vehicles?section=maintenance' },
+  { label: 'Plan & traffic light', to: '/vehicles?section=rules' },
+  { label: 'Legal vault', to: '/vehicles?section=documents' },
+  { label: 'Tires', to: '/vehicles?section=tires' },
+  { label: 'Specs & references', to: '/vehicles?section=specs' },
+  { label: 'Before traveling', to: '/vehicles?section=checklist' },
+]
+
+const scheduleLinks: GuideLink[] = [
+  { label: 'Today', to: '/schedule?section=today' },
+  { label: 'Week template', to: '/schedule?section=week-template' },
+  { label: 'Pillars', to: '/schedule?section=pillars' },
+  { label: 'Rewards', to: '/rewards' },
+]
+
+const guideLinks = [
+  { module: 'finance', label: 'Open Finance guide', to: '/guia/finanzas' },
+  { module: 'auto', label: 'Open Auto guide', to: '/guia/auto' },
+  { module: 'calendar', label: 'Open Calendar guide', to: '/guia/calendario' },
+] as const
+
 const modules: ModuleCard[] = [
   {
     key: 'overview',
@@ -44,6 +68,14 @@ const modules: ModuleCard[] = [
     links: financeLinks,
   },
   {
+    key: 'vehicles',
+    title: 'VeyraLife Auto',
+    description:
+      'Track fuel, maintenance, legal documents, tires and vehicle alerts.',
+    to: '/vehicles',
+    links: vehicleLinks,
+  },
+  {
     key: 'simulator',
     title: 'Simulator',
     description:
@@ -52,10 +84,11 @@ const modules: ModuleCard[] = [
   },
   {
     key: 'schedule',
-    title: 'Schedule',
+    title: 'Calendar',
     description:
-      'Build your ideal week by life pillars, complete daily check-ins and keep your streak alive.',
+      'Plan your ideal week, habits, daily check-ins and rewards.',
     to: '/schedule',
+    links: scheduleLinks,
   },
   {
     key: 'rewards',
@@ -92,7 +125,24 @@ export function AboutPage() {
   const { user } = useAuth()
   const { t } = useI18n()
 
-  const visibleModules = modules.filter((item) => !item.privateOnly || user?.role === 'super_admin')
+  const visibleModules = modules.filter((item) => {
+    if (item.privateOnly && user?.role !== 'super_admin') return false
+    const required: Record<string, string | undefined> = {
+      finance: 'finance',
+      vehicles: 'auto',
+      simulator: 'finance',
+      schedule: 'calendar',
+      rewards: 'calendar',
+    }
+    const module = required[item.key]
+    if (!module) return true
+    return user?.role === 'super_admin' || Boolean(user?.modules?.includes(module as never))
+  })
+
+  const visibleGuides = guideLinks.filter((item) => {
+    if (user?.role === 'super_admin') return true
+    return Boolean(user?.modules?.includes(item.module))
+  })
 
   return (
     <div className="space-y-6">
@@ -127,6 +177,20 @@ export function AboutPage() {
             </li>
           ))}
         </ol>
+      </section>
+
+      <section className="rounded-xl border border-line bg-surface p-5 sm:p-6">
+        <h2 className="text-lg font-semibold tracking-tight text-ink">{t('Guides')}</h2>
+        <p className="mt-1 text-sm leading-6 text-muted">
+          {t('Complete each module guide in the order you selected it. You can reopen it later as a reference.')}
+        </p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          {visibleGuides.map((item) => (
+            <Link key={item.to} to={item.to} className={secondaryButtonClass}>
+              {t(item.label)}
+            </Link>
+          ))}
+        </div>
       </section>
 
       <section>

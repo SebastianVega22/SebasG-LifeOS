@@ -5,6 +5,8 @@ RUN apk add --no-cache \
         libzip-dev \
         icu-dev \
         oniguruma-dev \
+        tesseract-ocr \
+        tesseract-ocr-data-spa \
         $PHPIZE_DEPS \
     && docker-php-ext-install -j"$(nproc)" \
         pdo_pgsql \

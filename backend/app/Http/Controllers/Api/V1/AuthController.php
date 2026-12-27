@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
 use App\Models\User;
 use App\Services\AccountDeletionService;
+use App\Services\UserGuideService;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -16,12 +17,14 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
     public function __construct(
         private readonly AccountDeletionService $deletions,
+        private readonly UserGuideService $guides,
     ) {}
 
     public function register(Request $request): JsonResponse
@@ -31,8 +34,11 @@ class AuthController extends Controller
             'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
             'accept_terms' => ['required', 'accepted'],
+            'modules' => ['required', 'array', 'min:1'],
+            'modules.*' => ['string', 'distinct', Rule::in($this->guides->allowedModules())],
         ]);
 
+        $modules = $this->guides->normalize($data['modules']);
         $now = now();
         $user = User::create([
             'name' => $data['name'],
@@ -41,7 +47,9 @@ class AuthController extends Controller
             'terms_accepted_at' => $now,
             'privacy_policy_accepted_at' => $now,
             'legal_version' => (string) config('legal.version', '1.0-2026'),
+            'enabled_modules' => $modules,
         ]);
+        $this->guides->initialize($user, $modules);
 
         Auth::guard('web')->login($user);
         $this->regenerateSession($request);

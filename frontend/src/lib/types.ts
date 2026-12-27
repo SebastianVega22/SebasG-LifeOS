@@ -71,6 +71,8 @@ export interface UserSettings {
 
 export type UserRole = 'user' | 'super_admin'
 
+export type ModuleKey = 'finance' | 'auto' | 'calendar'
+
 export interface User {
   id: number
   name: string
@@ -82,6 +84,8 @@ export interface User {
   longest_streak: number
   needs_onboarding: boolean
   settings: UserSettings
+  modules: ModuleKey[]
+  guides: Record<string, string>
 }
 
 export interface FinancialAccount {
@@ -447,6 +451,39 @@ export interface Vehicle {
   volume_unit: VolumeUnit
   current_odometer: string
   city_pico_placa: string | null
+  pico_placa_city_id: number | null
+}
+
+export interface PicoPlacaCity {
+  id: number
+  name: string
+  slug: string
+  department: string | null
+  timezone: string
+  digits_by_weekday: Record<string, number[]>
+  active_hours: { start: string; end: string }
+  source_url: string | null
+  verified_at: string | null
+  notes: string | null
+}
+
+export interface PicoPlacaStatus {
+  configured: boolean
+  city: { id: number; name: string; slug: string; department: string | null; timezone: string } | null
+  date: string
+  weekday?: number
+  last_digit?: number
+  restricted_digits_today?: number[]
+  hours?: { start: string; end: string }
+  is_holiday?: boolean
+  restricted: boolean
+  currently_restricted: boolean
+  within_hours?: boolean
+  message: string
+  next_restriction: { date: string; weekday: number; start: string; end: string } | null
+  source_url: string | null
+  verified_at: string | null
+  disclaimer?: string
 }
 
 export interface FuelSegment {
@@ -504,7 +541,16 @@ export interface TelegramLinkToken {
   bot_username: string | null
 }
 
+export interface ReceiptScanItem {
+  part_name: string
+  brand: string | null
+  part_number: string | null
+  quantity: string
+  unit_cost: string
+}
+
 export interface ReceiptScanResult {
+  document_type: 'fuel' | 'maintenance' | 'unknown'
   plate: string | null
   date: string | null
   odometer: string | null
@@ -514,6 +560,12 @@ export interface ReceiptScanResult {
   is_full_tank: boolean
   station: string | null
   fuel_grade: string | null
+  shop_name: string | null
+  category: string | null
+  labor_cost: string | null
+  parts_cost: string | null
+  notes: string | null
+  items: ReceiptScanItem[]
   matched_vehicle_id: number | null
   volume_unit: VolumeUnit
 }
@@ -567,6 +619,7 @@ export interface MaintenanceLog {
 export interface VehicleOverview {
   vehicle: Vehicle
   fuel_metrics: FuelMetrics
+  pico_placa: PicoPlacaStatus
   maintenance_rules: MaintenanceRuleStatus[]
   summary: {
     fuel_logs_count: number

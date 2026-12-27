@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { useI18n } from '../i18n'
 import { api, getErrorMessage } from '../lib/api'
 import { errorClass, inputClass, primaryButtonClass, secondaryButtonClass } from '../lib/styles'
+import { VoiceDictation } from './VoiceDictation'
 
 interface AssistantAction {
   type: string
@@ -254,9 +255,14 @@ export function DashboardAssistant() {
             placeholder={t('Ask me to register a payment or update a value…')}
           />
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-[11px] leading-4 text-muted">
-              {t('Enter to send · Shift+Enter for a new line.')}
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-[11px] leading-4 text-muted">
+                {t('Enter to send · Shift+Enter for a new line.')}
+              </p>
+              <VoiceDictation
+                onTranscript={(transcript) => setInput((current) => `${current}${current ? ' ' : ''}${transcript}`)}
+              />
+            </div>
             <button
               type="submit"
               disabled={mutation.isPending || input.trim().length < 2}

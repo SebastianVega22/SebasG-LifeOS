@@ -17,6 +17,7 @@ final class VehicleChecklistService
         private readonly MaintenanceScheduleService $schedule,
         private readonly VehicleDocumentService $documents,
         private readonly TireService $tires,
+        private readonly PicoPlacaService $picoPlaca,
     ) {}
 
     /**
@@ -28,6 +29,19 @@ final class VehicleChecklistService
         $settings = $vehicle->user->settingsWithDefaults()['vehicle'] ?? [];
         $today = Carbon::today();
         $alerts = [];
+
+        $pico = $this->picoPlaca->status($vehicle, $today->toDateString());
+
+        if (($pico['configured'] ?? false) && ($pico['restricted'] ?? false)) {
+            $hours = $pico['hours'] ?? ['start' => '06:00', 'end' => '20:30'];
+            $alerts[] = [
+                'type' => 'pico_placa',
+                'severity' => 'warning',
+                'icon' => '🚗',
+                'message' => "Hoy aplica pico y placa en {$pico['city']['name']} entre {$hours['start']} y {$hours['end']}.",
+                'reference_id' => null,
+            ];
+        }
 
         // Legal documents and extinguisher.
         foreach ($this->documents->statuses($vehicle) as $document) {

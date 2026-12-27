@@ -47,9 +47,15 @@ return [
         'key' => env('NVIDIA_API_KEY'),
         'base_url' => env('NVIDIA_BASE_URL', 'https://integrate.api.nvidia.com/v1'),
         'model' => env('NVIDIA_MODEL', 'nvidia/nemotron-3.5-lightning-30b-a3b'),
-        'vision_model' => env('NVIDIA_VISION_MODEL', 'meta/llama-3.2-90b-vision-instruct'),
+        'vision_model' => env('NVIDIA_VISION_MODEL', 'nvidia/nemotron-3.5-super-vl-120b-a12b'),
+        'vision_fallback_models' => array_values(array_filter(array_map(
+            static fn (string $model): string => trim($model),
+            explode(',', (string) env('NVIDIA_VISION_FALLBACK_MODELS', 'thinkingmachines/inkling-2-mini,thinkingmachines/inkling-2-small')),
+        ))),
+        'ocr_driver' => env('VEHICLE_OCR_DRIVER', 'auto'),
         'enable_thinking' => (bool) env('NVIDIA_ENABLE_THINKING', false),
         'timeout' => (int) env('NVIDIA_TIMEOUT', 60),
+        'vision_timeout' => (int) env('NVIDIA_VISION_TIMEOUT', 25),
     ],
 
 ];

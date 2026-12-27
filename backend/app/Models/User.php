@@ -26,6 +26,7 @@ use Laravel\Sanctum\HasApiTokens;
     'terms_accepted_at',
     'privacy_policy_accepted_at',
     'legal_version',
+    'enabled_modules',
 ])]
 #[Hidden(['password', 'remember_token', 'telegram_chat_id'])]
 class User extends Authenticatable
@@ -47,7 +48,46 @@ class User extends Authenticatable
             'telegram_linked_at' => 'datetime',
             'terms_accepted_at' => 'datetime',
             'privacy_policy_accepted_at' => 'datetime',
+            'enabled_modules' => 'array',
         ];
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function enabledModules(): array
+    {
+        $allowed = (array) config('modules.keys', ['finance', 'auto', 'calendar']);
+        $modules = $this->enabled_modules;
+
+        if (! is_array($modules) || $modules === []) {
+            return $allowed;
+        }
+
+        $ordered = array_values(array_intersect($allowed, array_values(array_filter(
+            $modules,
+            fn ($module): bool => is_string($module),
+        ))));
+
+        // Preserve the user's chosen order.
+        return array_values(array_intersect(
+            array_values(array_filter($modules, fn ($module): bool => in_array($module, $allowed, true))),
+            $ordered,
+        ));
+    }
+
+    public function hasModule(string $module): bool
+    {
+        if ($this->isSuperAdmin()) {
+            return true;
+        }
+
+        return in_array($module, $this->enabledModules(), true);
+    }
+
+    public function guides(): HasMany
+    {
+        return $this->hasMany(UserGuide::class);
     }
 
     public function sendPasswordResetNotification($token): void

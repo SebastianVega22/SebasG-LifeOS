@@ -8,6 +8,7 @@ use App\Models\AiAnalysis;
 use App\Models\User;
 use App\Services\AiAssistantService;
 use App\Services\FinancialAdvisorAiService;
+use App\Services\ModuleGuideAiService;
 use App\Support\CacheKeys;
 use App\Support\Money;
 use Illuminate\Http\Client\ConnectionException;
@@ -23,7 +24,54 @@ class AiController extends Controller
     public function __construct(
         private readonly FinancialAdvisorAiService $advisor,
         private readonly AiAssistantService $assistant,
+        private readonly ModuleGuideAiService $guides,
     ) {}
+
+    public function autoGuide(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $data = $request->validate([
+            'section' => ['required', 'in:vehicle,documents'],
+            'text' => ['required', 'string', 'min:3', 'max:3000'],
+            'context' => ['sometimes', 'array'],
+        ]);
+
+        try {
+            $result = $this->guides->extractAuto(
+                $user,
+                (string) $data['section'],
+                (string) $data['text'],
+                is_array($data['context'] ?? null) ? $data['context'] : [],
+            );
+        } catch (\Throwable $exception) {
+            return $this->aiFailure($exception);
+        }
+
+        return response()->json(['data' => $result]);
+    }
+
+    public function calendarGuide(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $data = $request->validate([
+            'section' => ['required', 'in:pillars,week'],
+            'text' => ['required', 'string', 'min:3', 'max:3000'],
+            'context' => ['sometimes', 'array'],
+        ]);
+
+        try {
+            $result = $this->guides->extractCalendar(
+                $user,
+                (string) $data['section'],
+                (string) $data['text'],
+                is_array($data['context'] ?? null) ? $data['context'] : [],
+            );
+        } catch (\Throwable $exception) {
+            return $this->aiFailure($exception);
+        }
+
+        return response()->json(['data' => $result]);
+    }
 
     public function analyze(Request $request): JsonResponse
     {

@@ -40,6 +40,50 @@ const security = {
     'Your account and all data were deleted.': 'Tu cuenta y todos tus datos fueron eliminados.',
     Legal: 'Legal',
     'Back to VeyraLife': 'Volver a VeyraLife',
+    'What interests you?': '¿Qué te interesa?',
+    'Choose one or more modules. The guides will open in the order you select them.':
+      'Elige uno o más módulos. Las guías se abrirán en el orden en que los selecciones.',
+    'Select at least one module to continue.': 'Selecciona al menos un módulo para continuar.',
+    'Organize accounts, budgets, debts, investments and monthly payments.':
+      'Organiza cuentas, presupuestos, deudas, inversiones y pagos mensuales.',
+    'Track fuel, maintenance, legal documents, tires and vehicle alerts.':
+      'Controla combustible, mantenimiento, documentos legales, llantas y alertas del vehículo.',
+    'Plan your ideal week, habits, daily check-ins and rewards.':
+      'Planifica tu semana ideal, hábitos, check-ins diarios y recompensas.',
+    Calendar: 'Calendario',
+    'VeyraLife Auto': 'VeyraLife Auto',
+    Dictate: 'Dictar',
+    'Listening…': 'Escuchando…',
+    'Voice dictation is not supported in this browser.':
+      'El dictado por voz no está disponible en este navegador.',
+    'Microphone permission was denied.': 'Se denegó el permiso del micrófono.',
+    'No speech was detected.': 'No se detectó voz.',
+    'Voice dictation is unavailable right now.': 'El dictado por voz no está disponible ahora.',
+    'Guide pending': 'Guía pendiente',
+    'Open module': 'Abrir módulo',
+    'Open guide': 'Abrir guía',
+    'Your enabled modules are ready. Open a module or complete its guide to configure it.':
+      'Tus módulos habilitados están listos. Abre un módulo o completa su guía para configurarlo.',
+    'Enabled modules': 'Módulos habilitados',
+    'Check modules in the order the user should complete their guides.':
+      'Marca los módulos en el orden en que el usuario debe completar sus guías.',
+    'Guides': 'Guías',
+    'Open Finance guide': 'Abrir guía de Finanzas',
+    'Open Auto guide': 'Abrir guía de VeyraLife Auto',
+    'Open Calendar guide': 'Abrir guía de Calendario',
+    'Complete each module guide in the order you selected it. You can reopen it later as a reference.':
+      'Completa la guía de cada módulo en el orden en que lo seleccionaste. Puedes reabrirla luego como referencia.',
+    'Today': 'Hoy',
+    'Week template': 'Plantilla semanal',
+    'Pillars': 'Pilares',
+    'Fuel logs': 'Tanqueadas',
+    'Maintenance': 'Mantenimiento',
+    'Plan & traffic light': 'Plan y semáforo',
+    'Legal vault': 'Bóveda legal',
+    'Tires': 'Llantas',
+    'Specs & references': 'Ficha y referencias',
+    'Before traveling': 'Antes de viajar',
+    'Overview': 'Resumen',
   },
   pt: {
     'Forgot password?': 'Esqueceu sua senha?',
@@ -82,6 +126,50 @@ const security = {
     'Your account and all data were deleted.': 'Sua conta e todos os seus dados foram excluídos.',
     Legal: 'Legal',
     'Back to VeyraLife': 'Voltar para VeyraLife',
+    'What interests you?': 'O que te interessa?',
+    'Choose one or more modules. The guides will open in the order you select them.':
+      'Escolha um ou mais módulos. Os guias abrirão na ordem em que você selecioná-los.',
+    'Select at least one module to continue.': 'Selecione pelo menos um módulo para continuar.',
+    'Organize accounts, budgets, debts, investments and monthly payments.':
+      'Organize contas, orçamentos, dívidas, investimentos e pagamentos mensais.',
+    'Track fuel, maintenance, legal documents, tires and vehicle alerts.':
+      'Controle combustível, manutenção, documentos legais, pneus e alertas do veículo.',
+    'Plan your ideal week, habits, daily check-ins and rewards.':
+      'Planeje sua semana ideal, hábitos, check-ins diários e recompensas.',
+    Calendar: 'Calendário',
+    'VeyraLife Auto': 'VeyraLife Auto',
+    Dictate: 'Ditar',
+    'Listening…': 'Ouvindo…',
+    'Voice dictation is not supported in this browser.':
+      'O ditado por voz não é compatível com este navegador.',
+    'Microphone permission was denied.': 'A permissão do microfone foi negada.',
+    'No speech was detected.': 'Nenhuma fala foi detectada.',
+    'Voice dictation is unavailable right now.': 'O ditado por voz não está disponível agora.',
+    'Guide pending': 'Guia pendente',
+    'Open module': 'Abrir módulo',
+    'Open guide': 'Abrir guia',
+    'Your enabled modules are ready. Open a module or complete its guide to configure it.':
+      'Seus módulos habilitados estão prontos. Abra um módulo ou conclua seu guia para configurá-lo.',
+    'Enabled modules': 'Módulos habilitados',
+    'Check modules in the order the user should complete their guides.':
+      'Marque os módulos na ordem em que o usuário deve concluir seus guias.',
+    Guides: 'Guias',
+    'Open Finance guide': 'Abrir guia de Finanças',
+    'Open Auto guide': 'Abrir guia do VeyraLife Auto',
+    'Open Calendar guide': 'Abrir guia de Calendário',
+    'Complete each module guide in the order you selected it. You can reopen it later as a reference.':
+      'Conclua o guia de cada módulo na ordem em que o selecionou. Você pode reabri-lo depois como referência.',
+    Today: 'Hoje',
+    'Week template': 'Modelo semanal',
+    Pillars: 'Pilares',
+    'Fuel logs': 'Abastecimentos',
+    Maintenance: 'Manutenção',
+    'Plan & traffic light': 'Plano e semáforo',
+    'Legal vault': 'Cofre legal',
+    Tires: 'Pneus',
+    'Specs & references': 'Ficha e referências',
+    'Before traveling': 'Antes de viajar',
+    Overview: 'Resumo',
   },
 }
 

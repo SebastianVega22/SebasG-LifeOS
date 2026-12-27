@@ -77,6 +77,11 @@ export function PrivacyPage() {
             publicidad ni analítica de rastreo. En el navegador (localStorage) solo se almacena tema,
             idioma y borrador local de la Guía.
           </li>
+          <li>
+            <strong>Dictado por voz:</strong> cuando usas el micrófono, el audio se procesa mediante
+            el servicio de reconocimiento de voz del navegador o sistema operativo (por ejemplo Google
+            o Apple) para convertirlo en texto; VeyraLife no almacena grabaciones de audio.
+          </li>
         </ul>
       </section>
 
@@ -86,7 +91,7 @@ export function PrivacyPage() {
         <ul className="list-disc space-y-2 pl-5">
           <li>Crear, autenticar y administrar tu cuenta de usuario.</li>
           <li>Prestar las funciones de gestión financiera, agenda, gestión vehicular y alertas personalizadas.</li>
-          <li>Procesar consultas mediante inteligencia artificial y lectura de facturas (OCR) cuando el usuario lo solicite.</li>
+          <li>Procesar consultas mediante inteligencia artificial, lectura de facturas (OCR) y dictado por voz cuando el usuario lo solicite.</li>
           <li>
             Enviar correos transaccionales (recuperación de contraseña, alertas y reportes en PDF) y
             mensajes a través de Telegram si el usuario vincula el bot.

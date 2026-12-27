@@ -29,6 +29,22 @@ class UserResource extends JsonResource
                 && ! $this->budgetCategories()->exists()
                 && ! $this->debts()->exists(),
             'settings' => $this->settingsWithDefaults(),
+            'modules' => $this->enabledModules(),
+            'guides' => $this->guideStatuses(),
         ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function guideStatuses(): array
+    {
+        $statuses = $this->guides()->pluck('status', 'module')->all();
+
+        return collect($this->enabledModules())
+            ->mapWithKeys(fn (string $module): array => [
+                $module => $statuses[$module] ?? 'completed',
+            ])
+            ->all();
     }
 }

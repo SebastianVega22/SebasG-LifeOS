@@ -22,6 +22,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'volume_unit',
     'current_odometer',
     'city_pico_placa',
+    'pico_placa_city_id',
 ])]
 class Vehicle extends Model
 {
@@ -41,6 +42,11 @@ class Vehicle extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function picoPlacaCity(): BelongsTo
+    {
+        return $this->belongsTo(PicoPlacaCity::class, 'pico_placa_city_id');
     }
 
     public function fuelLogs(): HasMany

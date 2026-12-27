@@ -3,14 +3,21 @@ import { useAuth } from '../auth/AuthProvider'
 import { useI18n } from '../i18n'
 import { LanguageSwitcher, ThemeToggle } from './Preferences'
 
-const navigation: { to: string; labelKey: string; end: boolean; icon: IconName; onboardingOnly?: boolean }[] = [
+const navigation: {
+  to: string
+  labelKey: string
+  end: boolean
+  icon: IconName
+  onboardingOnly?: boolean
+  module?: 'finance' | 'auto' | 'calendar'
+}[] = [
   { to: '/', labelKey: 'Overview', end: true, icon: 'overview' },
-  { to: '/finance', labelKey: 'Finance', end: false, icon: 'finance' },
-  { to: '/vehicles', labelKey: 'VeyraLife Auto', end: false, icon: 'vehicles' },
-  { to: '/simulator', labelKey: 'Simulator', end: false, icon: 'simulator' },
-  { to: '/schedule', labelKey: 'Schedule', end: false, icon: 'schedule' },
-  { to: '/rewards', labelKey: 'Rewards', end: false, icon: 'rewards' },
-  { to: '/guia', labelKey: 'Guide', end: false, icon: 'advisor', onboardingOnly: true },
+  { to: '/finance', labelKey: 'Finance', end: false, icon: 'finance', module: 'finance' },
+  { to: '/vehicles', labelKey: 'VeyraLife Auto', end: false, icon: 'vehicles', module: 'auto' },
+  { to: '/simulator', labelKey: 'Simulator', end: false, icon: 'simulator', module: 'finance' },
+  { to: '/schedule', labelKey: 'Schedule', end: false, icon: 'schedule', module: 'calendar' },
+  { to: '/rewards', labelKey: 'Rewards', end: false, icon: 'rewards', module: 'calendar' },
+  { to: '/guia', labelKey: 'Guide', end: false, icon: 'advisor', onboardingOnly: true, module: 'finance' },
   { to: '/about', labelKey: 'About', end: false, icon: 'about' },
   { to: '/settings', labelKey: 'Settings', end: false, icon: 'settings' },
 ]
@@ -142,7 +149,11 @@ export function Layout() {
   const { t } = useI18n()
   const navigate = useNavigate()
   const navItems = [
-    ...navigation.filter((item) => !item.onboardingOnly || Boolean(user?.needs_onboarding)),
+    ...navigation.filter((item) => {
+      if (item.onboardingOnly && !user?.needs_onboarding) return false
+      if (!item.module) return true
+      return user?.role === 'super_admin' || Boolean(user?.modules?.includes(item.module))
+    }),
     ...(user?.role === 'super_admin'
       ? [{ to: '/admin/users', labelKey: 'Users', end: false, icon: 'users' as const }]
       : []),

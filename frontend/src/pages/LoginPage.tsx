@@ -5,6 +5,7 @@ import { useAuth } from '../auth/AuthProvider'
 import { AuthShell } from '../components/AuthShell'
 import { useI18n } from '../i18n'
 import { getErrorMessage } from '../lib/api'
+import { nextPendingGuide } from '../lib/modules'
 import { errorClass, inputClass, labelClass, primaryButtonClass } from '../lib/styles'
 
 export function LoginPage() {
@@ -17,19 +18,20 @@ export function LoginPage() {
 
   const mutation = useMutation({
     mutationFn: login,
-    onSuccess: (logged) =>
-      navigate(
-        logged.needs_onboarding
-          ? logged.role === 'super_admin'
-            ? '/admin/users'
-            : '/guia'
-          : '/',
-        { replace: true },
-      ),
+    onSuccess: (logged) => {
+      const next = nextPendingGuide(logged)
+      const fallback =
+        logged.role === 'super_admin' && logged.needs_onboarding
+          ? '/admin/users'
+          : logged.needs_onboarding && logged.modules.includes('finance')
+            ? '/guia/finanzas'
+            : '/'
+      navigate(next ?? fallback, { replace: true })
+    },
   })
 
   if (user) {
-    return <Navigate to={user.needs_onboarding ? '/guia' : '/'} replace />
+    return <Navigate to={nextPendingGuide(user) ?? '/'} replace />
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
