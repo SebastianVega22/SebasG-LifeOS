@@ -29,13 +29,18 @@ Route::prefix('v1')->group(function (): void {
         'version' => 'v2',
     ]));
 
-    Route::post('/auth/register', [AuthController::class, 'register']);
+    Route::post('/auth/register', [AuthController::class, 'register'])->middleware('throttle:register');
     Route::post('/auth/login', [AuthController::class, 'login']);
+    Route::post('/auth/forgot-password', [AuthController::class, 'forgotPassword'])
+        ->middleware(['throttle:password-reset', 'throttle:password-reset-ip']);
+    Route::post('/auth/reset-password', [AuthController::class, 'resetPassword'])
+        ->middleware(['throttle:password-reset', 'throttle:password-reset-ip']);
     Route::post('/telegram/webhook', TelegramWebhookController::class);
 
     Route::middleware('auth:sanctum')->group(function (): void {
         Route::get('/me', [AuthController::class, 'me']);
         Route::post('/auth/logout', [AuthController::class, 'logout']);
+        Route::delete('/auth/account', [AuthController::class, 'destroyAccount']);
 
         Route::get('/settings', [SettingsController::class, 'show']);
         Route::patch('/settings', [SettingsController::class, 'update']);
@@ -71,7 +76,7 @@ Route::prefix('v1')->group(function (): void {
             Route::post('/installment-plans/{planId}/pay', [MonthlyPaymentController::class, 'payInstallment']);
         });
 
-        Route::prefix('ai')->group(function (): void {
+        Route::prefix('ai')->middleware('throttle:ai')->group(function (): void {
             Route::post('/onboarding/chat', [AiController::class, 'chat']);
             Route::post('/onboarding/analyze', [AiController::class, 'analyze']);
             Route::post('/onboarding/commit', [AiController::class, 'commit']);
@@ -117,7 +122,8 @@ Route::prefix('v1')->group(function (): void {
         Route::prefix('vehicles')->group(function (): void {
             Route::get('/', [VehicleController::class, 'index']);
             Route::post('/', [VehicleController::class, 'store']);
-            Route::post('/receipts/scan', [VehicleIntegrationController::class, 'scanReceipt']);
+            Route::post('/receipts/scan', [VehicleIntegrationController::class, 'scanReceipt'])
+                ->middleware('throttle:ai');
             Route::get('/{vehicleId}', [VehicleController::class, 'show']);
             Route::patch('/{vehicleId}', [VehicleController::class, 'update']);
             Route::delete('/{vehicleId}', [VehicleController::class, 'destroy']);
@@ -126,7 +132,8 @@ Route::prefix('v1')->group(function (): void {
             Route::get('/{vehicleId}/prediction', [VehicleIntelligenceController::class, 'prediction']);
             Route::get('/{vehicleId}/checklist', [VehicleIntelligenceController::class, 'checklist']);
             Route::get('/{vehicleId}/history-pdf', [VehicleIntelligenceController::class, 'historyPdf']);
-            Route::post('/{vehicleId}/history-pdf/email', [VehicleIntegrationController::class, 'emailHistoryPdf']);
+            Route::post('/{vehicleId}/history-pdf/email', [VehicleIntegrationController::class, 'emailHistoryPdf'])
+                ->middleware('throttle:ai');
 
             Route::get('/{vehicleId}/specs', [VehicleSpecController::class, 'index']);
             Route::post('/{vehicleId}/specs', [VehicleSpecController::class, 'store']);

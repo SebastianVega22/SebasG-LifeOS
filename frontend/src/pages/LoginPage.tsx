@@ -73,9 +73,17 @@ export function LoginPage() {
         </div>
 
         <div>
-          <label htmlFor="password" className={labelClass}>
-            {t('Password')}
-          </label>
+          <div className="flex items-center justify-between gap-2">
+            <label htmlFor="password" className={labelClass}>
+              {t('Password')}
+            </label>
+            <Link
+              to="/forgot-password"
+              className="text-xs font-medium text-brand transition-colors hover:text-brand-strong hover:underline"
+            >
+              {t('Forgot password?')}
+            </Link>
+          </div>
           <input
             id="password"
             name="password"

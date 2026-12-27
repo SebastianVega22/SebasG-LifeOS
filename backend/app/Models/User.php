@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\UserRole;
+use App\Notifications\ResetPasswordNotification;
 use App\Support\SettingsDefaults;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -13,7 +14,19 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
 
-#[Fillable(['name', 'email', 'password', 'role', 'is_active', 'telegram_chat_id', 'telegram_linked_at'])]
+#[Fillable([
+    'name',
+    'email',
+    'password',
+    'role',
+    'is_active',
+    'settings',
+    'telegram_chat_id',
+    'telegram_linked_at',
+    'terms_accepted_at',
+    'privacy_policy_accepted_at',
+    'legal_version',
+])]
 #[Hidden(['password', 'remember_token', 'telegram_chat_id'])]
 class User extends Authenticatable
 {
@@ -32,7 +45,14 @@ class User extends Authenticatable
             'is_active' => 'boolean',
             'settings' => 'array',
             'telegram_linked_at' => 'datetime',
+            'terms_accepted_at' => 'datetime',
+            'privacy_policy_accepted_at' => 'datetime',
         ];
+    }
+
+    public function sendPasswordResetNotification($token): void
+    {
+        $this->notify(new ResetPasswordNotification($token));
     }
 
     public function isSuperAdmin(): bool

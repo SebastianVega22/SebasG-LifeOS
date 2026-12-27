@@ -15,6 +15,7 @@ export interface RegisterPayload {
   email: string
   password: string
   password_confirmation: string
+  accept_terms: boolean
 }
 
 interface AuthContextValue {
@@ -23,6 +24,7 @@ interface AuthContextValue {
   login: (payload: LoginPayload) => Promise<User>
   register: (payload: RegisterPayload) => Promise<User>
   logout: () => Promise<void>
+  deleteAccount: (payload: { password: string; confirm_delete: boolean }) => Promise<void>
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -75,9 +77,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     queryClient.setQueryData(['me'], null)
   }, [queryClient])
 
+  const deleteAccount = useCallback(
+    async (payload: { password: string; confirm_delete: boolean }) => {
+      await ensureCsrfCookie()
+      await api.delete('/auth/account', { data: payload })
+      queryClient.clear()
+      queryClient.setQueryData(['me'], null)
+    },
+    [queryClient],
+  )
+
   const value = useMemo<AuthContextValue>(
-    () => ({ user: data ?? null, isLoading, login, register, logout }),
-    [data, isLoading, login, register, logout],
+    () => ({ user: data ?? null, isLoading, login, register, logout, deleteAccount }),
+    [data, isLoading, login, register, logout, deleteAccount],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

@@ -15,6 +15,8 @@ export function RegisterPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [passwordConfirmation, setPasswordConfirmation] = useState('')
+  const [acceptedTerms, setAcceptedTerms] = useState(false)
+  const [termsError, setTermsError] = useState(false)
 
   const mutation = useMutation({
     mutationFn: register,
@@ -28,11 +30,17 @@ export function RegisterPage() {
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (!acceptedTerms) {
+      setTermsError(true)
+      return
+    }
+    setTermsError(false)
     mutation.mutate({
       name,
       email,
       password,
       password_confirmation: passwordConfirmation,
+      accept_terms: true,
     })
   }
 
@@ -123,6 +131,51 @@ export function RegisterPage() {
             className={inputClass}
             placeholder={t('Repeat your password')}
           />
+        </div>
+
+        <div className="space-y-2">
+          <label className="flex items-start gap-3 text-sm leading-6 text-ink-soft">
+            <input
+              id="accept_terms"
+              name="accept_terms"
+              type="checkbox"
+              aria-required="true"
+              aria-invalid={termsError}
+              aria-describedby={termsError ? 'accept-terms-error' : undefined}
+              checked={acceptedTerms}
+              onChange={(event) => {
+                setAcceptedTerms(event.target.checked)
+                if (event.target.checked) setTermsError(false)
+              }}
+              className="mt-1 h-4 w-4 shrink-0 rounded border-line-strong accent-brand"
+            />
+            <span>
+              {t('I have read and accept the')}{' '}
+              <a
+                href="/terminos"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-brand hover:underline"
+              >
+                {t('Terms and Conditions')}
+              </a>{' '}
+              {t('and authorize the processing of my personal data in accordance with the')}{' '}
+              <a
+                href="/privacidad"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-brand hover:underline"
+              >
+                {t('Privacy Policy')}
+              </a>
+              .
+            </span>
+          </label>
+          {termsError ? (
+            <p id="accept-terms-error" role="alert" className={errorClass}>
+              {t('Accept terms and privacy policy to create your account.')}
+            </p>
+          ) : null}
         </div>
 
         {mutation.isError && (

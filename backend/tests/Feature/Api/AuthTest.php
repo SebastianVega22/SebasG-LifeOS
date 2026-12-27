@@ -22,6 +22,7 @@ class AuthTest extends TestCase
             'email' => 'ada@example.com',
             'password' => 'secret-password',
             'password_confirmation' => 'secret-password',
+            'accept_terms' => true,
         ]);
 
         $response->assertCreated()
@@ -43,6 +44,7 @@ class AuthTest extends TestCase
             'email' => 'ada@example.com',
             'password' => 'secret-password',
             'password_confirmation' => 'secret-password',
+            'accept_terms' => true,
         ])->assertUnprocessable()->assertJsonValidationErrors(['email']);
     }
 
@@ -53,6 +55,7 @@ class AuthTest extends TestCase
             'email' => 'ada@example.com',
             'password' => 'secret-password',
             'password_confirmation' => 'different-password',
+            'accept_terms' => true,
         ])->assertUnprocessable()->assertJsonValidationErrors(['password']);
     }
 

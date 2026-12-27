@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { useAuth } from '../auth/AuthProvider'
 import { api, getErrorMessage } from '../lib/api'
 import { useI18n } from '../i18n'
 import { strategyDescriptions, strategyLabels, strategyOrder } from '../lib/format'
@@ -737,6 +739,8 @@ export function SettingsPage() {
         </p>
       )}
 
+      <PrivacyAccountSection />
+
       <div className="sticky bottom-0 z-10 -mx-4 border-t border-line bg-paper/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10">
         <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
           <p className="text-xs leading-5 text-muted">
@@ -752,5 +756,141 @@ export function SettingsPage() {
         </div>
       </div>
     </form>
+  )
+}
+
+function PrivacyAccountSection() {
+  const { t } = useI18n()
+  const { deleteAccount } = useAuth()
+  const navigate = useNavigate()
+  const [open, setOpen] = useState(false)
+  const [password, setPassword] = useState('')
+  const [confirmed, setConfirmed] = useState(false)
+
+  const mutation = useMutation({
+    mutationFn: () => deleteAccount({ password, confirm_delete: true }),
+    onSuccess: () => {
+      setOpen(false)
+      navigate('/login', { replace: true })
+    },
+  })
+
+  function closeModal() {
+    if (mutation.isPending) return
+    setOpen(false)
+    setPassword('')
+    setConfirmed(false)
+    mutation.reset()
+  }
+
+  return (
+    <>
+      <Section
+        title={t('Privacy & account')}
+        description={t('Manage your privacy, legal documents and account deletion.')}
+      >
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            className="inline-flex min-h-11 items-center justify-center rounded-lg border border-danger/40 bg-danger-soft px-4 py-2.5 text-sm font-semibold text-danger transition-colors hover:bg-danger/10 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-danger/20"
+            onClick={() => setOpen(true)}
+          >
+            {t('Delete account')}
+          </button>
+          <a
+            href="/privacidad"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-sm font-medium text-brand hover:underline"
+          >
+            {t('Privacy Policy')}
+          </a>
+          <a
+            href="/terminos"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-sm font-medium text-brand hover:underline"
+          >
+            {t('Terms and Conditions')}
+          </a>
+        </div>
+      </Section>
+
+      {open ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-account-title"
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') closeModal()
+            if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
+              event.preventDefault()
+            }
+          }}
+        >
+          <div className="w-full max-w-md rounded-xl border border-line bg-surface p-5 shadow-xl sm:p-6">
+            <h2 id="delete-account-title" className="text-lg font-semibold text-ink">
+              {t('Delete account')}
+            </h2>
+            <p className="mt-2 text-sm leading-6 text-ink-soft">
+              {t(
+                'This action is permanent and irreversible. We will delete your account, financial records, vehicle data, uploaded files and sessions forever.',
+              )}
+            </p>
+
+            <div className="mt-4">
+              <label htmlFor="delete-account-password" className={labelClass}>
+                {t('Current password')}
+              </label>
+              <input
+                id="delete-account-password"
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                className={inputClass}
+              />
+            </div>
+
+            <label className="mt-4 flex items-start gap-3 text-sm leading-6 text-ink-soft">
+              <input
+                id="delete-account-confirm"
+                type="checkbox"
+                checked={confirmed}
+                onChange={(event) => setConfirmed(event.target.checked)}
+                className="mt-1 h-4 w-4 shrink-0 rounded border-line-strong accent-danger"
+              />
+              <span>{t('Confirm deletion')}</span>
+            </label>
+
+            {mutation.isError ? (
+              <p role="alert" className={`${errorClass} mt-4`}>
+                {getErrorMessage(mutation.error)}
+              </p>
+            ) : null}
+
+            <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={closeModal}
+                disabled={mutation.isPending}
+                className="inline-flex min-h-11 items-center justify-center rounded-lg border border-line-strong bg-surface px-4 py-2.5 text-sm font-semibold text-ink hover:bg-paper disabled:opacity-60"
+              >
+                {t('Cancel')}
+              </button>
+              <button
+                type="button"
+                disabled={!password || !confirmed || mutation.isPending}
+                onClick={() => mutation.mutate()}
+                className="inline-flex min-h-11 items-center justify-center rounded-lg bg-danger px-4 py-2.5 text-sm font-semibold text-white hover:bg-danger/90 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {mutation.isPending ? t('Deleting...') : t('Delete my account permanently')}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </>
   )
 }

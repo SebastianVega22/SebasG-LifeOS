@@ -9,8 +9,8 @@ use App\Services\MaintenanceLogService;
 use App\Support\CacheKeys;
 use App\Support\VehiclePayload;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Response;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 
@@ -145,7 +145,6 @@ class MaintenanceLogController extends Controller
             'labor_cost' => ['sometimes', 'numeric', 'min:0', 'max:9999999999'],
             'parts_cost' => ['sometimes', 'numeric', 'min:0', 'max:9999999999'],
             'notes' => ['sometimes', 'nullable', 'string', 'max:5000'],
-            'attachment_path' => ['sometimes', 'nullable', 'string', 'max:255'],
             'attachment' => ['sometimes', 'nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],
             'manual_odometer_correction' => ['sometimes', 'boolean'],
             'items' => ['sometimes', 'array'],

@@ -100,6 +100,26 @@ export function AuthShell({ title, subtitle, children, footer }: AuthShellProps)
           </div>
 
           <div className="mt-6 text-sm text-muted">{footer}</div>
+
+          <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line pt-4 text-xs text-muted">
+            <span>{t('Legal')}:</span>
+            <a
+              href="/terminos"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-muted hover:text-ink hover:underline"
+            >
+              {t('Terms and Conditions')}
+            </a>
+            <a
+              href="/privacidad"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-muted hover:text-ink hover:underline"
+            >
+              {t('Privacy Policy')}
+            </a>
+          </div>
         </div>
       </section>
     </main>

@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
 use App\Models\User;
+use App\Services\AccountDeletionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -16,6 +17,10 @@ use Illuminate\Validation\ValidationException;
 
 class AdminUserController extends Controller
 {
+    public function __construct(
+        private readonly AccountDeletionService $deletions,
+    ) {}
+
     public function index(Request $request): JsonResponse
     {
         $filters = $request->validate([
@@ -172,7 +177,7 @@ class AdminUserController extends Controller
             ]);
         }
 
-        $user->delete();
+        $this->deletions->delete($user);
 
         return response()->noContent();
     }

@@ -187,6 +187,7 @@ class AdminUsersTest extends TestCase
             'email' => 'regular@example.com',
             'password' => 'secret-password',
             'password_confirmation' => 'secret-password',
+            'accept_terms' => true,
             'role' => 'super_admin',
         ])->assertCreated()
             ->assertJsonPath('data.role', 'user');
