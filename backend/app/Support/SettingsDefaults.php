@@ -37,6 +37,25 @@ class SettingsDefaults
                 'min_completion_pct' => 80,
                 'multiplier' => 1.2,
             ],
+            'vehicle' => [
+                'default_volume_unit' => 'gal',
+                'near_km_pct' => 10,
+                'near_days' => 30,
+                'consumption_anomaly_pct' => 20,
+                'fuel_types' => ['gasoline', 'diesel', 'hybrid', 'gas', 'electric'],
+                'fuel_grades' => ['corriente', 'extra', 'diesel'],
+                'maintenance_types' => ['preventive', 'corrective'],
+                'maintenance_categories' => [
+                    'oil_filters',
+                    'brakes',
+                    'suspension',
+                    'timing_belt',
+                    'tires',
+                    'electrical',
+                    'bodywork',
+                    'other',
+                ],
+            ],
         ];
     }
 }

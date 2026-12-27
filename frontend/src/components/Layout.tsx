@@ -4,6 +4,7 @@ import { useAuth } from '../auth/AuthProvider'
 const navigation = [
   { to: '/', label: 'Overview', end: true, icon: 'overview' as const },
   { to: '/finance', label: 'Finance', end: false, icon: 'finance' as const },
+  { to: '/vehicles', label: 'Vehículo', end: false, icon: 'vehicles' as const },
   { to: '/simulator', label: 'Simulator', end: false, icon: 'simulator' as const },
   { to: '/schedule', label: 'Schedule', end: false, icon: 'schedule' as const },
   { to: '/rewards', label: 'Rewards', end: false, icon: 'rewards' as const },
@@ -14,6 +15,7 @@ const navigation = [
 type IconName =
   | 'overview'
   | 'finance'
+  | 'vehicles'
   | 'simulator'
   | 'schedule'
   | 'rewards'
@@ -46,6 +48,14 @@ function Icon({ name, className }: { name: IconName; className?: string }) {
           <path d="M3 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
           <path d="M3 10h18" />
           <path d="M7 15h4" />
+        </>
+      )}
+      {name === 'vehicles' && (
+        <>
+          <path d="M5 17h14v-5l-1.8-4.2A2 2 0 0 0 15.4 6H8.6a2 2 0 0 0-1.8 1.8L5 12z" />
+          <path d="M5 12h14" />
+          <circle cx="7.5" cy="17" r="1.5" />
+          <circle cx="16.5" cy="17" r="1.5" />
         </>
       )}
       {name === 'simulator' && (

@@ -3,10 +3,14 @@
 use App\Http\Controllers\Api\V1\AiController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\FinanceController;
+use App\Http\Controllers\Api\V1\FuelLogController;
+use App\Http\Controllers\Api\V1\MaintenanceLogController;
+use App\Http\Controllers\Api\V1\MaintenanceRuleController;
 use App\Http\Controllers\Api\V1\MonthlyPaymentController;
 use App\Http\Controllers\Api\V1\RewardsController;
 use App\Http\Controllers\Api\V1\ScheduleController;
 use App\Http\Controllers\Api\V1\SettingsController;
+use App\Http\Controllers\Api\V1\VehicleController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function (): void {
@@ -70,6 +74,30 @@ Route::prefix('v1')->group(function (): void {
         Route::prefix('rewards')->group(function (): void {
             Route::get('/catalog', [RewardsController::class, 'catalog']);
             Route::post('/redeem/{rewardId}', [RewardsController::class, 'redeem']);
+        });
+
+        Route::prefix('vehicles')->group(function (): void {
+            Route::get('/', [VehicleController::class, 'index']);
+            Route::post('/', [VehicleController::class, 'store']);
+            Route::get('/{vehicleId}', [VehicleController::class, 'show']);
+            Route::patch('/{vehicleId}', [VehicleController::class, 'update']);
+            Route::delete('/{vehicleId}', [VehicleController::class, 'destroy']);
+            Route::post('/{vehicleId}/odometer-correction', [VehicleController::class, 'correctOdometer']);
+
+            Route::get('/{vehicleId}/fuel-logs', [FuelLogController::class, 'index']);
+            Route::post('/{vehicleId}/fuel-logs', [FuelLogController::class, 'store']);
+            Route::patch('/{vehicleId}/fuel-logs/{fuelLogId}', [FuelLogController::class, 'update']);
+            Route::delete('/{vehicleId}/fuel-logs/{fuelLogId}', [FuelLogController::class, 'destroy']);
+
+            Route::get('/{vehicleId}/maintenance-logs', [MaintenanceLogController::class, 'index']);
+            Route::post('/{vehicleId}/maintenance-logs', [MaintenanceLogController::class, 'store']);
+            Route::patch('/{vehicleId}/maintenance-logs/{maintenanceLogId}', [MaintenanceLogController::class, 'update']);
+            Route::delete('/{vehicleId}/maintenance-logs/{maintenanceLogId}', [MaintenanceLogController::class, 'destroy']);
+
+            Route::get('/{vehicleId}/maintenance-rules', [MaintenanceRuleController::class, 'index']);
+            Route::post('/{vehicleId}/maintenance-rules', [MaintenanceRuleController::class, 'store']);
+            Route::patch('/{vehicleId}/maintenance-rules/{ruleId}', [MaintenanceRuleController::class, 'update']);
+            Route::delete('/{vehicleId}/maintenance-rules/{ruleId}', [MaintenanceRuleController::class, 'destroy']);
         });
     });
 });
