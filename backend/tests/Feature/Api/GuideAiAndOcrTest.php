@@ -2,12 +2,15 @@
 
 namespace Tests\Feature\Api;
 
+use App\Models\PicoPlacaCity;
 use App\Models\User;
 use App\Models\Vehicle;
+use Database\Seeders\PicoPlacaCitySeeder;
 use GuzzleHttp\Promise\PromiseInterface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use Tests\TestCase;
@@ -30,6 +33,12 @@ class GuideAiAndOcrTest extends TestCase
             'services.nvidia.model' => 'test/text-model',
             'services.nvidia.vision_model' => 'test/vision-model',
         ]);
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
     }
 
     public function test_auto_guide_ai_extracts_vehicle_and_documents_for_auto_module_only(): void
@@ -1308,6 +1317,107 @@ class GuideAiAndOcrTest extends TestCase
         Http::assertNotSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/sendMessage')
             && (str_contains((string) ($request->data()['text'] ?? ''), '503')
                 || str_contains((string) ($request->data()['text'] ?? ''), 'provider down')));
+    }
+
+    public function test_telegram_answers_pico_y_placa_queries_by_text_and_command_without_ai_extraction(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-27 14:00:00', 'UTC'));
+        $this->seed(PicoPlacaCitySeeder::class);
+        $city = PicoPlacaCity::query()->where('slug', 'bogota')->firstOrFail();
+        Http::fake(fn () => Http::response(['ok' => true, 'result' => []]));
+
+        $user = User::factory()->create();
+        $vehicle = $this->createVehicle($user, ['plate' => 'UTL032', 'plate_last_digit' => '2']);
+        $vehicle->update(['pico_placa_city_id' => $city->id, 'city_pico_placa' => 'Bogotá']);
+        $user->forceFill(['telegram_chat_id' => '889008', 'telegram_linked_at' => now()])->save();
+        $headers = ['X-Telegram-Bot-Api-Secret-Token' => 'webhook-secret-123'];
+
+        $this->withHeaders($headers)->postJson('/api/v1/telegram/webhook', [
+            'update_id' => 771,
+            'message' => [
+                'message_id' => 92,
+                'chat' => ['id' => 889008],
+                'text' => '¿Tengo pico y placa hoy?',
+            ],
+        ])->assertOk();
+
+        Http::assertSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/sendMessage')
+            && str_contains((string) ($request->data()['text'] ?? ''), '🚗 Pico y placa · UTL032')
+            && str_contains((string) ($request->data()['text'] ?? ''), 'Bogotá · Último dígito: 2')
+            && str_contains((string) ($request->data()['text'] ?? ''), 'No tienes pico y placa ese día')
+            && str_contains((string) ($request->data()['text'] ?? ''), 'Próxima restricción: 28/12/2026'));
+
+        $this->withHeaders($headers)->postJson('/api/v1/telegram/webhook', [
+            'update_id' => 772,
+            'message' => [
+                'message_id' => 93,
+                'chat' => ['id' => 889008],
+                'text' => '¿Tengo pico y placa mañana?',
+            ],
+        ])->assertOk();
+
+        Http::assertSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/sendMessage')
+            && str_contains((string) ($request->data()['text'] ?? ''), 'El 2026-12-28 aplica pico y placa para tu placa')
+            && str_contains((string) ($request->data()['text'] ?? ''), 'Dígitos del día: 1, 2'));
+
+        $this->withHeaders($headers)->postJson('/api/v1/telegram/webhook', [
+            'update_id' => 773,
+            'message' => [
+                'message_id' => 94,
+                'chat' => ['id' => 889008],
+                'text' => '/picoplaca 2026-12-28',
+            ],
+        ])->assertOk();
+
+        Http::assertNotSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/chat/completions'));
+    }
+
+    public function test_telegram_answers_pico_y_placa_from_voice_note(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-27 14:00:00', 'UTC'));
+        $this->seed(PicoPlacaCitySeeder::class);
+        $city = PicoPlacaCity::query()->where('slug', 'bogota')->firstOrFail();
+
+        Http::fake(function (ClientRequest $request) {
+            $url = $request->url();
+
+            if (str_contains($url, '/chat/completions')) {
+                return Http::response([
+                    'choices' => [[
+                        'message' => ['role' => 'assistant', 'content' => '¿Tengo pico y placa mañana?'],
+                    ]],
+                ]);
+            }
+
+            if (str_contains($url, '/getFile')) {
+                return Http::response(['ok' => true, 'result' => ['file_id' => 'voice-pico', 'file_path' => 'voice/pico.wav']]);
+            }
+
+            if (str_contains($url, '/file/bot')) {
+                return Http::response('RIFFfake-wav', 200, ['Content-Type' => 'audio/wav']);
+            }
+
+            return Http::response(['ok' => true, 'result' => []]);
+        });
+
+        $user = User::factory()->create();
+        $vehicle = $this->createVehicle($user, ['plate' => 'UTL032', 'plate_last_digit' => '2']);
+        $vehicle->update(['pico_placa_city_id' => $city->id, 'city_pico_placa' => 'Bogotá']);
+        $user->forceFill(['telegram_chat_id' => '889009', 'telegram_linked_at' => now()])->save();
+        $headers = ['X-Telegram-Bot-Api-Secret-Token' => 'webhook-secret-123'];
+
+        $this->withHeaders($headers)->postJson('/api/v1/telegram/webhook', [
+            'update_id' => 781,
+            'message' => [
+                'message_id' => 95,
+                'chat' => ['id' => 889009],
+                'voice' => ['file_id' => 'voice-pico', 'duration' => 4, 'mime_type' => 'audio/wav'],
+            ],
+        ])->assertOk();
+
+        Http::assertSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/sendMessage')
+            && str_contains((string) ($request->data()['text'] ?? ''), 'Pico y placa · UTL032')
+            && str_contains((string) ($request->data()['text'] ?? ''), 'El 2026-12-28 aplica pico y placa para tu placa'));
     }
 
     private function telegramCallbackData(string $prefix): ?string

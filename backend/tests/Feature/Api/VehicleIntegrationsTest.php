@@ -3,10 +3,12 @@
 namespace Tests\Feature\Api;
 
 use App\Mail\VehicleHistoryMail;
+use App\Models\PicoPlacaCity;
 use App\Models\User;
 use App\Models\Vehicle;
 use App\Notifications\VehicleAlertNotification;
 use App\Services\VehicleAlertService;
+use Database\Seeders\PicoPlacaCitySeeder;
 use GuzzleHttp\Promise\PromiseInterface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as ClientRequest;
@@ -427,6 +429,36 @@ class VehicleIntegrationsTest extends TestCase
         $email = $messages->first()->getOriginalMessage();
         $this->assertSame('[VeyraLife Auto] Vencimiento legal · Chevrolet Spark', $email->getSubject());
         $this->assertSame('alerts@example.test', $email->getTo()[0]->getAddress());
+    }
+
+    public function test_alert_scan_creates_pico_y_placa_alert_once_per_restricted_day(): void
+    {
+        $this->seed(PicoPlacaCitySeeder::class);
+        Carbon::setTestNow(Carbon::parse('2026-06-01 14:00:00', 'UTC'));
+        Http::fake($this->telegramAndAiFake());
+
+        $user = User::factory()->create(['email' => 'pico@example.test']);
+        $this->linkTelegram($user, '999002');
+        $city = PicoPlacaCity::query()->where('slug', 'bogota')->firstOrFail();
+        $vehicle = $this->createVehicle($user, ['plate' => 'UTL032', 'plate_last_digit' => '2']);
+        $vehicle->update(['pico_placa_city_id' => $city->id, 'city_pico_placa' => 'Bogotá']);
+
+        app(VehicleAlertService::class)->scanVehicle($vehicle);
+
+        $this->assertDatabaseCount('notifications', 1);
+        $notification = $user->notifications()->firstOrFail();
+        $this->assertSame('pico_placa', $notification->data['type']);
+        $this->assertSame('Pico y placa · Chevrolet Spark', $notification->data['title']);
+        $this->assertStringContainsString('Hoy aplica pico y placa en Bogotá entre 06:00 y 20:30.', $notification->data['message']);
+
+        Http::assertSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/sendMessage')
+            && ($request->data()['chat_id'] ?? null) === '999002'
+            && str_contains((string) ($request->data()['text'] ?? ''), 'Pico y placa')
+            && str_contains((string) ($request->data()['text'] ?? ''), 'UTL032'));
+
+        // Running the scan again on the same day must not duplicate the alert.
+        app(VehicleAlertService::class)->scanVehicle($vehicle->refresh());
+        $this->assertDatabaseCount('notifications', 1);
     }
 
     public function test_vehicle_alert_notification_declares_mail_and_database_channels(): void

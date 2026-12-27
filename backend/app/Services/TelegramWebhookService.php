@@ -37,6 +37,7 @@ final class TelegramWebhookService
         private readonly SpeechToTextService $speech,
         private readonly FuelLogService $fuelLogs,
         private readonly MaintenanceLogService $maintenanceLogs,
+        private readonly PicoPlacaService $picoPlaca,
     ) {}
 
     /**
@@ -167,6 +168,12 @@ final class TelegramWebhookService
         if (in_array($normalizedText, ['cancelar', 'cancela', 'cancelar registro', 'cancela el registro'], true)) {
             $this->cancelChat($chatId);
             $this->telegram->sendMessage($chatId, '❌ Cancelé el registro pendiente.');
+
+            return;
+        }
+
+        if ($this->isPicoPlacaQuery($text)) {
+            $this->answerPicoPlaca($user, $chatId, $text);
 
             return;
         }
@@ -336,6 +343,24 @@ final class TelegramWebhookService
         $command = strtolower((string) preg_replace('/@.*$/', '', $parts[0]));
         $argument = trim((string) ($parts[1] ?? ''));
 
+        if (in_array($command, ['/picoplaca', '/pico', '/pico-placa'], true)) {
+            $user = $this->userForChat($chatId);
+
+            if ($user === null) {
+                $this->telegram->sendMessage(
+                    $chatId,
+                    "🔗 Este chat todavía no está vinculado a VeyraLife.\n\n"
+                    .'Abre VeyraLife Auto → Integraciones y pulsa «Conectar Telegram», o envía /start con tu código.',
+                );
+
+                return;
+            }
+
+            $this->answerPicoPlaca($user, $chatId, $argument);
+
+            return;
+        }
+
         if ($command === '/start') {
             if ($argument !== '') {
                 $this->linkChat($chatId, $argument);
@@ -440,6 +465,7 @@ final class TelegramWebhookService
             ."• Foto: envíame una factura de combustible o de taller y extraigo los datos con IA.\n"
             ."• Complemento: después de la factura puedes contarme por audio o mensaje qué más se le hizo.\n"
             ."• Confirmación: te muestro el resumen con botones Guardar / Corregir / Cancelar.\n"
+            ."• Pico y placa: pregúntame «¿Tengo pico y placa hoy?» o «¿y mañana?», o usa /picoplaca.\n"
             .'• /desvincular: desconecta este chat de tu cuenta.',
         );
     }
@@ -693,6 +719,143 @@ final class TelegramWebhookService
             'saludos',
             'que tal',
         ], true);
+    }
+
+    private function isPicoPlacaQuery(string $text): bool
+    {
+        $normalized = $this->normalizeText($text);
+        $phrases = [
+            'pico y placa',
+            'picoplaca',
+            'pico placa',
+            'pico-y-placa',
+            'restriccion de placa',
+            'restriccion vehicular',
+            'puedo sacar el carro',
+            'puedo mover el carro',
+            'puedo conducir',
+            'puedo andar en el carro',
+        ];
+
+        foreach ($phrases as $phrase) {
+            if (str_contains($normalized, $phrase)) {
+                return true;
+            }
+        }
+
+        return str_contains($normalized, 'pico') && str_contains($normalized, 'placa');
+    }
+
+    private function answerPicoPlaca(User $user, string $chatId, ?string $input = null): void
+    {
+        $vehicles = $user->vehicles()->with('picoPlacaCity')->orderBy('id')->get();
+
+        if ($vehicles->isEmpty()) {
+            $this->telegram->sendMessage(
+                $chatId,
+                'Primero registra tu vehículo en VeyraLife Auto para consultar el pico y placa.',
+            );
+
+            return;
+        }
+
+        $blocks = [];
+        $hasConfigured = false;
+
+        foreach ($vehicles as $vehicle) {
+            $timezone = $vehicle->picoPlacaCity?->timezone ?: 'America/Bogota';
+            $date = $this->parsePicoPlacaDate($input, $timezone);
+            $status = $this->picoPlaca->status($vehicle, $date);
+            $lines = ["🚗 Pico y placa · {$vehicle->plate}"];
+
+            if (! ($status['configured'] ?? false)) {
+                $lines[] = 'No tienes ciudad de pico y placa configurada. Configúrala en VeyraLife Auto → Resumen → Pico y placa.';
+            } else {
+                $hasConfigured = true;
+                $lines[] = "📍 {$status['city']['name']} · Último dígito: {$status['last_digit']}";
+                $prefix = ($status['currently_restricted'] ?? false)
+                    ? '🔴 '
+                    : (($status['restricted'] ?? false) ? '⚠️ ' : '🟢 ');
+                $lines[] = $prefix.$status['message'];
+
+                if (($status['restricted_digits_today'] ?? []) !== []) {
+                    $lines[] = '🔢 Dígitos del día: '.implode(', ', $status['restricted_digits_today']);
+                }
+
+                if (is_array($status['hours'] ?? null)) {
+                    $lines[] = "🕒 Horario: {$status['hours']['start']}–{$status['hours']['end']}";
+                }
+
+                if (is_array($status['next_restriction'] ?? null)) {
+                    $nextDate = Carbon::parse($status['next_restriction']['date'])->format('d/m/Y');
+                    $lines[] = "📅 Próxima restricción: {$nextDate} ({$status['next_restriction']['start']}–{$status['next_restriction']['end']})";
+                }
+            }
+
+            $blocks[] = implode("\n", $lines);
+        }
+
+        if ($hasConfigured) {
+            $blocks[] = 'ℹ️ Información orientativa sujeta a cambios de la autoridad de movilidad.';
+        }
+
+        $this->telegram->sendMessage($chatId, implode("\n\n", $blocks));
+    }
+
+    private function parsePicoPlacaDate(?string $input, string $timezone): ?string
+    {
+        if ($input === null || trim($input) === '') {
+            return null;
+        }
+
+        $clean = trim($input);
+
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $clean) === 1) {
+            try {
+                $parsed = Carbon::createFromFormat('Y-m-d', $clean, $timezone);
+
+                if ($parsed !== false && $parsed->format('Y-m-d') === $clean) {
+                    return $clean;
+                }
+            } catch (\Throwable) {
+                // Ignore invalid explicit date and fall back to natural language parsing.
+            }
+        }
+
+        $normalized = $this->normalizeText($clean);
+        $now = Carbon::now($timezone)->startOfDay();
+
+        if (str_contains($normalized, 'pasado manana')) {
+            return $now->copy()->addDays(2)->toDateString();
+        }
+
+        if (str_contains($normalized, 'manana')) {
+            return $now->copy()->addDay()->toDateString();
+        }
+
+        if (str_contains($normalized, 'hoy') || str_contains($normalized, 'ahora')) {
+            return $now->toDateString();
+        }
+
+        $weekdays = [
+            'lunes' => 1,
+            'martes' => 2,
+            'miercoles' => 3,
+            'jueves' => 4,
+            'viernes' => 5,
+            'sabado' => 6,
+            'domingo' => 7,
+        ];
+
+        foreach ($weekdays as $name => $isoDay) {
+            if (str_contains($normalized, $name)) {
+                $diff = ($isoDay - $now->dayOfWeekIso + 7) % 7;
+
+                return $now->copy()->addDays($diff)->toDateString();
+            }
+        }
+
+        return null;
     }
 
     private function detectHint(?string $text): ?string

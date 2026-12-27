@@ -34,6 +34,23 @@ services:
     networks:
       - lifeos
 
+  scheduler:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile.prod
+    image: lifeos/app:prod
+    restart: unless-stopped
+    mem_limit: ${SCHEDULER_MEM_LIMIT:-64m}
+    env_file: ./backend/.env
+    command: php artisan schedule:work
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_started
+    networks:
+      - lifeos
+
   nginx:
     image: nginx:1.27-alpine
     restart: unless-stopped

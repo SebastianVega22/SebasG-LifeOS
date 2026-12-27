@@ -22,6 +22,7 @@ final class VehicleAlertService
         private readonly FuelConsumptionService $consumption,
         private readonly TireService $tires,
         private readonly TelegramBotService $telegram,
+        private readonly PicoPlacaService $picoPlaca,
     ) {}
 
     public function scanAll(): int
@@ -42,6 +43,7 @@ final class VehicleAlertService
         $vehicle->loadMissing('user');
         $created = 0;
 
+        $created += $this->scanPicoPlaca($vehicle);
         $created += $this->scanDocuments($vehicle);
         $created += $this->scanMaintenance($vehicle);
         $created += $this->scanConsumptionAnomaly($vehicle);
@@ -54,6 +56,30 @@ final class VehicleAlertService
         }
 
         return $created;
+    }
+
+    private function scanPicoPlaca(Vehicle $vehicle): int
+    {
+        $vehicle->loadMissing('user', 'picoPlacaCity');
+        $status = $this->picoPlaca->status($vehicle);
+
+        if (! ($status['configured'] ?? false) || ! ($status['restricted'] ?? false)) {
+            return 0;
+        }
+
+        $date = (string) $status['date'];
+        $city = (string) ($status['city']['name'] ?? 'la ciudad configurada');
+        $hours = $status['hours'] ?? ['start' => '06:00', 'end' => '20:30'];
+        $fingerprint = "pico_placa:{$vehicle->id}:{$date}";
+
+        return $this->createAlert(
+            $vehicle,
+            $fingerprint,
+            'pico_placa',
+            'warning',
+            "Pico y placa · {$vehicle->brand} {$vehicle->model}",
+            "Hoy aplica pico y placa en {$city} entre {$hours['start']} y {$hours['end']}.",
+        );
     }
 
     private function scanDocuments(Vehicle $vehicle): int

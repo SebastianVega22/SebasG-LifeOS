@@ -36,6 +36,7 @@ El frontend (`frontend/vite.config.ts`) hace proxy de `/api` y `/sanctum` hacia 
 | --- | --- | --- |
 | `app` (PHP-FPM) | 512 MiB | `APP_MEM_LIMIT` |
 | `worker` | 256 MiB | `WORKER_MEM_LIMIT` |
+| `scheduler` (solo prod) | 64 MiB | `SCHEDULER_MEM_LIMIT` |
 | `nginx` | 64 MiB | `NGINX_MEM_LIMIT` |
 | `postgres` | 512 MiB | `POSTGRES_MEM_LIMIT` |
 | `valkey` | 128 MiB | `VALKEY_MEM_LIMIT` |
