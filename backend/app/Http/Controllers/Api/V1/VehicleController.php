@@ -4,12 +4,15 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\Vehicle;
+use App\Models\VehicleCatalogModel;
 use App\Services\FuelConsumptionService;
 use App\Services\MaintenanceScheduleService;
+use App\Services\VehicleCatalogService;
 use App\Support\CacheKeys;
 use App\Support\Money;
 use App\Support\VehiclePayload;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Response;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\Rule;
@@ -20,6 +23,7 @@ class VehicleController extends Controller
     public function __construct(
         private readonly FuelConsumptionService $consumption,
         private readonly MaintenanceScheduleService $schedule,
+        private readonly VehicleCatalogService $catalog,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -52,6 +56,7 @@ class VehicleController extends Controller
         }
 
         $vehicle = $user->vehicles()->create([
+            'catalog_model_id' => $data['catalog_model_id'] ?? null,
             'brand' => $data['brand'],
             'model' => $data['model'],
             'year' => (int) $data['year'],
@@ -67,9 +72,36 @@ class VehicleController extends Controller
             'city_pico_placa' => $data['city_pico_placa'] ?? null,
         ]);
 
+        if (isset($data['catalog_model_id'])) {
+            $model = VehicleCatalogModel::query()->findOrFail($data['catalog_model_id']);
+            $this->catalog->apply($vehicle, $model);
+            $vehicle->refresh();
+        }
+
         CacheKeys::forgetVehicle($user->id, $vehicle->id);
 
         return response()->json(['data' => VehiclePayload::vehicle($vehicle)], 201);
+    }
+
+    public function applyCatalog(Request $request, int $vehicleId): JsonResponse
+    {
+        $user = $request->user();
+        $vehicle = $user->vehicles()->findOrFail($vehicleId);
+        $data = $request->validate([
+            'catalog_model_id' => ['required', 'integer', 'exists:vehicle_catalog_models,id'],
+            'overwrite' => ['sometimes', 'boolean'],
+        ]);
+
+        $model = VehicleCatalogModel::query()->findOrFail($data['catalog_model_id']);
+        $counts = $this->catalog->apply($vehicle, $model, (bool) ($data['overwrite'] ?? false));
+
+        return response()->json([
+            'data' => [
+                'vehicle' => VehiclePayload::vehicle($vehicle->refresh()),
+                'cloned' => $counts,
+                'catalog_model' => $this->catalog->detailPayload($model),
+            ],
+        ]);
     }
 
     public function show(Request $request, int $vehicleId): JsonResponse
@@ -147,7 +179,7 @@ class VehicleController extends Controller
         return response()->json(['data' => VehiclePayload::vehicle($vehicle->refresh())]);
     }
 
-    public function destroy(Request $request, int $vehicleId): JsonResponse
+    public function destroy(Request $request, int $vehicleId): JsonResponse|Response
     {
         $user = $request->user();
         $vehicle = $user->vehicles()->findOrFail($vehicleId);
@@ -199,6 +231,7 @@ class VehicleController extends Controller
         $maxYear = (int) date('Y') + 1;
 
         return [
+            'catalog_model_id' => ['sometimes', 'nullable', 'integer', 'exists:vehicle_catalog_models,id'],
             'brand' => [$required, 'string', 'max:80'],
             'model' => [$required, 'string', 'max:80'],
             'year' => [$required, 'integer', 'between:1900,'.$maxYear],

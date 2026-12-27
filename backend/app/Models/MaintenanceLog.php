@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'total_cost',
     'notes',
     'attachment_path',
+    'attachment_name',
 ])]
 class MaintenanceLog extends Model
 {

@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
+    'catalog_model_id',
     'brand',
     'model',
     'year',
@@ -65,5 +66,15 @@ class Vehicle extends Model
     public function tireLogs(): HasMany
     {
         return $this->hasMany(TireLog::class);
+    }
+
+    public function specs(): HasMany
+    {
+        return $this->hasMany(VehicleSpec::class);
+    }
+
+    public function catalogModel(): BelongsTo
+    {
+        return $this->belongsTo(VehicleCatalogModel::class, 'catalog_model_id');
     }
 }

@@ -38,7 +38,7 @@ class User extends Authenticatable
      */
     public function settingsWithDefaults(): array
     {
-        return array_replace_recursive(SettingsDefaults::all(), $this->settings ?? []);
+        return SettingsDefaults::merge(SettingsDefaults::all(), $this->settings ?? []);
     }
 
     public function financialAccounts(): HasMany

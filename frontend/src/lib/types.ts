@@ -37,6 +37,8 @@ export interface VehicleSettings {
   odometer_reminder_days: number
   tire_rotation_km: number
   tire_actions: string[]
+  checklist_oil_km: number
+  checklist_items: string[]
 }
 
 export interface UserSettings {
@@ -415,6 +417,7 @@ export interface AiAnalysis {
 
 export interface Vehicle {
   id: number
+  catalog_model_id: number | null
   brand: string
   model: string
   year: number
@@ -511,6 +514,7 @@ export interface MaintenanceLog {
   total_cost: string
   notes: string | null
   attachment_path: string | null
+  attachment_name: string | null
   items: MaintenanceItem[]
 }
 
@@ -578,6 +582,86 @@ export interface TireStatus {
   }
   last_alignment: { date: string; odometer: string } | null
   last_balancing: { date: string; odometer: string } | null
+}
+
+export interface VehicleSpec {
+  id: number
+  vehicle_id: number
+  category: string
+  label: string
+  value: string | null
+  notes: string | null
+}
+
+export interface VehicleCatalogModel {
+  id: number
+  brand: string
+  model: string
+  year_from: number
+  year_to: number
+  engine: string | null
+  fuel_type: string
+  tank_capacity: string | null
+  specs_count: number
+  rules_count: number
+}
+
+export interface VehicleCatalogDetail extends VehicleCatalogModel {
+  specs: {
+    id: number
+    category: string
+    label: string
+    recommended_value: string
+    notes: string | null
+  }[]
+  rules: {
+    id: number
+    title: string
+    category: string | null
+    interval_km: number | null
+    interval_months: number | null
+  }[]
+}
+
+export interface ServicePrediction {
+  rule_id: number
+  title: string
+  category: string | null
+  status: 'ok' | 'near' | 'overdue'
+  color: 'green' | 'yellow' | 'red'
+  km_remaining: string | null
+  days_remaining_by_date: number | null
+  next_due_odometer: string | null
+  next_due_date: string | null
+  estimated_days: number | null
+  estimated_date: string | null
+  estimated_months: number | null
+  source: 'km' | 'date' | null
+  message: string
+}
+
+export interface VehiclePrediction {
+  monthly_km: string | null
+  daily_km: string | null
+  efficiency: string | null
+  efficiency_unit: string
+  predictions: ServicePrediction[]
+}
+
+export interface ChecklistAlert {
+  type: string
+  severity: 'danger' | 'warning' | 'info'
+  icon: string
+  message: string
+  reference_id: number | null
+}
+
+export interface VehicleChecklist {
+  date: string
+  current_odometer: string
+  alerts: ChecklistAlert[]
+  manual_items: { key: string; label: string }[]
+  ready: boolean
 }
 
 export interface VehicleNotification {

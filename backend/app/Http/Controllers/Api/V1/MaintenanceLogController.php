@@ -9,7 +9,9 @@ use App\Services\MaintenanceLogService;
 use App\Support\CacheKeys;
 use App\Support\VehiclePayload;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Response;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 
 class MaintenanceLogController extends Controller
@@ -38,6 +40,7 @@ class MaintenanceLogController extends Controller
     {
         $vehicle = $this->vehicle($request, $vehicleId);
         $data = $request->validate($this->rules($request, partial: false));
+        $data = $this->attachUploadedFile($request, $vehicle, $data);
 
         $log = $this->logs->store($vehicle, $data);
 
@@ -54,8 +57,18 @@ class MaintenanceLogController extends Controller
         $vehicle = $this->vehicle($request, $vehicleId);
         $log = $vehicle->maintenanceLogs()->findOrFail($maintenanceLogId);
         $data = $request->validate($this->rules($request, partial: true));
+        $previousPath = $log->attachment_path;
+        $data = $this->attachUploadedFile($request, $vehicle, $data);
 
         $log = $this->logs->update($vehicle, $log, $data);
+
+        if (
+            $previousPath !== null
+            && isset($data['attachment_path'])
+            && $data['attachment_path'] !== $previousPath
+        ) {
+            Storage::disk('local')->delete($previousPath);
+        }
 
         CacheKeys::forgetVehicle($request->user()->id, $vehicle->id);
 
@@ -65,7 +78,7 @@ class MaintenanceLogController extends Controller
         ]);
     }
 
-    public function destroy(Request $request, int $vehicleId, int $maintenanceLogId): JsonResponse
+    public function destroy(Request $request, int $vehicleId, int $maintenanceLogId): JsonResponse|Response
     {
         $vehicle = $this->vehicle($request, $vehicleId);
         $log = $vehicle->maintenanceLogs()->findOrFail($maintenanceLogId);
@@ -77,9 +90,40 @@ class MaintenanceLogController extends Controller
         return response()->noContent();
     }
 
+    public function downloadAttachment(Request $request, int $vehicleId, int $maintenanceLogId)
+    {
+        $vehicle = $this->vehicle($request, $vehicleId);
+        $log = $vehicle->maintenanceLogs()->findOrFail($maintenanceLogId);
+
+        if ($log->attachment_path === null || ! Storage::disk('local')->exists($log->attachment_path)) {
+            abort(404);
+        }
+
+        return Storage::disk('local')->download(
+            $log->attachment_path,
+            $log->attachment_name ?? basename($log->attachment_path),
+        );
+    }
+
     private function vehicle(Request $request, int $vehicleId): Vehicle
     {
         return $request->user()->vehicles()->findOrFail($vehicleId);
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function attachUploadedFile(Request $request, Vehicle $vehicle, array $data): array
+    {
+        $file = $request->file('attachment');
+
+        if ($file !== null) {
+            $data['attachment_path'] = $file->store("vehicle-maintenance/{$vehicle->id}", 'local');
+            $data['attachment_name'] = $file->getClientOriginalName();
+        }
+
+        return $data;
     }
 
     /**
@@ -102,6 +146,7 @@ class MaintenanceLogController extends Controller
             'parts_cost' => ['sometimes', 'numeric', 'min:0', 'max:9999999999'],
             'notes' => ['sometimes', 'nullable', 'string', 'max:5000'],
             'attachment_path' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'attachment' => ['sometimes', 'nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],
             'manual_odometer_correction' => ['sometimes', 'boolean'],
             'items' => ['sometimes', 'array'],
             'items.*.part_name' => ['required', 'string', 'max:150'],

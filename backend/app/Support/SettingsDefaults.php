@@ -10,6 +10,34 @@ class SettingsDefaults
      *
      * @return array<string, mixed>
      */
+    /**
+     * Recursively merges overrides over base settings. Associative maps are
+     * merged key by key; lists (e.g. checklist_items) are replaced whole so
+     * shorter lists never keep stale trailing defaults.
+     *
+     * @param  array<string, mixed>  $base
+     * @param  array<string, mixed>  $overrides
+     * @return array<string, mixed>
+     */
+    public static function merge(array $base, array $overrides): array
+    {
+        foreach ($overrides as $key => $value) {
+            if (
+                array_key_exists($key, $base)
+                && is_array($base[$key])
+                && is_array($value)
+                && ! array_is_list($base[$key])
+                && ! array_is_list($value)
+            ) {
+                $base[$key] = self::merge($base[$key], $value);
+            } else {
+                $base[$key] = $value;
+            }
+        }
+
+        return $base;
+    }
+
     public static function all(): array
     {
         return [
@@ -60,6 +88,14 @@ class SettingsDefaults
                 'odometer_reminder_days' => 15,
                 'tire_rotation_km' => 10000,
                 'tire_actions' => ['purchase', 'rotation', 'alignment', 'balancing'],
+                'checklist_oil_km' => 5000,
+                'checklist_items' => [
+                    'Refrigerante',
+                    'Luces',
+                    'Limpiaparabrisas',
+                    'Presión de llantas (incluido repuesto)',
+                    'Estado físico del kit de carretera',
+                ],
             ],
         ];
     }

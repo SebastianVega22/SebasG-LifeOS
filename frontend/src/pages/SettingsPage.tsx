@@ -467,6 +467,196 @@ export function SettingsPage() {
         </div>
       </Section>
 
+      {form.vehicle && (
+        <Section
+          title="Vehículo"
+          description="Umbrales del semáforo de mantenimiento, alertas legales, llantas y checklist antes de viajar. Todo el módulo Mi Vehículo lee estos valores."
+        >
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            <div>
+              <label htmlFor="vehicle_volume_unit" className={labelClass}>
+                Unidad de volumen por defecto
+              </label>
+              <select
+                id="vehicle_volume_unit"
+                value={form.vehicle.default_volume_unit}
+                onChange={(event) =>
+                  update('vehicle', {
+                    ...form.vehicle!,
+                    default_volume_unit: event.target.value as 'gal' | 'l',
+                  })
+                }
+                className={inputClass}
+              >
+                <option value="gal">Galones (gal)</option>
+                <option value="l">Litros (L)</option>
+              </select>
+              <p className={helperClass}>Se usa al crear vehículos nuevos.</p>
+            </div>
+            <div>
+              <label htmlFor="vehicle_near_km_pct" className={labelClass}>
+                Semáforo: % de km para “próximo”
+              </label>
+              <input
+                id="vehicle_near_km_pct"
+                type="number"
+                min={0}
+                max={50}
+                step="0.5"
+                value={form.vehicle.near_km_pct}
+                onChange={(event) =>
+                  update('vehicle', { ...form.vehicle!, near_km_pct: numberFrom(event) })
+                }
+                className={inputClass}
+              />
+              <p className={helperClass}>Amarillo cuando falta menos de este % del intervalo.</p>
+            </div>
+            <div>
+              <label htmlFor="vehicle_near_days" className={labelClass}>
+                Semáforo: días para “próximo”
+              </label>
+              <input
+                id="vehicle_near_days"
+                type="number"
+                min={0}
+                max={365}
+                value={form.vehicle.near_days}
+                onChange={(event) =>
+                  update('vehicle', { ...form.vehicle!, near_days: numberFrom(event) })
+                }
+                className={inputClass}
+              />
+              <p className={helperClass}>Amarillo cuando faltan estos días o menos.</p>
+            </div>
+            <div>
+              <label htmlFor="vehicle_anomaly" className={labelClass}>
+                Anomalía de consumo (%)
+              </label>
+              <input
+                id="vehicle_anomaly"
+                type="number"
+                min={1}
+                max={100}
+                value={form.vehicle.consumption_anomaly_pct}
+                onChange={(event) =>
+                  update('vehicle', {
+                    ...form.vehicle!,
+                    consumption_anomaly_pct: numberFrom(event),
+                  })
+                }
+                className={inputClass}
+              />
+              <p className={helperClass}>Caída de rendimiento que dispara alerta.</p>
+            </div>
+            <div>
+              <label htmlFor="vehicle_doc_days" className={labelClass}>
+                Avisos legales (días antes)
+              </label>
+              <input
+                id="vehicle_doc_days"
+                type="text"
+                value={form.vehicle.document_warning_days.join(', ')}
+                onChange={(event) =>
+                  update('vehicle', {
+                    ...form.vehicle!,
+                    document_warning_days: event.target.value
+                      .split(',')
+                      .map((part) => Number(part.trim()))
+                      .filter((value) => Number.isInteger(value) && value >= 0 && value <= 365),
+                  })
+                }
+                className={inputClass}
+                placeholder="30, 15, 7"
+              />
+              <p className={helperClass}>Separados por coma. Ej. 30, 15, 7.</p>
+            </div>
+            <div>
+              <label htmlFor="vehicle_odometer_reminder" className={labelClass}>
+                Recordatorio de odómetro (días)
+              </label>
+              <input
+                id="vehicle_odometer_reminder"
+                type="number"
+                min={1}
+                max={90}
+                value={form.vehicle.odometer_reminder_days}
+                onChange={(event) =>
+                  update('vehicle', {
+                    ...form.vehicle!,
+                    odometer_reminder_days: numberFrom(event),
+                  })
+                }
+                className={inputClass}
+              />
+              <p className={helperClass}>Días sin registros antes de avisar.</p>
+            </div>
+            <div>
+              <label htmlFor="vehicle_rotation_km" className={labelClass}>
+                Rotación de llantas (km)
+              </label>
+              <input
+                id="vehicle_rotation_km"
+                type="number"
+                min={100}
+                max={200000}
+                value={form.vehicle.tire_rotation_km}
+                onChange={(event) =>
+                  update('vehicle', {
+                    ...form.vehicle!,
+                    tire_rotation_km: numberFrom(event),
+                  })
+                }
+                className={inputClass}
+              />
+              <p className={helperClass}>Intervalo para el recordatorio de rotación.</p>
+            </div>
+            <div>
+              <label htmlFor="vehicle_checklist_oil" className={labelClass}>
+                Checklist: km para revisar aceite
+              </label>
+              <input
+                id="vehicle_checklist_oil"
+                type="number"
+                min={100}
+                max={100000}
+                value={form.vehicle.checklist_oil_km}
+                onChange={(event) =>
+                  update('vehicle', {
+                    ...form.vehicle!,
+                    checklist_oil_km: numberFrom(event),
+                  })
+                }
+                className={inputClass}
+              />
+              <p className={helperClass}>Se usa si no hay regla de aceite con intervalo en km.</p>
+            </div>
+            <div className="sm:col-span-2 lg:col-span-4">
+              <label htmlFor="vehicle_checklist_items" className={labelClass}>
+                Revisión visual “Antes de viajar” (una por línea)
+              </label>
+              <textarea
+                id="vehicle_checklist_items"
+                rows={4}
+                value={form.vehicle.checklist_items.join('\n')}
+                onChange={(event) =>
+                  update('vehicle', {
+                    ...form.vehicle!,
+                    checklist_items: event.target.value
+                      .split('\n')
+                      .map((line) => line.trim())
+                      .filter((line) => line !== ''),
+                  })
+                }
+                className={inputClass}
+              />
+              <p className={helperClass}>
+                Lista dinámica de puntos manuales que se marcan antes de salir a carretera.
+              </p>
+            </div>
+          </div>
+        </Section>
+      )}
+
       {mutation.isError && (
         <p role="alert" aria-live="polite" className={errorClass}>
           {getErrorMessage(mutation.error)}
