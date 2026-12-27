@@ -7,6 +7,7 @@ RUN apk add --no-cache \
         oniguruma-dev \
         tesseract-ocr \
         tesseract-ocr-data-spa \
+        imagemagick \
         $PHPIZE_DEPS \
     && docker-php-ext-install -j"$(nproc)" \
         pdo_pgsql \
