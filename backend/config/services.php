@@ -53,7 +53,7 @@ return [
             explode(',', (string) env('NVIDIA_VISION_FALLBACK_MODELS', 'thinkingmachines/inkling-2-mini,thinkingmachines/inkling-2-small')),
         ))),
         'ocr_driver' => env('VEHICLE_OCR_DRIVER', 'auto'),
-        'transcription_model' => env('NVIDIA_TRANSCRIPTION_MODEL', 'openai/whisper-large-v3'),
+        'transcription_model' => env('NVIDIA_TRANSCRIPTION_MODEL', 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning'),
         'transcription_language' => env('NVIDIA_TRANSCRIPTION_LANGUAGE', 'es'),
         'transcription_timeout' => (int) env('NVIDIA_TRANSCRIPTION_TIMEOUT', 60),
         'transcription_max_seconds' => (int) env('NVIDIA_TRANSCRIPTION_MAX_SECONDS', 120),

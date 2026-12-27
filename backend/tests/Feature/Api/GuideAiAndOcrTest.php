@@ -878,11 +878,17 @@ class GuideAiAndOcrTest extends TestCase
         Http::fake(function (ClientRequest $request) {
             $url = $request->url();
 
-            if (str_contains($url, '/audio/transcriptions')) {
-                return Http::response(['text' => 'Tanqueé 10 galones a 16.500 en Terpel, odómetro 24.300']);
-            }
-
             if (str_contains($url, '/chat/completions')) {
+                $encoded = (string) json_encode($request->data(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+                if (str_contains($encoded, 'input_audio')) {
+                    return Http::response([
+                        'choices' => [[
+                            'message' => ['role' => 'assistant', 'content' => 'Tanqueé 10 galones a 16.500 en Terpel, odómetro 24.300'],
+                        ]],
+                    ]);
+                }
+
                 return $this->aiResponse([
                     'document_type' => 'fuel',
                     'plate' => 'ABC123',
@@ -898,11 +904,11 @@ class GuideAiAndOcrTest extends TestCase
             }
 
             if (str_contains($url, '/getFile')) {
-                return Http::response(['ok' => true, 'result' => ['file_id' => 'voice-fuel', 'file_path' => 'voice/fuel.oga']]);
+                return Http::response(['ok' => true, 'result' => ['file_id' => 'voice-fuel', 'file_path' => 'voice/fuel.wav']]);
             }
 
             if (str_contains($url, '/file/bot')) {
-                return Http::response('OggSfake-audio', 200, ['Content-Type' => 'audio/ogg']);
+                return Http::response('RIFFfake-wav', 200, ['Content-Type' => 'audio/wav']);
             }
 
             return Http::response(['ok' => true, 'result' => []]);
@@ -918,12 +924,13 @@ class GuideAiAndOcrTest extends TestCase
             'message' => [
                 'message_id' => 83,
                 'chat' => ['id' => 889003],
-                'voice' => ['file_id' => 'voice-fuel', 'duration' => 6, 'mime_type' => 'audio/ogg'],
+                'voice' => ['file_id' => 'voice-fuel', 'duration' => 6, 'mime_type' => 'audio/wav'],
             ],
         ])->assertOk();
 
-        Http::assertSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/audio/transcriptions')
-            && str_contains((string) json_encode($request->data(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'openai/whisper-large-v3'));
+        Http::assertSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/chat/completions')
+            && str_contains((string) json_encode($request->data(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'input_audio')
+            && str_contains((string) json_encode($request->data(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning'));
 
         Http::assertSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/sendMessage')
             && str_contains((string) ($request->data()['text'] ?? ''), 'Revisa tu tanqueada antes de guardar')
@@ -1032,10 +1039,6 @@ class GuideAiAndOcrTest extends TestCase
         Http::fake(function (ClientRequest $request) {
             $url = $request->url();
 
-            if (str_contains($url, '/audio/transcriptions')) {
-                return Http::response(['text' => 'También le hicieron mano de obra por 70 mil']);
-            }
-
             if (str_contains($url, '/getFile')) {
                 return Http::response(['ok' => true, 'result' => ['file_id' => 'photo-or-voice', 'file_path' => 'photos/factura.jpg']]);
             }
@@ -1046,6 +1049,14 @@ class GuideAiAndOcrTest extends TestCase
 
             if (str_contains($url, '/chat/completions')) {
                 $encoded = (string) json_encode($request->data(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+                if (str_contains($encoded, 'input_audio')) {
+                    return Http::response([
+                        'choices' => [[
+                            'message' => ['role' => 'assistant', 'content' => 'También le hicieron mano de obra por 70 mil'],
+                        ]],
+                    ]);
+                }
 
                 if (str_contains($encoded, 'Corrección/agregado del usuario')) {
                     return $this->aiResponse([
@@ -1114,11 +1125,12 @@ class GuideAiAndOcrTest extends TestCase
             'message' => [
                 'message_id' => 88,
                 'chat' => ['id' => 889005],
-                'voice' => ['file_id' => 'photo-or-voice', 'duration' => 5, 'mime_type' => 'audio/ogg'],
+                'voice' => ['file_id' => 'photo-or-voice', 'duration' => 5, 'mime_type' => 'audio/wav'],
             ],
         ])->assertOk();
 
-        Http::assertSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/audio/transcriptions'));
+        Http::assertSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/chat/completions')
+            && str_contains((string) json_encode($request->data(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'input_audio'));
         Http::assertSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/sendMessage')
             && str_contains((string) ($request->data()['text'] ?? ''), 'MANO DE OBRA FRENOS')
             && str_contains((string) ($request->data()['text'] ?? ''), 'Total: COP 390.000'));
@@ -1262,16 +1274,16 @@ class GuideAiAndOcrTest extends TestCase
         Http::fake(function (ClientRequest $request) {
             $url = $request->url();
 
-            if (str_contains($url, '/audio/transcriptions')) {
+            if (str_contains($url, '/chat/completions')) {
                 return Http::response(['error' => 'provider down 503'], 503);
             }
 
             if (str_contains($url, '/getFile')) {
-                return Http::response(['ok' => true, 'result' => ['file_id' => 'broken-voice', 'file_path' => 'voice/broken.oga']]);
+                return Http::response(['ok' => true, 'result' => ['file_id' => 'broken-voice', 'file_path' => 'voice/broken.wav']]);
             }
 
             if (str_contains($url, '/file/bot')) {
-                return Http::response('OggSfake-audio', 200, ['Content-Type' => 'audio/ogg']);
+                return Http::response('RIFFfake-wav', 200, ['Content-Type' => 'audio/wav']);
             }
 
             return Http::response(['ok' => true, 'result' => []]);
@@ -1287,7 +1299,7 @@ class GuideAiAndOcrTest extends TestCase
             'message' => [
                 'message_id' => 91,
                 'chat' => ['id' => 889007],
-                'voice' => ['file_id' => 'broken-voice', 'duration' => 4, 'mime_type' => 'audio/ogg'],
+                'voice' => ['file_id' => 'broken-voice', 'duration' => 4, 'mime_type' => 'audio/wav'],
             ],
         ])->assertOk();
 
