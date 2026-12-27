@@ -51,7 +51,7 @@ class User extends Authenticatable
      */
     public function settingsWithDefaults(): array
     {
-        return array_replace_recursive(SettingsDefaults::all(), $this->settings ?? []);
+        return SettingsDefaults::merge(SettingsDefaults::all(), $this->settings ?? []);
     }
 
     public function financialAccounts(): HasMany
@@ -127,5 +127,10 @@ class User extends Authenticatable
     public function investments(): HasMany
     {
         return $this->hasMany(Investment::class);
+    }
+
+    public function vehicles(): HasMany
+    {
+        return $this->hasMany(Vehicle::class);
     }
 }

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Enums\DebtStrategy;
 use App\Http\Controllers\Controller;
+use App\Support\SettingsDefaults;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -44,11 +45,35 @@ class SettingsController extends Controller
             'streak.days' => ['sometimes', 'integer', 'between:1,365'],
             'streak.min_completion_pct' => ['sometimes', 'integer', 'between:0,100'],
             'streak.multiplier' => ['sometimes', 'numeric', 'between:1,5'],
+            'vehicle' => ['sometimes', 'array'],
+            'vehicle.default_volume_unit' => ['sometimes', 'in:gal,l'],
+            'vehicle.near_km_pct' => ['sometimes', 'numeric', 'between:0,50'],
+            'vehicle.near_days' => ['sometimes', 'integer', 'between:0,365'],
+            'vehicle.consumption_anomaly_pct' => ['sometimes', 'numeric', 'between:1,100'],
+            'vehicle.fuel_types' => ['sometimes', 'array', 'min:1'],
+            'vehicle.fuel_types.*' => ['string', 'max:30'],
+            'vehicle.fuel_grades' => ['sometimes', 'array', 'min:1'],
+            'vehicle.fuel_grades.*' => ['string', 'max:30'],
+            'vehicle.maintenance_types' => ['sometimes', 'array', 'min:1'],
+            'vehicle.maintenance_types.*' => ['in:preventive,corrective'],
+            'vehicle.maintenance_categories' => ['sometimes', 'array', 'min:1'],
+            'vehicle.maintenance_categories.*' => ['string', 'max:50'],
+            'vehicle.document_types' => ['sometimes', 'array', 'min:1'],
+            'vehicle.document_types.*' => ['string', 'max:30'],
+            'vehicle.document_warning_days' => ['sometimes', 'array', 'min:1'],
+            'vehicle.document_warning_days.*' => ['integer', 'between:0,365'],
+            'vehicle.odometer_reminder_days' => ['sometimes', 'integer', 'between:1,90'],
+            'vehicle.tire_rotation_km' => ['sometimes', 'integer', 'between:100,200000'],
+            'vehicle.tire_actions' => ['sometimes', 'array', 'min:1'],
+            'vehicle.tire_actions.*' => ['in:purchase,rotation,alignment,balancing'],
+            'vehicle.checklist_oil_km' => ['sometimes', 'integer', 'between:100,100000'],
+            'vehicle.checklist_items' => ['sometimes', 'array', 'min:1'],
+            'vehicle.checklist_items.*' => ['string', 'max:120'],
         ]);
 
         $user = $request->user();
         $current = $user->settingsWithDefaults();
-        $settings = array_replace_recursive($current, $data);
+        $settings = SettingsDefaults::merge($current, $data);
 
         if (array_key_exists('paydays', $data)) {
             $settings['paydays'] = array_values(array_map('intval', $data['paydays']));

@@ -10,6 +10,7 @@ use App\Services\FinanceTransactionService;
 use App\Support\CacheKeys;
 use App\Support\Money;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Response;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 
@@ -165,7 +166,7 @@ class MonthlyPaymentController extends Controller
         return response()->json(['data' => $this->recurringPayload($template)], 201);
     }
 
-    public function destroyRecurringPayment(Request $request, int $templateId): JsonResponse
+    public function destroyRecurringPayment(Request $request, int $templateId): JsonResponse|Response
     {
         $user = $request->user();
         $template = $user->recurringPayments()->findOrFail($templateId);

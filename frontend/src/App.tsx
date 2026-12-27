@@ -13,6 +13,7 @@ import { RewardsPage } from './pages/RewardsPage'
 import { SchedulePage } from './pages/SchedulePage'
 import { SettingsPage } from './pages/SettingsPage'
 import { SimulatorPage } from './pages/SimulatorPage'
+import { VehiclesPage } from './pages/VehiclesPage'
 
 export default function App() {
   return (
@@ -27,6 +28,7 @@ export default function App() {
           <Route index element={<DashboardPage />} />
           <Route path="finance" element={<FinancePage />} />
           <Route path="finance/investments" element={<FinanceInvestmentsPage />} />
+          <Route path="vehicles" element={<VehiclesPage />} />
           <Route path="simulator" element={<SimulatorPage />} />
           <Route path="schedule" element={<SchedulePage />} />
           <Route path="rewards" element={<RewardsPage />} />

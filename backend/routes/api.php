@@ -4,11 +4,21 @@ use App\Http\Controllers\Api\V1\AdminUserController;
 use App\Http\Controllers\Api\V1\AiController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\FinanceController;
+use App\Http\Controllers\Api\V1\FuelLogController;
 use App\Http\Controllers\Api\V1\InvestmentController;
+use App\Http\Controllers\Api\V1\MaintenanceLogController;
+use App\Http\Controllers\Api\V1\MaintenanceRuleController;
 use App\Http\Controllers\Api\V1\MonthlyPaymentController;
 use App\Http\Controllers\Api\V1\RewardsController;
 use App\Http\Controllers\Api\V1\ScheduleController;
 use App\Http\Controllers\Api\V1\SettingsController;
+use App\Http\Controllers\Api\V1\TireLogController;
+use App\Http\Controllers\Api\V1\VehicleCatalogController;
+use App\Http\Controllers\Api\V1\VehicleController;
+use App\Http\Controllers\Api\V1\VehicleDocumentController;
+use App\Http\Controllers\Api\V1\VehicleIntelligenceController;
+use App\Http\Controllers\Api\V1\VehicleNotificationController;
+use App\Http\Controllers\Api\V1\VehicleSpecController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function (): void {
@@ -94,5 +104,61 @@ Route::prefix('v1')->group(function (): void {
                 Route::post('/users/{user}/toggle-active', [AdminUserController::class, 'toggleActive']);
                 Route::delete('/users/{user}', [AdminUserController::class, 'destroy']);
             });
+
+        Route::prefix('vehicles')->group(function (): void {
+            Route::get('/', [VehicleController::class, 'index']);
+            Route::post('/', [VehicleController::class, 'store']);
+            Route::get('/{vehicleId}', [VehicleController::class, 'show']);
+            Route::patch('/{vehicleId}', [VehicleController::class, 'update']);
+            Route::delete('/{vehicleId}', [VehicleController::class, 'destroy']);
+            Route::post('/{vehicleId}/odometer-correction', [VehicleController::class, 'correctOdometer']);
+            Route::post('/{vehicleId}/catalog', [VehicleController::class, 'applyCatalog']);
+            Route::get('/{vehicleId}/prediction', [VehicleIntelligenceController::class, 'prediction']);
+            Route::get('/{vehicleId}/checklist', [VehicleIntelligenceController::class, 'checklist']);
+            Route::get('/{vehicleId}/history-pdf', [VehicleIntelligenceController::class, 'historyPdf']);
+
+            Route::get('/{vehicleId}/specs', [VehicleSpecController::class, 'index']);
+            Route::post('/{vehicleId}/specs', [VehicleSpecController::class, 'store']);
+            Route::patch('/{vehicleId}/specs/{specId}', [VehicleSpecController::class, 'update']);
+            Route::delete('/{vehicleId}/specs/{specId}', [VehicleSpecController::class, 'destroy']);
+
+            Route::get('/{vehicleId}/fuel-logs', [FuelLogController::class, 'index']);
+            Route::post('/{vehicleId}/fuel-logs', [FuelLogController::class, 'store']);
+            Route::patch('/{vehicleId}/fuel-logs/{fuelLogId}', [FuelLogController::class, 'update']);
+            Route::delete('/{vehicleId}/fuel-logs/{fuelLogId}', [FuelLogController::class, 'destroy']);
+
+            Route::get('/{vehicleId}/maintenance-logs', [MaintenanceLogController::class, 'index']);
+            Route::post('/{vehicleId}/maintenance-logs', [MaintenanceLogController::class, 'store']);
+            Route::patch('/{vehicleId}/maintenance-logs/{maintenanceLogId}', [MaintenanceLogController::class, 'update']);
+            Route::delete('/{vehicleId}/maintenance-logs/{maintenanceLogId}', [MaintenanceLogController::class, 'destroy']);
+            Route::get('/{vehicleId}/maintenance-logs/{maintenanceLogId}/attachment', [MaintenanceLogController::class, 'downloadAttachment']);
+
+            Route::get('/{vehicleId}/maintenance-rules', [MaintenanceRuleController::class, 'index']);
+            Route::post('/{vehicleId}/maintenance-rules', [MaintenanceRuleController::class, 'store']);
+            Route::patch('/{vehicleId}/maintenance-rules/{ruleId}', [MaintenanceRuleController::class, 'update']);
+            Route::delete('/{vehicleId}/maintenance-rules/{ruleId}', [MaintenanceRuleController::class, 'destroy']);
+
+            Route::get('/{vehicleId}/documents', [VehicleDocumentController::class, 'index']);
+            Route::post('/{vehicleId}/documents', [VehicleDocumentController::class, 'store']);
+            Route::patch('/{vehicleId}/documents/{documentId}', [VehicleDocumentController::class, 'update']);
+            Route::delete('/{vehicleId}/documents/{documentId}', [VehicleDocumentController::class, 'destroy']);
+            Route::get('/{vehicleId}/documents/{documentId}/file', [VehicleDocumentController::class, 'download']);
+
+            Route::get('/{vehicleId}/tire-logs', [TireLogController::class, 'index']);
+            Route::post('/{vehicleId}/tire-logs', [TireLogController::class, 'store']);
+            Route::patch('/{vehicleId}/tire-logs/{tireLogId}', [TireLogController::class, 'update']);
+            Route::delete('/{vehicleId}/tire-logs/{tireLogId}', [TireLogController::class, 'destroy']);
+        });
+
+        Route::prefix('vehicle-catalog')->group(function (): void {
+            Route::get('/', [VehicleCatalogController::class, 'index']);
+            Route::get('/{catalogModelId}', [VehicleCatalogController::class, 'show']);
+        });
+
+        Route::prefix('notifications')->group(function (): void {
+            Route::get('/', [VehicleNotificationController::class, 'index']);
+            Route::post('/read-all', [VehicleNotificationController::class, 'markAllRead']);
+            Route::post('/{notificationId}/read', [VehicleNotificationController::class, 'markRead']);
+        });
     });
 });

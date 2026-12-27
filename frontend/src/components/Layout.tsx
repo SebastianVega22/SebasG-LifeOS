@@ -6,6 +6,7 @@ import { LanguageSwitcher, ThemeToggle } from './Preferences'
 const navigation: { to: string; labelKey: string; end: boolean; icon: IconName; onboardingOnly?: boolean }[] = [
   { to: '/', labelKey: 'Overview', end: true, icon: 'overview' },
   { to: '/finance', labelKey: 'Finance', end: false, icon: 'finance' },
+  { to: '/vehicles', labelKey: 'VeyraLife Auto', end: false, icon: 'vehicles' },
   { to: '/simulator', labelKey: 'Simulator', end: false, icon: 'simulator' },
   { to: '/schedule', labelKey: 'Schedule', end: false, icon: 'schedule' },
   { to: '/rewards', labelKey: 'Rewards', end: false, icon: 'rewards' },
@@ -17,6 +18,7 @@ const navigation: { to: string; labelKey: string; end: boolean; icon: IconName; 
 type IconName =
   | 'overview'
   | 'finance'
+  | 'vehicles'
   | 'simulator'
   | 'schedule'
   | 'rewards'
@@ -51,6 +53,14 @@ function Icon({ name, className }: { name: IconName; className?: string }) {
           <path d="M3 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
           <path d="M3 10h18" />
           <path d="M7 15h4" />
+        </>
+      )}
+      {name === 'vehicles' && (
+        <>
+          <path d="M5 17h14v-5l-1.8-4.2A2 2 0 0 0 15.4 6H8.6a2 2 0 0 0-1.8 1.8L5 12z" />
+          <path d="M5 12h14" />
+          <circle cx="7.5" cy="17" r="1.5" />
+          <circle cx="16.5" cy="17" r="1.5" />
         </>
       )}
       {name === 'simulator' && (

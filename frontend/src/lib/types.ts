@@ -23,6 +23,26 @@ export interface DebtEngineSettings {
 
 export type Language = 'en' | 'es' | 'pt'
 
+export type VolumeUnit = 'gal' | 'l'
+
+export interface VehicleSettings {
+  default_volume_unit: VolumeUnit
+  near_km_pct: number
+  near_days: number
+  consumption_anomaly_pct: number
+  fuel_types: string[]
+  fuel_grades: string[]
+  maintenance_types: string[]
+  maintenance_categories: string[]
+  document_types: string[]
+  document_warning_days: number[]
+  odometer_reminder_days: number
+  tire_rotation_km: number
+  tire_actions: string[]
+  checklist_oil_km: number
+  checklist_items: string[]
+}
+
 export interface UserSettings {
   language: Language
   currency: string
@@ -46,6 +66,7 @@ export interface UserSettings {
     min_completion_pct: number
     multiplier: number
   }
+  vehicle?: VehicleSettings
 }
 
 export type UserRole = 'user' | 'super_admin'
@@ -408,4 +429,265 @@ export interface AiAnalysis {
   created_at: string | null
   profile: AiProfile
   metrics: AiMetrics
+}
+
+export interface Vehicle {
+  id: number
+  catalog_model_id: number | null
+  brand: string
+  model: string
+  year: number
+  plate: string
+  plate_last_digit: string
+  vin: string | null
+  engine_number: string | null
+  engine_displacement: string | null
+  fuel_type: string
+  tank_capacity: string | null
+  volume_unit: VolumeUnit
+  current_odometer: string
+  city_pico_placa: string | null
+}
+
+export interface FuelSegment {
+  from_date: string
+  to_date: string
+  from_odometer: string
+  to_odometer: string
+  distance: string
+  volume: string
+  efficiency: string
+  cost: string
+  cost_per_km: string
+}
+
+export interface FuelMetrics {
+  volume_unit: VolumeUnit
+  efficiency_unit: string
+  efficiency: string | null
+  cost_per_km: string | null
+  monthly_km: string | null
+  total_distance: string
+  total_volume: string
+  total_cost: string
+  pending_volume: string
+  segments: FuelSegment[]
+}
+
+export interface FuelLog {
+  id: number
+  vehicle_id: number
+  date: string
+  odometer: string
+  volume: string
+  unit_price: string
+  total_cost: string
+  is_full_tank: boolean
+  station: string | null
+  fuel_grade: string | null
+  source: string
+}
+
+export interface MaintenanceRuleStatus {
+  id: number
+  title: string
+  category: string | null
+  interval_km: number | null
+  interval_months: number | null
+  last_done_odometer: string | null
+  last_done_date: string | null
+  km_remaining: string | null
+  km_used_pct: number | null
+  next_due_odometer: string | null
+  days_remaining: number | null
+  next_due_date: string | null
+  status: 'ok' | 'near' | 'overdue'
+  color: 'green' | 'yellow' | 'red'
+  reason: 'km' | 'date' | 'both' | 'none'
+}
+
+export interface MaintenanceItem {
+  id?: number
+  part_name: string
+  brand: string | null
+  part_number: string | null
+  quantity: string
+  unit_cost: string
+  warranty_months: number | null
+  warranty_km: number | null
+}
+
+export interface MaintenanceLog {
+  id: number
+  vehicle_id: number
+  date: string
+  odometer: string
+  type: string
+  category: string
+  shop_name: string | null
+  labor_cost: string
+  parts_cost: string
+  total_cost: string
+  notes: string | null
+  attachment_path: string | null
+  attachment_name: string | null
+  items: MaintenanceItem[]
+}
+
+export interface VehicleOverview {
+  vehicle: Vehicle
+  fuel_metrics: FuelMetrics
+  maintenance_rules: MaintenanceRuleStatus[]
+  summary: {
+    fuel_logs_count: number
+    maintenance_logs_count: number
+    total_fuel_cost: string
+    total_maintenance_cost: string
+    alerts_count: number
+    overdue_count: number
+  }
+}
+
+export interface VehicleDocument {
+  id: number
+  vehicle_id: number
+  type: string
+  issue_date: string | null
+  expiry_date: string
+  cost: string
+  notes: string | null
+  has_file: boolean
+  file_name: string | null
+  days_remaining: number
+  status: 'ok' | 'due' | 'expired'
+  color: 'green' | 'yellow' | 'red'
+}
+
+export interface TireLog {
+  id: number
+  vehicle_id: number
+  brand: string | null
+  reference: string | null
+  size: string | null
+  action: string
+  date: string
+  odometer: string
+  cost: string
+  notes: string | null
+}
+
+export interface TireStatus {
+  rotation_interval_km: number
+  current_odometer: string
+  current_tires: {
+    id: number
+    brand: string | null
+    reference: string | null
+    size: string | null
+    purchase_date: string
+    purchase_odometer: string
+  } | null
+  rotation: {
+    baseline_id: number | null
+    baseline_action: string | null
+    baseline_date: string | null
+    baseline_odometer: string | null
+    km_since: string | null
+    km_remaining: string | null
+    needs_rotation: boolean
+  }
+  last_alignment: { date: string; odometer: string } | null
+  last_balancing: { date: string; odometer: string } | null
+}
+
+export interface VehicleSpec {
+  id: number
+  vehicle_id: number
+  category: string
+  label: string
+  value: string | null
+  notes: string | null
+}
+
+export interface VehicleCatalogModel {
+  id: number
+  brand: string
+  model: string
+  year_from: number
+  year_to: number
+  engine: string | null
+  fuel_type: string
+  tank_capacity: string | null
+  specs_count: number
+  rules_count: number
+}
+
+export interface VehicleCatalogDetail extends VehicleCatalogModel {
+  specs: {
+    id: number
+    category: string
+    label: string
+    recommended_value: string
+    notes: string | null
+  }[]
+  rules: {
+    id: number
+    title: string
+    category: string | null
+    interval_km: number | null
+    interval_months: number | null
+  }[]
+}
+
+export interface ServicePrediction {
+  rule_id: number
+  title: string
+  category: string | null
+  status: 'ok' | 'near' | 'overdue'
+  color: 'green' | 'yellow' | 'red'
+  km_remaining: string | null
+  days_remaining_by_date: number | null
+  next_due_odometer: string | null
+  next_due_date: string | null
+  estimated_days: number | null
+  estimated_date: string | null
+  estimated_months: number | null
+  source: 'km' | 'date' | null
+  message: string
+}
+
+export interface VehiclePrediction {
+  monthly_km: string | null
+  daily_km: string | null
+  efficiency: string | null
+  efficiency_unit: string
+  predictions: ServicePrediction[]
+}
+
+export interface ChecklistAlert {
+  type: string
+  severity: 'danger' | 'warning' | 'info'
+  icon: string
+  message: string
+  reference_id: number | null
+}
+
+export interface VehicleChecklist {
+  date: string
+  current_odometer: string
+  alerts: ChecklistAlert[]
+  manual_items: { key: string; label: string }[]
+  ready: boolean
+}
+
+export interface VehicleNotification {
+  id: string
+  type: string | null
+  severity: 'info' | 'warning' | 'danger' | string
+  title: string
+  message: string
+  vehicle_id: number | null
+  vehicle_label: string | null
+  read_at: string | null
+  created_at: string | null
 }
