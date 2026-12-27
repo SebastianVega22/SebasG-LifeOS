@@ -6,8 +6,8 @@ use App\Enums\DebtStrategy;
 use App\Exceptions\AiNotConfiguredException;
 use App\Models\User;
 use App\Support\Money;
+use App\Support\SafeLogger;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 /**
@@ -438,7 +438,7 @@ final class FinancialAdvisorAiService
             $reason = trim((string) ($payload['method_reason'] ?? ''));
             $action = trim((string) ($payload['first_action'] ?? ''));
         } catch (\Throwable $exception) {
-            Log::warning('Guide recommendation fallback: '.$exception->getMessage());
+            SafeLogger::warning('Guide recommendation fallback: '.$exception->getMessage());
             $strategy = $this->recommend($normalized, $metrics);
         }
 

@@ -13,6 +13,7 @@ use App\Services\TelegramBotService;
 use App\Services\TelegramLinkService;
 use App\Services\VehicleHistoryPdfService;
 use App\Services\VehicleReceiptExtractorService;
+use App\Support\SafeLogger;
 use App\Support\VehiclePayload;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
@@ -106,21 +107,42 @@ class VehicleIntegrationController extends Controller
 
         try {
             $extracted = $extractor->extractFromImage($user, $vehicle, $binary, $mime, $data['caption'] ?? null, $hint);
-        } catch (AiNotConfiguredException) {
+        } catch (AiNotConfiguredException $exception) {
+            SafeLogger::error('Vehicle receipt AI is not configured', ['error' => $exception->getMessage()]);
+
             return response()->json([
-                'message' => 'El lector con IA no está configurado. Agrega NVIDIA_API_KEY al backend.',
+                'message' => 'El lector con IA no está disponible en este momento. Intenta más tarde o registra los datos manualmente.',
             ], 503);
-        } catch (ConnectionException) {
+        } catch (ConnectionException $exception) {
+            SafeLogger::error('Vehicle receipt AI request timed out', ['error' => $exception->getMessage()]);
+
             return response()->json([
-                'message' => 'La IA no respondió a tiempo. Intenta de nuevo en un momento.',
+                'message' => 'El lector con IA tardó demasiado en responder. Intenta de nuevo en unos minutos.',
             ], 504);
         } catch (RequestException $exception) {
-            return response()->json([
-                'message' => 'La IA rechazó la solicitud.',
+            SafeLogger::error('Vehicle receipt AI request failed', [
                 'status' => $exception->response->status(),
+                'body' => substr($exception->response->body(), 0, 500),
+            ]);
+
+            return response()->json([
+                'message' => 'No pude leer la factura en este momento. Intenta de nuevo en unos minutos o registra los datos manualmente.',
             ], 502);
         } catch (\RuntimeException $exception) {
-            return response()->json(['message' => $exception->getMessage()], 502);
+            SafeLogger::error('Vehicle receipt extraction failed', ['error' => $exception->getMessage()]);
+
+            return response()->json([
+                'message' => 'No pude leer la factura. Intenta con una foto más nítida y bien iluminada, o registra los datos manualmente.',
+            ], 502);
+        } catch (\Throwable $exception) {
+            SafeLogger::error('Unexpected vehicle receipt extraction error', [
+                'exception' => $exception::class,
+                'error' => $exception->getMessage(),
+            ]);
+
+            return response()->json([
+                'message' => 'No pude procesar la factura en este momento. Intenta de nuevo o registra los datos manualmente.',
+            ], 500);
         }
 
         $matched = $this->matchVehicleByPlate($user, isset($extracted['plate']) ? (string) $extracted['plate'] : null)
@@ -195,10 +217,13 @@ class VehicleIntegrationController extends Controller
         try {
             Mail::to($recipient)->send(new VehicleHistoryMail($vehicle->loadMissing('user'), $pdf, $filename));
         } catch (\Throwable $exception) {
-            report($exception);
+            SafeLogger::error('Vehicle history email failed', [
+                'exception' => $exception::class,
+                'error' => $exception->getMessage(),
+            ]);
 
             return response()->json([
-                'message' => 'No pude enviar el correo en este momento. Revisa la configuración de Resend.',
+                'message' => 'No pude enviar el correo en este momento. Intenta de nuevo más tarde.',
             ], 502);
         }
 

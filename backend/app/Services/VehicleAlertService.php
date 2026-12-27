@@ -8,8 +8,8 @@ use App\Models\VehicleDocument;
 use App\Notifications\VehicleAlertNotification;
 use App\Support\CacheKeys;
 use App\Support\Money;
+use App\Support\SafeLogger;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Log;
 
 /**
  * Generates vehicle alerts delivered in-app, by email (Resend) and by Telegram
@@ -332,7 +332,7 @@ final class VehicleAlertService
                 "🚗 VeyraLife Auto · {$vehicle->plate}\n*{$title}*\n{$message}",
             );
         } catch (\Throwable $exception) {
-            Log::warning('Telegram vehicle alert failed', [
+            SafeLogger::warning('Telegram vehicle alert failed', [
                 'user_id' => $user->id,
                 'vehicle_id' => $vehicle->id,
                 'error' => $exception->getMessage(),

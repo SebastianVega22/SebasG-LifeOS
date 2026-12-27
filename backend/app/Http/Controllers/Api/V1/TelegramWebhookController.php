@@ -4,9 +4,9 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Services\TelegramWebhookService;
+use App\Support\SafeLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Log;
 
 class TelegramWebhookController extends Controller
 {
@@ -26,7 +26,7 @@ class TelegramWebhookController extends Controller
         try {
             $this->webhook->handle($request->all());
         } catch (\Throwable $exception) {
-            Log::error('Telegram webhook processing failed', [
+            SafeLogger::error('Telegram webhook processing failed', [
                 'error' => $exception->getMessage(),
             ]);
         }

@@ -11,6 +11,7 @@ use App\Services\FinancialAdvisorAiService;
 use App\Services\ModuleGuideAiService;
 use App\Support\CacheKeys;
 use App\Support\Money;
+use App\Support\SafeLogger;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\JsonResponse;
@@ -580,27 +581,34 @@ class AiController extends Controller
 
     private function aiFailure(\Throwable $exception): JsonResponse
     {
+        SafeLogger::error('AI request failed', [
+            'exception' => $exception::class,
+            'status' => $exception instanceof RequestException ? $exception->response->status() : null,
+            'error' => $exception->getMessage(),
+        ]);
+
         if ($exception instanceof AiNotConfiguredException) {
             return response()->json([
-                'message' => 'The AI advisor is not configured. Add NVIDIA_API_KEY to the backend environment.',
+                'message' => 'El asistente de IA no está disponible en este momento. Intenta más tarde.',
             ], 503);
         }
 
         if ($exception instanceof ConnectionException) {
             return response()->json([
-                'message' => 'The AI provider did not respond in time. Try again in a moment.',
+                'message' => 'El asistente de IA tardó demasiado en responder. Intenta de nuevo en unos minutos.',
             ], 504);
         }
 
         if ($exception instanceof RequestException) {
             return response()->json([
-                'message' => 'The AI provider rejected the request.',
-                'status' => $exception->response->status(),
+                'message' => 'No pude procesar tu solicitud con IA en este momento. Intenta de nuevo en unos minutos.',
             ], 502);
         }
 
         if ($exception instanceof \RuntimeException) {
-            return response()->json(['message' => $exception->getMessage()], 502);
+            return response()->json([
+                'message' => 'No pude procesar tu solicitud con IA en este momento. Intenta de nuevo en unos minutos.',
+            ], 502);
         }
 
         throw $exception;

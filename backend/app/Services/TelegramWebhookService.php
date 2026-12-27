@@ -9,11 +9,11 @@ use App\Models\User;
 use App\Models\Vehicle;
 use App\Support\CacheKeys;
 use App\Support\Money;
+use App\Support\SafeLogger;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -634,7 +634,7 @@ final class TelegramWebhookService
 
             return;
         } catch (\Throwable $exception) {
-            Log::error('Telegram fuel log save failed', ['error' => $exception->getMessage()]);
+            SafeLogger::error('Telegram fuel log save failed', ['error' => $exception->getMessage()]);
 
             if ($callbackId !== '') {
                 $this->telegram->answerCallbackQuery($callbackId, 'No pude guardar la tanqueada. Intenta de nuevo.', true);
@@ -696,7 +696,7 @@ final class TelegramWebhookService
 
             return;
         } catch (\Throwable $exception) {
-            Log::error('Telegram maintenance log save failed', ['error' => $exception->getMessage()]);
+            SafeLogger::error('Telegram maintenance log save failed', ['error' => $exception->getMessage()]);
 
             if ($callbackId !== '') {
                 $this->telegram->answerCallbackQuery($callbackId, 'No pude guardar el mantenimiento. Intenta de nuevo.', true);
@@ -777,12 +777,17 @@ final class TelegramWebhookService
 
     private function sendExtractionError(string $chatId, \Throwable $exception): void
     {
+        SafeLogger::error('Telegram receipt extraction failed', [
+            'exception' => $exception::class,
+            'error' => $exception->getMessage(),
+        ]);
+
         $message = match (true) {
-            $exception instanceof AiNotConfiguredException => 'El lector con IA no está configurado todavía. Pide al administrador que configure NVIDIA_API_KEY.',
-            $exception instanceof ConnectionException => 'La IA no respondió a tiempo. Intenta de nuevo en un momento.',
-            $exception instanceof RequestException => 'La IA rechazó la solicitud. Intenta con otra foto o texto.',
-            $exception instanceof \RuntimeException => $exception->getMessage(),
-            default => 'No pude procesar tu mensaje. Intenta de nuevo.',
+            $exception instanceof AiNotConfiguredException => 'El lector con IA no está disponible en este momento. Puedes registrar la factura manualmente desde la app.',
+            $exception instanceof ConnectionException => 'No pude leer la factura porque el servicio de IA tardó demasiado. Intenta de nuevo en unos minutos o registra los datos manualmente.',
+            $exception instanceof RequestException => 'No pude leer la factura en este momento. Intenta de nuevo en unos minutos o registra los datos manualmente.',
+            $exception instanceof \RuntimeException => 'No pude leer la factura. Intenta con una foto más nítida y bien iluminada, o registra los datos manualmente.',
+            default => 'No pude procesar tu mensaje. Intenta de nuevo o registra los datos manualmente.',
         };
 
         $this->telegram->sendMessage($chatId, '⚠️ '.$message);

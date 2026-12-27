@@ -6,10 +6,10 @@ use App\Exceptions\AiNotConfiguredException;
 use App\Models\User;
 use App\Models\Vehicle;
 use App\Support\Money;
+use App\Support\SafeLogger;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Log;
 
 /**
  * Extracts fuel-log or maintenance-invoice fields from text or a receipt
@@ -107,7 +107,7 @@ final class VehicleReceiptExtractorService
                     throw new \RuntimeException('El documento no fue reconocido como factura de vehículo.');
                 } catch (\Throwable $exception) {
                     $visionError = $exception;
-                    Log::warning('NVIDIA vision receipt extraction failed', [
+                    SafeLogger::warning('NVIDIA vision receipt extraction failed', [
                         'model' => $model,
                         'status' => $exception instanceof RequestException ? $exception->response->status() : null,
                         'error' => $exception->getMessage(),
@@ -143,13 +143,13 @@ final class VehicleReceiptExtractorService
                 return $this->normalizeReceipt($decoded, $user, $vehicle, $hint);
             } catch (\Throwable $exception) {
                 $ocrError = $exception;
-                Log::warning('Tesseract receipt OCR fallback failed', [
+                SafeLogger::warning('Tesseract receipt OCR fallback failed', [
                     'error' => $exception->getMessage(),
                 ]);
             }
         }
 
-        Log::error('Vehicle receipt extraction failed', [
+        SafeLogger::error('Vehicle receipt extraction failed', [
             'vision_error' => $visionError?->getMessage(),
             'ocr_error' => $ocrError?->getMessage(),
         ]);

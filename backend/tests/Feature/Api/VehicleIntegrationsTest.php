@@ -374,7 +374,7 @@ class VehicleIntegrationsTest extends TestCase
             'image' => UploadedFile::fake()->createWithContent('factura.png', $png),
         ], ['Accept' => 'application/json'])
             ->assertStatus(503)
-            ->assertJsonPath('message', 'El lector con IA no está configurado. Agrega NVIDIA_API_KEY al backend.');
+            ->assertJsonPath('message', 'El lector con IA no está disponible en este momento. Intenta más tarde o registra los datos manualmente.');
     }
 
     public function test_email_history_pdf_endpoint_sends_mailable_attachment(): void

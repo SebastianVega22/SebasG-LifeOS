@@ -20,7 +20,7 @@ class AiOnboardingTest extends TestCase
                 'story' => 'I earn two million pesos a month and owe money to my family.',
             ])
             ->assertStatus(503)
-            ->assertJsonPath('message', 'The AI advisor is not configured. Add NVIDIA_API_KEY to the backend environment.');
+            ->assertJsonPath('message', 'El asistente de IA no está disponible en este momento. Intenta más tarde.');
     }
 
     public function test_the_story_is_normalized_and_stored(): void

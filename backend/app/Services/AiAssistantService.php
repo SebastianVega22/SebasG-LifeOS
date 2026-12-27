@@ -12,6 +12,7 @@ use App\Models\RecurringPayment;
 use App\Models\User;
 use App\Support\CacheKeys;
 use App\Support\Money;
+use App\Support\SafeLogger;
 use App\Support\TextVectorizer;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -81,10 +82,15 @@ final class AiAssistantService
                     'error' => collect($exception->errors())->flatten()->first() ?: $exception->getMessage(),
                 ];
             } catch (\Throwable $exception) {
+                SafeLogger::error('Assistant action failed', [
+                    'action' => $action['type'] ?? 'unknown',
+                    'error' => $exception->getMessage(),
+                ]);
+
                 $actionResults[] = [
                     'type' => $action['type'],
                     'ok' => false,
-                    'error' => $exception->getMessage(),
+                    'error' => 'No pude completar esta acción en este momento.',
                 ];
             }
         }
