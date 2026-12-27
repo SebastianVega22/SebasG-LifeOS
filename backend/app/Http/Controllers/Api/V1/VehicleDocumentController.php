@@ -8,6 +8,7 @@ use App\Models\VehicleDocument;
 use App\Services\VehicleDocumentService;
 use App\Support\CacheKeys;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Response;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -50,7 +51,7 @@ class VehicleDocumentController extends Controller
         return response()->json(['data' => $this->documents->payload($document)]);
     }
 
-    public function destroy(Request $request, int $vehicleId, int $documentId): JsonResponse
+    public function destroy(Request $request, int $vehicleId, int $documentId): JsonResponse|Response
     {
         $vehicle = $this->vehicle($request, $vehicleId);
         $document = $vehicle->documents()->findOrFail($documentId);

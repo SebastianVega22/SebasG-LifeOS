@@ -9,6 +9,7 @@ use App\Services\TireService;
 use App\Support\CacheKeys;
 use App\Support\Money;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Response;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -63,7 +64,7 @@ class TireLogController extends Controller
         return response()->json(['data' => $this->tires->payload($log->refresh())]);
     }
 
-    public function destroy(Request $request, int $vehicleId, int $tireLogId): JsonResponse
+    public function destroy(Request $request, int $vehicleId, int $tireLogId): JsonResponse|Response
     {
         $vehicle = $this->vehicle($request, $vehicleId);
         $log = $vehicle->tireLogs()->findOrFail($tireLogId);

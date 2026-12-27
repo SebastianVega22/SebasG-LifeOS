@@ -6,6 +6,7 @@ use App\Models\MaintenanceLog;
 use App\Models\Vehicle;
 use App\Support\Money;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 final class MaintenanceLogService
 {
@@ -48,13 +49,18 @@ final class MaintenanceLogService
         return DB::transaction(function () use ($vehicle, $log, $data): MaintenanceLog {
             $previousCategory = $log->category;
 
-            $attributes = $this->attributes($data + [
+            $attributes = $this->attributes(array_merge([
                 'date' => $log->date->toDateString(),
                 'odometer' => $log->odometer,
+                'type' => $log->type,
                 'category' => $log->category,
+                'shop_name' => $log->shop_name,
                 'labor_cost' => $log->labor_cost,
                 'parts_cost' => $log->parts_cost,
-            ]);
+                'notes' => $log->notes,
+                'attachment_path' => $log->attachment_path,
+                'attachment_name' => $log->attachment_name,
+            ], $data));
 
             $this->odometer->assertCompatible(
                 $vehicle,
@@ -88,6 +94,11 @@ final class MaintenanceLogService
     {
         DB::transaction(function () use ($vehicle, $log): void {
             $category = $log->category;
+
+            if ($log->attachment_path !== null) {
+                Storage::disk('local')->delete($log->attachment_path);
+            }
+
             $log->delete();
 
             $this->syncRules($vehicle, $category);
@@ -118,6 +129,7 @@ final class MaintenanceLogService
             'total_cost' => Money::add($laborCost, $partsCost),
             'notes' => $data['notes'] ?? null,
             'attachment_path' => $data['attachment_path'] ?? null,
+            'attachment_name' => $data['attachment_name'] ?? null,
         ];
     }
 

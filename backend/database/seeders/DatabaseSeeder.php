@@ -17,5 +17,6 @@ class DatabaseSeeder extends Seeder
         // User::factory(10)->create();
 
         $this->call(PersonalDataSeeder::class);
+        $this->call(VehicleCatalogSeeder::class);
     }
 }

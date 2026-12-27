@@ -13,6 +13,7 @@ use App\Services\FinanceTransactionService;
 use App\Support\CacheKeys;
 use App\Support\Money;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Response;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -111,7 +112,7 @@ class FinanceController extends Controller
         return response()->json(['data' => $this->debtPayload($debt->refresh())]);
     }
 
-    public function destroyDebt(Request $request, int $debtId): JsonResponse
+    public function destroyDebt(Request $request, int $debtId): JsonResponse|Response
     {
         $user = $request->user();
         $debt = $user->debts()->findOrFail($debtId);

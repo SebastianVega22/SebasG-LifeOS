@@ -17,6 +17,7 @@ final class VehiclePayload
     {
         return [
             'id' => $vehicle->id,
+            'catalog_model_id' => $vehicle->catalog_model_id,
             'brand' => $vehicle->brand,
             'model' => $vehicle->model,
             'year' => (int) $vehicle->year,
@@ -71,6 +72,7 @@ final class VehiclePayload
             'total_cost' => Money::normalize($log->total_cost),
             'notes' => $log->notes,
             'attachment_path' => $log->attachment_path,
+            'attachment_name' => $log->attachment_name,
             'items' => $log->relationLoaded('items')
                 ? $log->items->map(fn (MaintenanceItem $item): array => self::maintenanceItem($item))->all()
                 : [],

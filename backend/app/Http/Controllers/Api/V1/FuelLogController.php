@@ -10,6 +10,7 @@ use App\Services\FuelLogService;
 use App\Support\CacheKeys;
 use App\Support\VehiclePayload;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Response;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -71,7 +72,7 @@ class FuelLogController extends Controller
         ]);
     }
 
-    public function destroy(Request $request, int $vehicleId, int $fuelLogId): JsonResponse
+    public function destroy(Request $request, int $vehicleId, int $fuelLogId): JsonResponse|Response
     {
         $vehicle = $this->vehicle($request, $vehicleId);
         $log = $vehicle->fuelLogs()->findOrFail($fuelLogId);

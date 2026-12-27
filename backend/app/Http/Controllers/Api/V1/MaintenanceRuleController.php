@@ -10,6 +10,7 @@ use App\Support\CacheKeys;
 use App\Support\Money;
 use App\Support\VehiclePayload;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Response;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
@@ -72,7 +73,7 @@ class MaintenanceRuleController extends Controller
         return response()->json(['data' => VehiclePayload::rule($rule->refresh())]);
     }
 
-    public function destroy(Request $request, int $vehicleId, int $ruleId): JsonResponse
+    public function destroy(Request $request, int $vehicleId, int $ruleId): JsonResponse|Response
     {
         $vehicle = $this->vehicle($request, $vehicleId);
         $rule = $vehicle->maintenanceRules()->findOrFail($ruleId);

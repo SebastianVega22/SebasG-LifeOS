@@ -22,15 +22,20 @@ import type {
   TireStatus,
   UserSettings,
   Vehicle,
+  VehicleCatalogDetail,
+  VehicleCatalogModel,
+  VehicleChecklist,
   VehicleDocument,
   VehicleNotification,
   VehicleOverview,
+  VehiclePrediction,
   VehicleSettings,
+  VehicleSpec,
   VolumeUnit,
 } from '../lib/types'
 import { Badge, EmptyState, ErrorNote, PageHeader, Section, Stat } from '../components/ui'
 
-type Tab = 'overview' | 'fuel' | 'maintenance' | 'rules' | 'documents' | 'tires'
+type Tab = 'overview' | 'fuel' | 'maintenance' | 'rules' | 'documents' | 'tires' | 'specs' | 'checklist'
 type Notify = (tone: 'error' | 'success', text: string) => void
 
 const fallbackVehicleSettings: VehicleSettings = {
@@ -56,6 +61,14 @@ const fallbackVehicleSettings: VehicleSettings = {
   odometer_reminder_days: 15,
   tire_rotation_km: 10000,
   tire_actions: ['purchase', 'rotation', 'alignment', 'balancing'],
+  checklist_oil_km: 5000,
+  checklist_items: [
+    'Refrigerante',
+    'Luces',
+    'Limpiaparabrisas',
+    'Presión de llantas (incluido repuesto)',
+    'Estado físico del kit de carretera',
+  ],
 }
 
 const categoryLabels: Record<string, string> = {
@@ -122,6 +135,8 @@ const tabs: { id: Tab; label: string }[] = [
   { id: 'rules', label: 'Plan y semáforo' },
   { id: 'documents', label: 'Bóveda legal' },
   { id: 'tires', label: 'Llantas' },
+  { id: 'specs', label: 'Ficha y referencias' },
+  { id: 'checklist', label: 'Antes de viajar' },
 ]
 
 function labelFor(labels: Record<string, string>, value: string | null): string {
@@ -189,6 +204,49 @@ async function fetchNotifications(vehicleId: number): Promise<VehicleNotificatio
     params: { vehicle_id: vehicleId },
   })
   return response.data.data
+}
+
+async function fetchPrediction(vehicleId: number): Promise<VehiclePrediction> {
+  const response = await api.get<{ data: VehiclePrediction }>(`/vehicles/${vehicleId}/prediction`)
+  return response.data.data
+}
+
+async function fetchChecklist(vehicleId: number): Promise<VehicleChecklist> {
+  const response = await api.get<{ data: VehicleChecklist }>(`/vehicles/${vehicleId}/checklist`)
+  return response.data.data
+}
+
+async function fetchSpecs(vehicleId: number): Promise<VehicleSpec[]> {
+  const response = await api.get<{ data: VehicleSpec[] }>(`/vehicles/${vehicleId}/specs`)
+  return response.data.data
+}
+
+async function searchCatalog(params: {
+  q?: string
+  brand?: string
+  year?: number
+}): Promise<VehicleCatalogModel[]> {
+  const response = await api.get<{ data: VehicleCatalogModel[] }>('/vehicle-catalog', { params })
+  return response.data.data
+}
+
+async function fetchCatalogDetail(catalogModelId: number): Promise<VehicleCatalogDetail> {
+  const response = await api.get<{ data: VehicleCatalogDetail }>(
+    `/vehicle-catalog/${catalogModelId}`,
+  )
+  return response.data.data
+}
+
+async function downloadVehicleFile(url: string, filename: string): Promise<void> {
+  const response = await api.get<Blob>(url, { responseType: 'blob' })
+  const href = URL.createObjectURL(response.data)
+  const link = document.createElement('a')
+  link.href = href
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  URL.revokeObjectURL(href)
 }
 
 export function VehiclesPage() {
@@ -376,6 +434,20 @@ export function VehiclesPage() {
               onChanged={invalidateVehicles}
             />
           )}
+
+          {tab === 'specs' && (
+            <SpecsTab
+              vehicleId={selected.id}
+              vehicleYear={selected.year}
+              catalogModelId={selected.catalog_model_id}
+              notify={notify}
+              onChanged={invalidateVehicles}
+            />
+          )}
+
+          {tab === 'checklist' && (
+            <ChecklistTab vehicleId={selected.id} notify={notify} />
+          )}
         </>
       )}
     </div>
@@ -392,6 +464,11 @@ function VehicleCreateForm({
   onError: (text: string) => void
 }) {
   const [open, setOpen] = useState(false)
+  const catalogQuery = useQuery({
+    queryKey: ['vehicle-catalog', 'all'],
+    queryFn: () => searchCatalog({}),
+  })
+  const catalogModels = catalogQuery.data ?? []
   const createVehicle = useMutation({
     mutationFn: async (payload: Record<string, unknown>) => {
       const response = await api.post<{ data: Vehicle }>('/vehicles', payload)
@@ -412,7 +489,10 @@ function VehicleCreateForm({
       return value === '' ? null : value
     }
 
+    const catalogModelId = String(form.get('catalog_model_id') ?? '').trim()
+
     createVehicle.mutate({
+      catalog_model_id: catalogModelId === '' ? null : Number(catalogModelId),
       brand: String(form.get('brand') ?? '').trim(),
       model: String(form.get('model') ?? '').trim(),
       year: Number(form.get('year')),
@@ -439,6 +519,24 @@ function VehicleCreateForm({
     >
       {open ? (
         <form onSubmit={handleSubmit} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="sm:col-span-2 lg:col-span-3">
+            <label className={labelClass} htmlFor="vehicle-catalog">
+              Catálogo maestro (opcional): clona referencias compatibles y plan de mantenimiento
+            </label>
+            <select id="vehicle-catalog" name="catalog_model_id" defaultValue="" className={inputClass}>
+              <option value="">Sin catálogo: registro manual</option>
+              {catalogModels.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.brand} {item.model} {item.year_from}-{item.year_to} · {item.engine ?? ''} ·{' '}
+                  {item.specs_count} referencia(s), {item.rules_count} regla(s)
+                </option>
+              ))}
+            </select>
+            <p className={helperClass}>
+              Si eliges un modelo del catálogo, completa marca y modelo con los mismos datos para que
+              coincida. Las referencias se pueden ajustar luego en “Ficha y referencias”.
+            </p>
+          </div>
           <div>
             <label className={labelClass} htmlFor="vehicle-brand">
               Marca
@@ -595,6 +693,20 @@ function OverviewTab({
     queryKey: ['vehicles', vehicleId, 'notifications'],
     queryFn: () => fetchNotifications(vehicleId),
   })
+  const predictionQuery = useQuery({
+    queryKey: ['vehicles', vehicleId, 'prediction'],
+    queryFn: () => fetchPrediction(vehicleId),
+  })
+  const historyPdf = useMutation({
+    mutationFn: async (plate: string) => {
+      await downloadVehicleFile(
+        `/vehicles/${vehicleId}/history-pdf`,
+        `hoja-de-vida-${plate}.pdf`,
+      )
+    },
+    onSuccess: () => notify('success', 'Hoja de vida descargada en PDF.'),
+    onError: (error) => notify('error', getErrorMessage(error)),
+  })
 
   const markNotificationRead = useMutation({
     mutationFn: async (notificationId: string) => {
@@ -637,6 +749,7 @@ function OverviewTab({
   const { vehicle, fuel_metrics: metrics, maintenance_rules: rules, summary } = overviewQuery.data
   const unit = metrics.efficiency_unit
   const notifications = notificationsQuery.data ?? []
+  const prediction = predictionQuery.data
 
   return (
     <div className="space-y-6">
@@ -682,6 +795,52 @@ function OverviewTab({
           tone={summary.overdue_count > 0 ? 'danger' : summary.alerts_count > 0 ? 'accent' : 'neutral'}
         />
       </div>
+
+      <Section
+        title="Predicción del próximo servicio"
+        description="Estimación con tu promedio real de km/mes calculado desde las tanqueadas llenas. Lo que ocurra primero: kilometraje proyectado o fecha del plan."
+      >
+        {predictionQuery.isLoading ? (
+          <p className="text-sm text-muted">Calculando predicción…</p>
+        ) : predictionQuery.isError ? (
+          <ErrorNote message={getErrorMessage(predictionQuery.error)} />
+        ) : !prediction || prediction.predictions.length === 0 ? (
+          <p className={helperClass}>
+            Crea reglas de mantenimiento para ver cuándo te toca el próximo servicio.
+          </p>
+        ) : (
+          <>
+            <p className="mb-3 text-xs text-muted">
+              {prediction.monthly_km
+                ? `Ritmo actual: ${numberLabel(prediction.monthly_km, 1)} km/mes (aprox. ${numberLabel(
+                    Number(prediction.monthly_km) / 30.4375,
+                    1,
+                  )} km/día).`
+                : 'Aún no hay suficientes tanqueadas llenas para estimar por kilometraje; se muestra la fecha del plan.'}
+            </p>
+            <ul className="grid gap-3 md:grid-cols-2">
+              {prediction.predictions.map((item) => (
+                <li key={item.rule_id} className="rounded-lg border border-line p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <p className="font-semibold text-ink">{item.title}</p>
+                    <Badge tone={statusTones[item.status]}>{statusLabels[item.status]}</Badge>
+                  </div>
+                  <p className="mt-2 text-sm text-ink-soft">{item.message}</p>
+                  <p className="mt-2 text-xs text-muted">
+                    {item.estimated_date
+                      ? `Fecha estimada: ${formatDate(item.estimated_date)}${
+                          item.estimated_months !== null
+                            ? ` · ~${item.estimated_months.toFixed(1)} mes(es)`
+                            : ''
+                        }`
+                      : 'Sin fecha estimada todavía'}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </Section>
 
       <Section
         title="Avisos del vehículo"
@@ -743,6 +902,14 @@ function OverviewTab({
         description="Lo que ocurra primero: kilómetros o meses. Verde al día, amarillo próximo (menos del 10% de km o 30 días) y rojo vencido."
         action={
           <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={historyPdf.isPending}
+              className={primaryButtonClass}
+              onClick={() => historyPdf.mutate(vehicle.plate)}
+            >
+              {historyPdf.isPending ? 'Generando PDF…' : 'Descargar hoja de vida (PDF)'}
+            </button>
             <button
               type="button"
               className={secondaryButtonClass}
@@ -1156,7 +1323,7 @@ function MaintenanceTab({
   })
 
   const createLog = useMutation({
-    mutationFn: async (payload: Record<string, unknown>) => {
+    mutationFn: async (payload: Record<string, unknown> | FormData) => {
       await api.post(`/vehicles/${vehicleId}/maintenance-logs`, payload)
     },
     onSuccess: () => {
@@ -1203,25 +1370,48 @@ function MaintenanceTab({
         warranty_km: item.warranty_km === null || Number.isNaN(item.warranty_km) ? null : item.warranty_km,
       }))
 
-    createLog.mutate(
-      {
-        date: String(form.get('date') ?? ''),
-        odometer: String(form.get('odometer') ?? ''),
-        type: String(form.get('type') ?? 'preventive'),
-        category: String(form.get('category') ?? 'other'),
-        shop_name: nullable('shop_name'),
-        labor_cost: String(form.get('labor_cost') ?? '0'),
-        notes: nullable('notes'),
-        manual_odometer_correction: form.get('manual_odometer_correction') === 'on',
-        items: cleanItems,
+    const payload: Record<string, unknown> = {
+      date: String(form.get('date') ?? ''),
+      odometer: String(form.get('odometer') ?? ''),
+      type: String(form.get('type') ?? 'preventive'),
+      category: String(form.get('category') ?? 'other'),
+      shop_name: nullable('shop_name'),
+      labor_cost: String(form.get('labor_cost') ?? '0'),
+      notes: nullable('notes'),
+      manual_odometer_correction: form.get('manual_odometer_correction') === 'on',
+      items: cleanItems,
+    }
+    const onDone = {
+      onSuccess: () => {
+        formElement.reset()
+        setItems([emptyItem()])
       },
-      {
-        onSuccess: () => {
-          formElement.reset()
-          setItems([emptyItem()])
-        },
-      },
-    )
+    }
+    const file = form.get('attachment')
+
+    if (file instanceof File && file.size > 0) {
+      const data = new FormData()
+      Object.entries(payload).forEach(([key, value]) => {
+        if (key === 'items') {
+          ;(value as Array<Record<string, unknown>>).forEach((item, index) => {
+            Object.entries(item).forEach(([field, fieldValue]) => {
+              if (fieldValue !== null && fieldValue !== undefined) {
+                data.append(`items[${index}][${field}]`, String(fieldValue))
+              }
+            })
+          })
+        } else if (typeof value === 'boolean') {
+          data.append(key, value ? '1' : '0')
+        } else if (value !== null && value !== undefined) {
+          data.append(key, String(value))
+        }
+      })
+      data.append('attachment', file)
+      createLog.mutate(data, onDone)
+      return
+    }
+
+    createLog.mutate(payload, onDone)
   }
 
   const estimatedPartsTotal = items.reduce((total, item) => {
@@ -1439,14 +1629,28 @@ function MaintenanceTab({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-4">
-            <button type="submit" disabled={createLog.isPending} className={primaryButtonClass}>
-              {createLog.isPending ? 'Guardando…' : 'Guardar mantenimiento'}
-            </button>
-            <label className="flex items-center gap-2 text-xs text-muted">
-              <input type="checkbox" name="manual_odometer_correction" />
-              Corrección manual de odómetro
-            </label>
+          <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+            <div>
+              <label className={labelClass} htmlFor="maintenance-attachment">
+                Factura o caja del repuesto (PDF o imagen, máx. 10 MB)
+              </label>
+              <input
+                id="maintenance-attachment"
+                name="attachment"
+                type="file"
+                accept="application/pdf,image/jpeg,image/png"
+                className={inputClass}
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-4">
+              <button type="submit" disabled={createLog.isPending} className={primaryButtonClass}>
+                {createLog.isPending ? 'Guardando…' : 'Guardar mantenimiento'}
+              </button>
+              <label className="flex items-center gap-2 text-xs text-muted">
+                <input type="checkbox" name="manual_odometer_correction" />
+                Corrección manual de odómetro
+              </label>
+            </div>
           </div>
         </form>
       </Section>
@@ -1492,6 +1696,20 @@ function MaintenanceTab({
                   <span>Repuestos: {formatMoney(log.parts_cost, currency)}</span>
                 </div>
                 {log.notes ? <p className="mt-2 text-sm text-ink-soft">{log.notes}</p> : null}
+                {log.attachment_path ? (
+                  <button
+                    type="button"
+                    className="mt-2 text-xs font-medium text-brand hover:underline"
+                    onClick={() =>
+                      downloadVehicleFile(
+                        `/vehicles/${vehicleId}/maintenance-logs/${log.id}/attachment`,
+                        log.attachment_name ?? 'adjunto',
+                      ).catch((error) => notify('error', getErrorMessage(error)))
+                    }
+                  >
+                    Ver adjunto: {log.attachment_name ?? 'archivo'}
+                  </button>
+                ) : null}
                 {log.items.length > 0 ? (
                   <ul className="mt-3 space-y-1 border-t border-line pt-3 text-xs text-muted">
                     {log.items.map((item, index) => (
@@ -2216,6 +2434,514 @@ function TiresTab({
               </tbody>
             </table>
           </div>
+        )}
+      </Section>
+    </div>
+  )
+}
+
+const specCategoryLabels: Record<string, string> = {
+  oil: 'Aceite de motor',
+  oil_filter: 'Filtro de aceite',
+  air_filter: 'Filtro de aire',
+  fuel_filter: 'Filtro de gasolina',
+  spark_plugs: 'Bujías',
+  battery: 'Batería',
+  tires: 'Llantas',
+  tire_pressure: 'Presión de llantas',
+  bulbs: 'Bombillos',
+  custom: 'Personalizado',
+}
+
+function SpecsTab({
+  vehicleId,
+  vehicleYear,
+  catalogModelId,
+  notify,
+  onChanged,
+}: {
+  vehicleId: number
+  vehicleYear: number
+  catalogModelId: number | null
+  notify: Notify
+  onChanged: () => void
+}) {
+  const queryClient = useQueryClient()
+  const [query, setQuery] = useState('')
+  const [brand, setBrand] = useState('')
+  const [year, setYear] = useState(String(vehicleYear))
+  const [selectedCatalogId, setSelectedCatalogId] = useState<string>(catalogModelId ? String(catalogModelId) : '')
+
+  const specsQuery = useQuery({
+    queryKey: ['vehicles', vehicleId, 'specs'],
+    queryFn: () => fetchSpecs(vehicleId),
+  })
+  const catalogQuery = useQuery({
+    queryKey: ['vehicle-catalog', 'search', query, brand, year],
+    queryFn: () =>
+      searchCatalog({
+        q: query.trim() === '' ? undefined : query.trim(),
+        brand: brand.trim() === '' ? undefined : brand.trim(),
+        year: year.trim() === '' || !Number.isFinite(Number(year)) ? undefined : Number(year),
+      }),
+  })
+  const catalogDetailQuery = useQuery({
+    queryKey: ['vehicle-catalog', 'detail', selectedCatalogId],
+    queryFn: () => fetchCatalogDetail(Number(selectedCatalogId)),
+    enabled: selectedCatalogId !== '',
+  })
+
+  const applyCatalog = useMutation({
+    mutationFn: async (payload: { catalog_model_id: number; overwrite: boolean }) => {
+      await api.post(`/vehicles/${vehicleId}/catalog`, payload)
+    },
+    onSuccess: () => {
+      notify('success', 'Ficha técnica y reglas del catálogo aplicadas al vehículo.')
+      queryClient.invalidateQueries({ queryKey: ['vehicles'] })
+      onChanged()
+    },
+    onError: (error) => notify('error', getErrorMessage(error)),
+  })
+
+  const createSpec = useMutation({
+    mutationFn: async (payload: Record<string, unknown>) => {
+      await api.post(`/vehicles/${vehicleId}/specs`, payload)
+    },
+    onSuccess: () => {
+      notify('success', 'Referencia agregada a la ficha.')
+      queryClient.invalidateQueries({ queryKey: ['vehicles', vehicleId, 'specs'] })
+      onChanged()
+    },
+    onError: (error) => notify('error', getErrorMessage(error)),
+  })
+
+  const updateSpec = useMutation({
+    mutationFn: async ({ specId, payload }: { specId: number; payload: Record<string, unknown> }) => {
+      await api.patch(`/vehicles/${vehicleId}/specs/${specId}`, payload)
+    },
+    onSuccess: () => {
+      notify('success', 'Referencia actualizada.')
+      queryClient.invalidateQueries({ queryKey: ['vehicles', vehicleId, 'specs'] })
+      onChanged()
+    },
+    onError: (error) => notify('error', getErrorMessage(error)),
+  })
+
+  const deleteSpec = useMutation({
+    mutationFn: async (specId: number) => {
+      await api.delete(`/vehicles/${vehicleId}/specs/${specId}`)
+    },
+    onSuccess: () => {
+      notify('success', 'Referencia eliminada.')
+      queryClient.invalidateQueries({ queryKey: ['vehicles', vehicleId, 'specs'] })
+      onChanged()
+    },
+    onError: (error) => notify('error', getErrorMessage(error)),
+  })
+
+  const catalogModels = catalogQuery.data ?? []
+  const specs = specsQuery.data ?? []
+  const catalogDetail = catalogDetailQuery.data
+
+  return (
+    <div className="space-y-6">
+      <Section
+        title="Catálogo maestro de referencias"
+        description="Busca por marca, modelo o año y clona las referencias compatibles (aceite, filtros, bujías, batería, llantas, bombillos) y el plan de mantenimiento sugerido. Luego ajusta cada valor a tu vehículo."
+      >
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div>
+            <label className={labelClass} htmlFor="catalog-q">
+              Marca o modelo
+            </label>
+            <input
+              id="catalog-q"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Spark, Logan, Mazda 2…"
+              className={inputClass}
+            />
+          </div>
+          <div>
+            <label className={labelClass} htmlFor="catalog-brand">
+              Marca exacta
+            </label>
+            <input
+              id="catalog-brand"
+              value={brand}
+              onChange={(event) => setBrand(event.target.value)}
+              placeholder="Chevrolet"
+              className={inputClass}
+            />
+          </div>
+          <div>
+            <label className={labelClass} htmlFor="catalog-year">
+              Año
+            </label>
+            <input
+              id="catalog-year"
+              type="number"
+              min={1900}
+              max={2100}
+              value={year}
+              onChange={(event) => setYear(event.target.value)}
+              className={inputClass}
+            />
+          </div>
+          <div className="flex items-end">
+            <button
+              type="button"
+              className={secondaryButtonClass}
+              onClick={() => catalogQuery.refetch()}
+            >
+              Buscar en catálogo
+            </button>
+          </div>
+        </div>
+
+        <div className="mt-4 grid gap-4 lg:grid-cols-[1.2fr_1fr]">
+          <div className="rounded-lg border border-line bg-paper p-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted">
+              Modelos encontrados ({catalogModels.length})
+            </p>
+            {catalogQuery.isLoading ? (
+              <p className="mt-2 text-sm text-muted">Buscando…</p>
+            ) : catalogModels.length === 0 ? (
+              <p className="mt-2 text-sm text-muted">
+                Sin coincidencias. Ajusta la búsqueda o registra tus referencias manualmente abajo.
+              </p>
+            ) : (
+              <ul className="mt-2 max-h-72 space-y-2 overflow-y-auto pr-1">
+                {catalogModels.map((model) => (
+                  <li key={model.id}>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCatalogId(String(model.id))}
+                      className={
+                        selectedCatalogId === String(model.id)
+                          ? 'w-full rounded-lg border border-brand bg-brand-soft px-3 py-2 text-left text-sm text-brand'
+                          : 'w-full rounded-lg border border-line bg-surface px-3 py-2 text-left text-sm text-ink hover:border-brand'
+                      }
+                    >
+                      <span className="font-semibold">
+                        {model.brand} {model.model}
+                      </span>{' '}
+                      <span className="text-xs text-muted">
+                        {model.year_from}-{model.year_to} · {model.engine ?? '—'} · {model.fuel_type}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          <div className="rounded-lg border border-line bg-paper p-3">
+            {selectedCatalogId === '' ? (
+              <p className="text-sm text-muted">
+                Selecciona un modelo del catálogo para ver sus referencias recomendadas.
+              </p>
+            ) : catalogDetailQuery.isLoading || !catalogDetail ? (
+              <p className="text-sm text-muted">Cargando ficha del catálogo…</p>
+            ) : (
+              <>
+                <p className="text-sm font-semibold text-ink">
+                  {catalogDetail.brand} {catalogDetail.model} {catalogDetail.year_from}-
+                  {catalogDetail.year_to}
+                </p>
+                <p className="mt-1 text-xs text-muted">
+                  {catalogDetail.engine ?? 'Motor no especificado'} · Tanque{' '}
+                  {catalogDetail.tank_capacity ?? '—'} {catalogDetail.tank_capacity ? 'gal' : ''}
+                </p>
+                <ul className="mt-3 space-y-1 text-xs text-ink-soft">
+                  {catalogDetail.specs.slice(0, 6).map((spec) => (
+                    <li key={spec.id}>
+                      <span className="font-medium">{spec.label}:</span> {spec.recommended_value}
+                    </li>
+                  ))}
+                  {catalogDetail.specs.length > 6 ? (
+                    <li className="text-muted">+{catalogDetail.specs.length - 6} referencia(s) más…</li>
+                  ) : null}
+                </ul>
+                <p className="mt-2 text-xs text-muted">
+                  {catalogDetail.rules.length} regla(s) de mantenimiento sugeridas.
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={applyCatalog.isPending}
+                    className={primaryButtonClass}
+                    onClick={() =>
+                      applyCatalog.mutate({ catalog_model_id: catalogDetail.id, overwrite: false })
+                    }
+                  >
+                    {applyCatalog.isPending ? 'Aplicando…' : 'Clonar referencias y reglas'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={applyCatalog.isPending}
+                    className={secondaryButtonClass}
+                    onClick={() =>
+                      applyCatalog.mutate({ catalog_model_id: catalogDetail.id, overwrite: true })
+                    }
+                  >
+                    Actualizar valores existentes
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      </Section>
+
+      <Section
+        title="Ficha técnica del vehículo"
+        description={`${specs.length} referencia(s). Edita el valor recomendado o agrega tus propias referencias.`}
+      >
+        {specsQuery.isLoading ? (
+          <p className="text-sm text-muted">Cargando ficha…</p>
+        ) : specsQuery.isError ? (
+          <ErrorNote message={getErrorMessage(specsQuery.error)} />
+        ) : specs.length === 0 ? (
+          <EmptyState
+            title="Sin referencias en la ficha"
+            description="Aplica un modelo del catálogo maestro o agrega manualmente el aceite, filtros, bujías, batería y llantas de tu vehículo."
+          />
+        ) : (
+          <ul className="space-y-2">
+            {specs.map((spec) => (
+              <SpecRow
+                key={spec.id}
+                spec={spec}
+                saving={updateSpec.isPending || deleteSpec.isPending}
+                onSave={(value) => updateSpec.mutate({ specId: spec.id, payload: { value } })}
+                onDelete={() => deleteSpec.mutate(spec.id)}
+              />
+            ))}
+          </ul>
+        )}
+
+        <form
+          className="mt-5 grid gap-3 rounded-lg border border-line bg-paper p-4 sm:grid-cols-2 lg:grid-cols-5"
+          onSubmit={(event) => {
+            event.preventDefault()
+            const formElement = event.currentTarget
+            const form = new FormData(formElement)
+            const value = String(form.get('value') ?? '').trim()
+            const notes = String(form.get('notes') ?? '').trim()
+            createSpec.mutate(
+              {
+                category: String(form.get('category') ?? 'custom'),
+                label: String(form.get('label') ?? '').trim(),
+                value: value === '' ? null : value,
+                notes: notes === '' ? null : notes,
+              },
+              { onSuccess: () => formElement.reset() },
+            )
+          }}
+        >
+          <div>
+            <label className={labelClass} htmlFor="spec-category">
+              Categoría
+            </label>
+            <select id="spec-category" name="category" className={inputClass} defaultValue="custom">
+              {['custom', 'oil', 'oil_filter', 'air_filter', 'fuel_filter', 'spark_plugs', 'battery', 'tires', 'tire_pressure', 'bulbs'].map(
+                (category) => (
+                  <option key={category} value={category}>
+                    {labelFor(specCategoryLabels, category)}
+                  </option>
+                ),
+              )}
+            </select>
+          </div>
+          <div>
+            <label className={labelClass} htmlFor="spec-label">
+              Ítem
+            </label>
+            <input id="spec-label" name="label" required className={inputClass} placeholder="Ej. Llave de ruedas" />
+          </div>
+          <div>
+            <label className={labelClass} htmlFor="spec-value">
+              Valor recomendado
+            </label>
+            <input id="spec-value" name="value" className={inputClass} />
+          </div>
+          <div>
+            <label className={labelClass} htmlFor="spec-notes">
+              Notas
+            </label>
+            <input id="spec-notes" name="notes" className={inputClass} />
+          </div>
+          <div className="flex items-end">
+            <button type="submit" disabled={createSpec.isPending} className={secondaryButtonClass}>
+              {createSpec.isPending ? 'Agregando…' : 'Agregar referencia'}
+            </button>
+          </div>
+        </form>
+      </Section>
+    </div>
+  )
+}
+
+function SpecRow({
+  spec,
+  saving,
+  onSave,
+  onDelete,
+}: {
+  spec: VehicleSpec
+  saving: boolean
+  onSave: (value: string | null) => void
+  onDelete: () => void
+}) {
+  const [value, setValue] = useState(spec.value ?? '')
+
+  useEffect(() => {
+    setValue(spec.value ?? '')
+  }, [spec.value])
+
+  return (
+    <li className="grid gap-2 rounded-lg border border-line p-3 sm:grid-cols-[1fr_1.6fr_auto] sm:items-center">
+      <div>
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted">
+          {labelFor(specCategoryLabels, spec.category)}
+        </p>
+        <p className="text-sm font-semibold text-ink">{spec.label}</p>
+        {spec.notes ? <p className="mt-0.5 text-xs text-muted">{spec.notes}</p> : null}
+      </div>
+      <input
+        aria-label={`Valor de ${spec.label}`}
+        value={value}
+        onChange={(event) => setValue(event.target.value)}
+        className={inputClass}
+      />
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          disabled={saving}
+          className={secondaryButtonClass}
+          onClick={() => onSave(value.trim() === '' ? null : value.trim())}
+        >
+          Guardar
+        </button>
+        <button
+          type="button"
+          disabled={saving}
+          className="text-xs font-medium text-danger hover:underline"
+          onClick={() => onDelete()}
+        >
+          Eliminar
+        </button>
+      </div>
+    </li>
+  )
+}
+
+function ChecklistTab({ vehicleId, notify }: { vehicleId: number; notify: Notify }) {
+  const [checked, setChecked] = useState<Record<string, boolean>>({})
+  const checklistQuery = useQuery({
+    queryKey: ['vehicles', vehicleId, 'checklist'],
+    queryFn: () => fetchChecklist(vehicleId),
+  })
+
+  if (checklistQuery.isLoading) return <p className="text-sm text-muted">Armando checklist…</p>
+  if (checklistQuery.isError || !checklistQuery.data) {
+    return <ErrorNote message={getErrorMessage(checklistQuery.error)} />
+  }
+
+  const checklist = checklistQuery.data
+  const pendingManual = checklist.manual_items.filter((item) => !checked[item.key]).length
+  const canTravel = checklist.ready && pendingManual === 0
+
+  return (
+    <div className="space-y-6">
+      <Section
+        title="Checklist inteligente “Antes de viajar”"
+        description="Cruza el historial real del vehículo (documentos, mantenimiento, aceite y llantas) con la revisión visual que haces antes de salir a carretera."
+        action={
+          <button
+            type="button"
+            className={secondaryButtonClass}
+            onClick={() => checklistQuery.refetch()}
+          >
+            Actualizar
+          </button>
+        }
+      >
+        <div
+          className={
+            canTravel
+              ? 'rounded-lg border border-success/40 bg-success-soft p-4 text-sm text-ink'
+              : 'rounded-lg border border-danger/40 bg-danger-soft p-4 text-sm text-ink'
+          }
+        >
+          <p className="font-semibold">
+            {canTravel
+              ? 'Listo para viajar: sin alertas pendientes y revisión visual completa.'
+              : checklist.ready
+                ? `Faltan ${pendingManual} punto(s) de revisión visual para salir.`
+                : 'Hay alertas prioritarias del vehículo antes de salir a carretera.'}
+          </p>
+          <p className="mt-1 text-xs text-ink-soft">
+            Odómetro actual: {numberLabel(checklist.current_odometer)} km · Fecha:{' '}
+            {formatDate(checklist.date)}
+          </p>
+        </div>
+
+        <div className="mt-5">
+          <h3 className="text-sm font-semibold text-ink">Alertas prioritarias automáticas</h3>
+          {checklist.alerts.length === 0 ? (
+            <p className="mt-2 text-sm text-muted">
+              Sin alertas prioritarias: documentos al día, mantenimiento en verde y llantas rotadas.
+            </p>
+          ) : (
+            <ul className="mt-2 space-y-2">
+              {checklist.alerts.map((alert, index) => (
+                <li
+                  key={`${alert.type}-${alert.reference_id ?? index}`}
+                  className={
+                    alert.severity === 'danger'
+                      ? 'rounded-lg border border-danger/40 bg-danger-soft px-3 py-2 text-sm text-ink'
+                      : 'rounded-lg border border-accent/40 bg-accent-soft px-3 py-2 text-sm text-ink'
+                  }
+                >
+                  <span className="mr-1" aria-hidden="true">
+                    {alert.icon}
+                  </span>
+                  {alert.message}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </Section>
+
+      <Section
+        title="Revisión visual manual"
+        description="Marca cada punto cuando lo hayas verificado físicamente. La lista se configura en users.settings.vehicle.checklist_items."
+      >
+        {checklist.manual_items.length === 0 ? (
+          <p className={helperClass}>No hay puntos manuales configurados.</p>
+        ) : (
+          <ul className="space-y-2">
+            {checklist.manual_items.map((item) => (
+              <li key={item.key}>
+                <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-line bg-surface px-3 py-2.5 text-sm text-ink">
+                  <input
+                    type="checkbox"
+                    checked={checked[item.key] ?? false}
+                    onChange={(event) => {
+                      const next = event.target.checked
+                      setChecked((current) => ({ ...current, [item.key]: next }))
+                      if (next) notify('success', `${item.label}: revisado.`)
+                    }}
+                    className="h-4 w-4 rounded border-line-strong accent-brand"
+                  />
+                  <span className={checked[item.key] ? 'text-muted line-through' : ''}>{item.label}</span>
+                </label>
+              </li>
+            ))}
+          </ul>
         )}
       </Section>
     </div>

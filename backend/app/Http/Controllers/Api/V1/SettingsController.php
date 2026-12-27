@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Enums\DebtStrategy;
 use App\Http\Controllers\Controller;
+use App\Support\SettingsDefaults;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -62,10 +63,13 @@ class SettingsController extends Controller
             'vehicle.tire_rotation_km' => ['sometimes', 'integer', 'between:100,200000'],
             'vehicle.tire_actions' => ['sometimes', 'array', 'min:1'],
             'vehicle.tire_actions.*' => ['in:purchase,rotation,alignment,balancing'],
+            'vehicle.checklist_oil_km' => ['sometimes', 'integer', 'between:100,100000'],
+            'vehicle.checklist_items' => ['sometimes', 'array', 'min:1'],
+            'vehicle.checklist_items.*' => ['string', 'max:120'],
         ]);
 
         $user = $request->user();
-        $settings = array_replace_recursive($user->settingsWithDefaults(), $data);
+        $settings = SettingsDefaults::merge($user->settingsWithDefaults(), $data);
 
         $user->forceFill(['settings' => $settings])->save();
 
