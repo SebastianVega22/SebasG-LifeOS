@@ -41,6 +41,19 @@ class SettingsController extends Controller
             'streak.days' => ['sometimes', 'integer', 'between:1,365'],
             'streak.min_completion_pct' => ['sometimes', 'integer', 'between:0,100'],
             'streak.multiplier' => ['sometimes', 'numeric', 'between:1,5'],
+            'vehicle' => ['sometimes', 'array'],
+            'vehicle.default_volume_unit' => ['sometimes', 'in:gal,l'],
+            'vehicle.near_km_pct' => ['sometimes', 'numeric', 'between:0,50'],
+            'vehicle.near_days' => ['sometimes', 'integer', 'between:0,365'],
+            'vehicle.consumption_anomaly_pct' => ['sometimes', 'numeric', 'between:1,100'],
+            'vehicle.fuel_types' => ['sometimes', 'array', 'min:1'],
+            'vehicle.fuel_types.*' => ['string', 'max:30'],
+            'vehicle.fuel_grades' => ['sometimes', 'array', 'min:1'],
+            'vehicle.fuel_grades.*' => ['string', 'max:30'],
+            'vehicle.maintenance_types' => ['sometimes', 'array', 'min:1'],
+            'vehicle.maintenance_types.*' => ['in:preventive,corrective'],
+            'vehicle.maintenance_categories' => ['sometimes', 'array', 'min:1'],
+            'vehicle.maintenance_categories.*' => ['string', 'max:50'],
         ]);
 
         $user = $request->user();

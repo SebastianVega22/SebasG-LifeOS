@@ -1,0 +1,59 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+#[Fillable([
+    'brand',
+    'model',
+    'year',
+    'plate',
+    'plate_last_digit',
+    'vin',
+    'engine_number',
+    'engine_displacement',
+    'fuel_type',
+    'tank_capacity',
+    'volume_unit',
+    'current_odometer',
+    'city_pico_placa',
+])]
+class Vehicle extends Model
+{
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'year' => 'integer',
+            'engine_displacement' => 'decimal:2',
+            'tank_capacity' => 'decimal:2',
+            'current_odometer' => 'decimal:2',
+        ];
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    public function fuelLogs(): HasMany
+    {
+        return $this->hasMany(FuelLog::class);
+    }
+
+    public function maintenanceLogs(): HasMany
+    {
+        return $this->hasMany(MaintenanceLog::class);
+    }
+
+    public function maintenanceRules(): HasMany
+    {
+        return $this->hasMany(MaintenanceRule::class);
+    }
+}
