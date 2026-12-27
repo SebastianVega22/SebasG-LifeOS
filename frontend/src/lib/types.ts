@@ -32,6 +32,11 @@ export interface VehicleSettings {
   fuel_grades: string[]
   maintenance_types: string[]
   maintenance_categories: string[]
+  document_types: string[]
+  document_warning_days: number[]
+  odometer_reminder_days: number
+  tire_rotation_km: number
+  tire_actions: string[]
 }
 
 export interface UserSettings {
@@ -521,4 +526,68 @@ export interface VehicleOverview {
     alerts_count: number
     overdue_count: number
   }
+}
+
+export interface VehicleDocument {
+  id: number
+  vehicle_id: number
+  type: string
+  issue_date: string | null
+  expiry_date: string
+  cost: string
+  notes: string | null
+  has_file: boolean
+  file_name: string | null
+  days_remaining: number
+  status: 'ok' | 'due' | 'expired'
+  color: 'green' | 'yellow' | 'red'
+}
+
+export interface TireLog {
+  id: number
+  vehicle_id: number
+  brand: string | null
+  reference: string | null
+  size: string | null
+  action: string
+  date: string
+  odometer: string
+  cost: string
+  notes: string | null
+}
+
+export interface TireStatus {
+  rotation_interval_km: number
+  current_odometer: string
+  current_tires: {
+    id: number
+    brand: string | null
+    reference: string | null
+    size: string | null
+    purchase_date: string
+    purchase_odometer: string
+  } | null
+  rotation: {
+    baseline_id: number | null
+    baseline_action: string | null
+    baseline_date: string | null
+    baseline_odometer: string | null
+    km_since: string | null
+    km_remaining: string | null
+    needs_rotation: boolean
+  }
+  last_alignment: { date: string; odometer: string } | null
+  last_balancing: { date: string; odometer: string } | null
+}
+
+export interface VehicleNotification {
+  id: string
+  type: string | null
+  severity: 'info' | 'warning' | 'danger' | string
+  title: string
+  message: string
+  vehicle_id: number | null
+  vehicle_label: string | null
+  read_at: string | null
+  created_at: string | null
 }

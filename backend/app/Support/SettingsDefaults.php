@@ -55,6 +55,11 @@ class SettingsDefaults
                     'bodywork',
                     'other',
                 ],
+                'document_types' => ['soat', 'rtm', 'tax', 'insurance', 'extinguisher'],
+                'document_warning_days' => [30, 15, 7],
+                'odometer_reminder_days' => 15,
+                'tire_rotation_km' => 10000,
+                'tire_actions' => ['purchase', 'rotation', 'alignment', 'balancing'],
             ],
         ];
     }
